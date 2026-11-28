@@ -2113,6 +2113,21 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   $("planTip").addEventListener("mousedown", function (e) { e.preventDefault(); });
   window.addEventListener("scroll", function () { $("planTip").hidden = true; tipRow = null; }, true);
   /* what this row's bank, + Log and receipt transactions put in each of its boxes (Paycheck 1 / Paycheck 2) */
+  /* A month that hasn't started yet can only hold Actual money you chose to count in it (like next month's rent paid early).
+     Anything more was copied in by mistake (an older bug carried the last month you looked at into new months), so take it out. */
+  function trimFutureActual() {
+    if (!layout || !layout.months || !spendLoaded || !Array.isArray(spend)) return 0;
+    var y = Number($("selYear").value), mo = Number($("selMonth").value) - 1, now = new Date();
+    if (y * 12 + mo <= now.getFullYear() * 12 + now.getMonth()) return 0;
+    var cut = 0;
+    Array.prototype.forEach.call(document.querySelectorAll("#sheet tr"), function (tr) {
+      var ad = []; Array.prototype.forEach.call(tr.querySelectorAll("input.in"), function (el) { boxAddrs(el).forEach(function (a) { if (ad.indexOf(a) < 0) ad.push(a); }); });
+      if (!ad.length) return;
+      var rec = rowRec(tr, ad);
+      ad.forEach(function (a) { var cur = +actual[a] || 0, keep = rec[a] || 0; if (cur > keep + 0.004) { cut += cur - keep; if (keep) actual[a] = keep; else delete actual[a]; } });
+    });
+    return Math.round(cut * 100) / 100;
+  }
   function rowRec(row, ad) {
     var r = {}; ad.forEach(function (a) { r[a] = 0; });
     var nmE = row && row.querySelector("input.nm"), nm = nmE ? nmE.value : ""; if (!nm || !Array.isArray(spend)) return r;
@@ -2986,6 +3001,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   }
   function loadData(mine) {
     meta = { labels: {}, custom: [], hidden: [], removed: [] };
+    actual = {};   // never carry the last month's Actual into a month that hasn't been saved yet
     (syncP || Promise.resolve()).then(function () { return loadSaved(storageKey()); }).then(function (saved) {
       if (mine !== loadSeq) return null;
       if (layout.months && isBlank(saved)) return monthlyDefaults(layout, Number($("selMonth").value) - 1).then(function (d) { return { saved: saved, d: d }; });
@@ -3003,8 +3019,9 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         if (!saved && setup && setup.done) { var r = metaFromSetup(layout, setup); meta = r.meta; Object.keys(r.toggles).forEach(function (a) { inputs[a] = r.toggles[a]; }); }
         applySaved(saved);
       }
-      build(); fillInputs(); buildRowsPanel(); run(); histReset();
-      if (x.d && x.d.any) scheduleSave();
+      build(); var trimmed = trimFutureActual(); fillInputs(); buildRowsPanel(); run(); histReset();
+      if ((x.d && x.d.any) || trimmed) scheduleSave();
+      if (trimmed) setStatus("Removed " + money.format(trimmed) + " from " + MONTHS[Number($("selMonth").value) - 1] + "’s Actual. That month hasn’t happened yet, so only payments you chose to count in it stay.");
       copyOffer(!!x.d && !x.d.any, mine);   // empty new month (the Annual budget didn't fill it)
     });
   }
