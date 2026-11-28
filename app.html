@@ -239,6 +239,10 @@ h1{font-size:clamp(28px,4vw,38px);margin:14px 0 6px}
 .picker .tab{border:1px solid var(--line);background:#fff;color:var(--ink)}
 .picker .tab:hover{background:#EEF4FF}
 .picker{flex-wrap:wrap;align-items:center}
+.mnav{display:inline-flex;align-items:center;gap:6px}
+.mstepb{width:40px;height:40px;flex:0 0 40px;border:1px solid var(--line);border-radius:50%;background:#fff;color:var(--ink);font:700 24px/1 system-ui,sans-serif;padding:0 0 3px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.mstepb:hover{background:#EEF4FF}.mstepb:focus-visible{outline:0;border-color:var(--blue);box-shadow:0 0 0 4px rgba(29,78,216,.15)}
+:root[data-theme="dark"] .mstepb{background:#16213A;color:var(--ink);border-color:#2B3A5A}
 .picker select,.billform input,.billform select,dialog input,.acform input,#wizard input.wiztxt,.goalcard .row input[type=text],.card input{border:1px solid var(--line);border-radius:10px;box-shadow:inset 0 1px 2px rgba(11,31,77,.05)}
 .picker select:focus,.billform input:focus,.acform input:focus,.card input:focus,dialog input:focus,#wizard input.wiztxt:focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(29,78,216,.15);outline:0}
 .scroller,.card,.stat,.panel,.goalcard,.bill,.billform,.due{border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
@@ -323,6 +327,7 @@ td.lab[title]{white-space:normal;line-height:1.15;overflow:visible;text-overflow
   body{font-size:16px}
   .tabs,#tabs{flex-wrap:nowrap;overflow-x:auto;width:100%;border-radius:99px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
   .tabs::-webkit-scrollbar{display:none}.tab{white-space:nowrap;flex:0 0 auto}
+  .mnav{flex:1 1 100%;display:flex}.mnav select{flex:1 1 0;min-width:0}.mstepb{width:46px;height:46px;flex:0 0 46px}
   .picker select{flex:1 1 40%;height:46px;font-size:16px}.picker .tab{flex:1 1 44%;text-align:center;height:44px;border-radius:12px}
   input.in{font-size:16px;height:44px}td.lab input.nm{font-size:15px;height:44px}
   th,td{height:52px}td.lab,th.lab{font-size:14px}
@@ -1148,6 +1153,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 :root:not([data-theme="light"]) .add{background:#121B2E}
 :root:not([data-theme="light"]) .top-right button:hover,:root:not([data-theme="light"]) #who:hover{background:#121B2E}
 :root:not([data-theme="light"]) .picker .tab{background:#121B2E}
+:root:not([data-theme="light"]) .mstepb{background:#16213A;color:var(--ink);border-color:#2B3A5A}
 :root:not([data-theme="light"]) .picker .tab:hover{background:#16213A}
 :root:not([data-theme="light"]) .btn.ghost{background:#121B2E}
 :root:not([data-theme="light"]) .btn.ghost:hover{background:#16213A}
@@ -1459,7 +1465,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     <div id="homeBody"></div>
   </section>
   <div id="sheetView">
-  <div class="picker" id="picker" hidden><select id="selMonth" aria-label="Month"></select><select id="selYear" aria-label="Year"></select><button type="button" class="tab" id="copyPrev" title="Fill this month with last month's amounts">Copy last month</button><button type="button" class="tab" id="projectYear" title="Use this month's plan for the rest of the year">Project my year</button><button type="button" class="tab" id="openAnnual" title="See and change your plan for every month of the year">Full year plan</button></div>
+  <div class="picker" id="picker" hidden><span class="mnav"><button type="button" class="mstepb" id="pickPrev" aria-label="Previous month" title="Previous month">&#8249;</button><select id="selMonth" aria-label="Month"></select><select id="selYear" aria-label="Year"></select><button type="button" class="mstepb" id="pickNext" aria-label="Next month" title="Next month">&#8250;</button></span><button type="button" class="tab" id="copyPrev" title="Fill this month with last month's amounts">Copy last month</button><button type="button" class="tab" id="projectYear" title="Use this month's plan for the rest of the year">Project my year</button><button type="button" class="tab" id="openAnnual" title="See and change your plan for every month of the year">Full year plan</button></div>
   <h1 id="title"></h1>
   <p class="sub" id="hint"></p>
   <div class="seg viewfloat" id="viewFloat" hidden role="group" aria-label="Switch between Plan and Actual" title="Tap to switch between Plan and Actual"><button type="button" class="on" data-view="plan">Plan</button><button type="button" data-view="actual">Actual</button></div>
@@ -8955,6 +8961,19 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     }, 250);
   });
   $("selMonth").addEventListener("change", openTool);
+  function stepMonth(d) {   // the ‹ › buttons: one month back or forward, rolling into the next/previous year
+    var y = Number($("selYear").value), mo = Number($("selMonth").value) - 1 + d;
+    if (mo < 0) { mo = 11; y--; } else if (mo > 11) { mo = 0; y++; }
+    var ys = $("selYear");
+    if (!Array.prototype.some.call(ys.options, function (o) { return Number(o.value || o.textContent) === y; })) {
+      var op = document.createElement("option"); op.textContent = String(y);
+      if (d < 0) ys.insertBefore(op, ys.firstChild); else ys.appendChild(op);
+    }
+    ys.value = String(y); $("selMonth").value = (mo < 9 ? "0" : "") + (mo + 1);
+    openTool();
+  }
+  $("pickPrev").addEventListener("click", function () { stepMonth(-1); });
+  $("pickNext").addEventListener("click", function () { stepMonth(1); });
   $("selYear").addEventListener("change", openTool);
 
   function boot() {
