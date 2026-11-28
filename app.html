@@ -375,6 +375,13 @@ tr.savehint td{background:#F3FBF5;border-left:4px solid var(--save);height:auto;
 .admctl{display:flex;flex-direction:column;gap:8px}.admctl select{height:40px;border:1px solid var(--line,#D6E3F8);border-radius:10px;padding:0 10px;font:inherit;background:#fff;width:100%}.admctl .btn{margin:0;align-self:stretch}
 @media (max-width:700px){.admitem{flex-direction:column;align-items:flex-start;gap:6px}.admitem > .btn,.admctl{flex:none;width:100%}}
 .admintools summary{cursor:pointer;font-weight:700;color:var(--muted)}
+#adminView .admintools > summary{display:none}
+#adminView .admtabs{position:sticky;top:0;z-index:5;background:#fff;margin-top:0;padding-top:4px}
+:root[data-theme="dark"] #adminView .admtabs{background:#121B2E}
+.bohead{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 16px;margin-bottom:12px}
+.bohead h1{margin-bottom:2px}.bohead .sub{margin:0}
+.boquick{display:flex;flex-wrap:wrap;gap:8px}.boquick .btn{margin:0;padding:8px 14px;font-size:14px}
+@media (max-width:700px){.boquick{width:100%}.boquick .btn{flex:1 1 45%}}
 .admh{margin:22px 0 8px;font-size:17px}.admh .sub{font-weight:400;font-size:13px}.admh4{margin:16px 0 6px;font-size:15px}
 .admgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.admgrid .sub{font-size:13px;margin:6px 0 0}
 .admrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.admrow .btn,.admgrid .btn{margin:0}
@@ -1466,27 +1473,10 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   <div class="mstep" id="mstep" hidden><button type="button" id="mPrev" aria-label="Previous month">&#8249;</button><b id="mName"></b><button type="button" id="mNext" aria-label="Next month">&#8250;</button></div>
   <div class="scroller"><div id="sheet"></div></div>
   </div>
-  <section id="accountView" hidden>
-    <h1>My account</h1>
-    <div class="panel acform"><h2>Profile</h2>
-      <form id="profForm">
-        <label for="acName">Name</label><input id="acName" maxlength="60" autocomplete="name" placeholder="Your name">
-        <label for="acEmail">Email</label><input id="acEmail" type="email" autocomplete="email" required>
-        <p class="sub" style="margin-top:6px">If you change your email, we send a confirmation link to the new address first.</p>
-        <button class="btn" type="submit">Save changes</button>
-        <p class="pickmsg" id="acMsg" role="status"></p>
-      </form></div>
-    <div class="panel"><h2>Membership</h2><div id="acMember" class="sub">Loading…</div><p class="sub" style="margin-top:10px;font-size:13px"><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a> · <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> · <a href="mailto:monerembudgeting@gmail.com">Contact</a></p></div>
-    <div id="themeBox"></div>
-    <div class="panel acform"><h2>Password</h2>
-      <form id="pwForm">
-        <label for="acPw">New password</label><input id="acPw" type="password" minlength="8" autocomplete="new-password" required>
-        <label for="acPw2">Confirm new password</label><input id="acPw2" type="password" minlength="8" autocomplete="new-password" required>
-        <button class="btn" type="submit">Change password</button>
-        <p class="pickmsg" id="pwMsg" role="status"></p>
-      </form></div>
-    <div class="panel"><button class="btn ghost" type="button" id="acOut">Log out</button></div>
-    <details class="panel admintools" id="adminTools" hidden><summary>Admin tools</summary>
+  <section id="adminView" hidden>
+    <div class="bohead"><div><h1>Back office</h1><p class="sub" id="boSub">Your business numbers, members and testing tools in one place.</p></div>
+      <div class="boquick"><button type="button" class="btn ghost" data-bo="overview">Numbers</button><button type="button" class="btn ghost" data-bo="members">Find a member</button><button type="button" class="btn ghost" data-bo="selftest">Run tests</button><button type="button" class="btn ghost" data-bo="refresh">Refresh</button></div></div>
+    <details class="panel admintools" id="adminTools" open><summary>Admin tools</summary>
       <div class="wsrow" id="wsRow" hidden>
         <div class="wsrow-t"><b>Budget you’re working in</b></div>
         <div class="wizseg" role="group" aria-label="Budget"><button type="button" data-ws="main" id="wsMain">Main budget</button><button type="button" data-ws="test" id="wsTest">Testing budget</button></div>
@@ -1560,6 +1550,28 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       <p class="pickmsg" id="admMsg" role="status"></p>
     </details>
   </section>
+  <section id="accountView" hidden>
+    <h1>My account</h1>
+    <div class="panel acform"><h2>Profile</h2>
+      <form id="profForm">
+        <label for="acName">Name</label><input id="acName" maxlength="60" autocomplete="name" placeholder="Your name">
+        <label for="acEmail">Email</label><input id="acEmail" type="email" autocomplete="email" required>
+        <p class="sub" style="margin-top:6px">If you change your email, we send a confirmation link to the new address first.</p>
+        <button class="btn" type="submit">Save changes</button>
+        <p class="pickmsg" id="acMsg" role="status"></p>
+      </form></div>
+    <div class="panel"><h2>Membership</h2><div id="acMember" class="sub">Loading…</div><p class="sub" style="margin-top:10px;font-size:13px"><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a> · <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> · <a href="mailto:monerembudgeting@gmail.com">Contact</a></p></div>
+    <div id="themeBox"></div>
+    <div class="panel acform"><h2>Password</h2>
+      <form id="pwForm">
+        <label for="acPw">New password</label><input id="acPw" type="password" minlength="8" autocomplete="new-password" required>
+        <label for="acPw2">Confirm new password</label><input id="acPw2" type="password" minlength="8" autocomplete="new-password" required>
+        <button class="btn" type="submit">Change password</button>
+        <p class="pickmsg" id="pwMsg" role="status"></p>
+      </form></div>
+    <div class="panel"><button class="btn ghost" type="button" id="acOut">Log out</button></div>
+    <div class="panel" id="acAdminBox" hidden><h2>Admin</h2><p class="sub" style="margin:0 0 10px">Your admin tools now have their own tab.</p><button class="btn" type="button" id="acAdminGo">Open back office</button></div>
+  </section>
   <section id="setupView" hidden>
     <div class="panel" id="wizard"></div>
   </section>
@@ -1627,7 +1639,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     { id: "bank", name: "Bank", type: "bank" },
     { id: "money", name: "Tools", type: "money" },
     { id: "setup", name: "My categories", type: "setup", hidden: true },
-    { id: "account", name: "Account", type: "account", hidden: true }
+    { id: "account", name: "Account", type: "account", hidden: true },
+    { id: "admin", name: "Admin", type: "admin", adminOnly: true }   // back office: only shows for admin accounts
   ];
   var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   var $ = function (id) { return document.getElementById(id); };
@@ -2943,9 +2956,10 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     show("app"); setTitle();
     scrollTab();
     var tp = tool.type;
-    $("sheetView").hidden = !!tp; $("accountView").hidden = tp !== "account"; $("billsView").hidden = tp !== "bills"; $("homeView").hidden = tp !== "home"; $("moneyView").hidden = tp !== "money"; $("goalsView").hidden = tp !== "goals"; $("setupView").hidden = tp !== "setup"; $("receiptsView").hidden = tp !== "receipts"; $("debtView").hidden = tp !== "debt"; $("bankView").hidden = tp !== "bank"; $("calendarView").hidden = tp !== "calendar";
-    renderBanner(); $("logFab").hidden = tp === "setup" || tp === "account";
+    $("sheetView").hidden = !!tp; $("accountView").hidden = tp !== "account"; $("billsView").hidden = tp !== "bills"; $("homeView").hidden = tp !== "home"; $("moneyView").hidden = tp !== "money"; $("goalsView").hidden = tp !== "goals"; $("setupView").hidden = tp !== "setup"; $("receiptsView").hidden = tp !== "receipts"; $("debtView").hidden = tp !== "debt"; $("bankView").hidden = tp !== "bank"; $("calendarView").hidden = tp !== "calendar"; $("adminView").hidden = tp !== "admin";
+    renderBanner(); $("logFab").hidden = tp === "setup" || tp === "account" || tp === "admin";
     var vEl = $(tp ? tp + "View" : "sheetView"); if (vEl) { vEl.classList.remove("view-in"); void vEl.offsetWidth; vEl.classList.add("view-in"); }
+    if (tp === "admin") { if (!isAdmin()) { tool = TOOLS[0]; makeTabs(); openTool(); return; } renderAdmin(); return; }
     if (tp === "account") { renderAccount(); $("themeBox").innerHTML = themePanel(); return; }
     if (tp === "setup") { loadSetup().then(function () { if (mine === loadSeq) startWizard(); }); return; }
     if (tp === "receipts") { rcLoad().then(function () { if (mine === loadSeq) renderReceipts(); }); return; }
@@ -7102,7 +7116,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       stBusy = false; $("stRun").disabled = false; $("stFull").disabled = false;
       try { localStorage.setItem("monerem-selftest-last", JSON.stringify({ at: Date.now(), res: stRes })); } catch (e) {}
       // come back to the results
-      tool = TOOLS.filter(function (x) { return x.id === "account"; })[0]; navPush("account"); makeTabs(); openTool();
+      tool = TOOLS.filter(function (x) { return x.id === "admin"; })[0]; navPush("admin"); makeTabs(); openTool();
       stShowPane(); stDraw(false); $("stOut").scrollIntoView({ block: "start" });
     });
   }
@@ -7138,11 +7152,29 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   function stAutoStart() {   // after "Run full test" switched budgets: open the self-test and run it
     var go = false; try { go = localStorage.getItem("monerem-selftest-auto") === "1"; localStorage.removeItem("monerem-selftest-auto"); } catch (e) {}
     if (!go || !isAdmin()) return;
-    setTimeout(function () { tool = TOOLS.filter(function (x) { return x.id === "account"; })[0]; makeTabs(); openTool(); stShowPane(); stRun(); }, 2500);
+    setTimeout(function () { tool = TOOLS.filter(function (x) { return x.id === "admin"; })[0]; makeTabs(); openTool(); stShowPane(); stRun(); }, 2500);
   }
-  function renderAccount() {
-    $("adminTools").hidden = !isAdmin(); $("clearMsg").textContent = ""; admMsg("");
+  function renderAdmin() {
+    $("clearMsg").textContent = ""; admMsg("");
     $("wsRow").hidden = !canTestWs(); $("wsMain").classList.toggle("on", !testWs()); $("wsTest").classList.toggle("on", testWs());
+    $("boSub").innerHTML = testWs() ? "You’re in your <b>Testing budget</b>. Switch back to Main budget below when you’re done." : "Your business numbers, members and testing tools in one place.";
+    $("adminTools").open = true; loadBiz();
+    var on = $("adminTools").querySelector("[data-admtab].on"); if (on && on.getAttribute("data-admtab") === "selftest") stPaneInit();
+  }
+  function boTab(id) { var t = $("adminTools").querySelector('[data-admtab="' + id + '"]'); if (t) t.click(); }
+  $("adminView").addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-bo]"); if (!b || !isAdmin()) return;
+    var a = b.getAttribute("data-bo");
+    if (a === "refresh") { boTab("overview"); loadBiz(true); return; }
+    boTab(a);
+    if (a === "members") setTimeout(function () { $("bizEmail").focus(); }, 50);
+    $("adminTools").scrollIntoView({ block: "start", behavior: "smooth" });
+  });
+  $("acAdminGo").addEventListener("click", function () {
+    tool = TOOLS.filter(function (t) { return t.id === "admin"; })[0]; navPush("admin"); makeTabs(); openTool(); window.scrollTo(0, 0);
+  });
+  function renderAccount() {
+    $("acAdminBox").hidden = !isAdmin();
     var u = currentUser(); if (!u) return;
     $("acName").value = displayName(u); $("acEmail").value = u.email || ""; $("acMsg").textContent = ""; $("pwMsg").textContent = "";
     $("pwForm").reset();
@@ -8864,7 +8896,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   });
   function makeTabs() {
     renderWsBanner();
-    $("tabs").innerHTML = TOOLS.filter(function (t) { return !t.hidden && !(t.id === "bank" && testWs()); }).map(function (t) {
+    $("tabs").innerHTML = TOOLS.filter(function (t) { return !t.hidden && !(t.id === "bank" && testWs()) && !(t.adminOnly && !isAdmin()); }).map(function (t) {
       return '<button class="tab" role="tab" data-t="' + t.id + '" aria-selected="' + (t.id === tool.id || (t.id === "money" && tool.id === "yearly-projection")) + '"><span class="ti" aria-hidden="true">' + (TAB_ICONS[t.id] || "") + '</span><span class="tl">' + (window.innerWidth <= 700 && TAB_SHORT[t.id] || t.name) + "</span></button>";
     }).join("");
     scrollTab();
@@ -8880,6 +8912,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     "goals": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
     "debt": '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
     "bank": '<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+    "admin": '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     "money": '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/>'
   });
   function scrollTab() {   // keep the current tab in view on a phone
