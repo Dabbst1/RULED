@@ -7848,7 +7848,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   function renderMoney(mine) {
     var v = $("moneyView");
     if (moneySub === "weekly" && !weeklyOn()) moneySub = "paycheck";
-    var subs = weeklyOn() ? [["weekly", "Weekly updates"]].concat(MSUBS) : MSUBS;   // Weekly updates: Testing budget only for now
+    var subs = weeklyOn() ? [["weekly", "Weekly updates"]].concat(MSUBS) : MSUBS;
     v.innerHTML = '<h1>Money tools</h1><p class="sub">Quick answers to the money questions nobody explains.</p>' +
       '<div class="mchips" role="tablist">' + subs.map(function (s) { return '<button type="button" role="tab" data-msub="' + s[0] + '" aria-selected="' + (s[0] === moneySub) + '">' + s[1] + "</button>"; }).join("") + "</div>" +
       '<div id="mBody"><p class="sub">Loading…</p></div>';
@@ -8221,12 +8221,12 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       mBody(roadmap(v) + '<p class="sub" style="margin-top:8px">Work through these on your own time. Home shows this only while you’re getting set up.</p>');
     });
   }
-  /* ---------- Weekly financial update (Testing budget only, while it's being tried out) ----------
+  /* ---------- Weekly financial update ----------
      Finishing the weekly check-in saves a snapshot of the week: the numbers exactly as they were that day, so an old
      update never changes later (we record what IS). Snapshots are saved under "weekly" (in the Testing budget that's
      "t~weekly") and listed in Tools → Weekly updates. Safe to spend is the same number Home shows. */
   var weekly = [], weeklyLoaded = false, weeklyOpen = null;
-  function weeklyOn() { return testWs(); }
+  function weeklyOn() { return true; }   // live for every member
   function loadWeekly() {
     if (weeklyLoaded) return Promise.resolve();
     return loadSaved("weekly").then(function (s) { weekly = s && Array.isArray(s.__w) ? s.__w : []; weeklyLoaded = true; }).catch(function () { weeklyLoaded = true; });
