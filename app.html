@@ -8602,7 +8602,18 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       if (!grow.roll) { none.off = true; return none; }
       var ym = y + "-" + pad(mi + 1), fromBank = function (v) { var c = Math.max(0, Math.round(v * 100) / 100); carryKnown[target] = c; return { amt: c, fromY: pv[0], fromMi: pv[1], bank: true }; };
       return carrySnapLoad().then(function (snap) {
-        if (target < cur && typeof snap[ym] === "number") return fromBank(snap[ym]);   // a past month: what was kept for it
+        if (target < cur) {
+          /* A month that's over ENDS on what your checking account really had when it ended. What it started with is
+             worked back from that: the bank's ending balance minus the month's own Net (income minus spending as entered),
+             so the month's Net Income always lands on the real ending balance, typed amounts and all. */
+          var nx = new Date(y, mi + 1, 1);
+          return Promise.all([bankStartFor(nx.getFullYear(), nx.getMonth()), carryDocs()]).then(function (a) {
+            var endB = a[0], D = a[1], d = D.docs[target];
+            if (endB === null) return budgetChain();
+            if (!d || isBlank(d)) { none.nodata = true; return none; }   // nothing entered for that month: nothing to start it with
+            var r = fromBank(endB - monthActuals(D.Lm, d).net); r.solved = true; r.end = Math.round(endB * 100) / 100; return r;
+          }).catch(budgetChain);
+        }
         return bankStartFor(y, mi).then(function (b) {
           if (b === null) return budgetChain();
           var c = Math.max(0, b); if (snap[ym] !== c) { snap[ym] = c; doSave("carry", { __c2: snap }); }
@@ -8648,13 +8659,19 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var my = ++rollSeq, y = +$("selYear").value, mi = +$("selMonth").value - 1, nowD = new Date(), cur = nowD.getFullYear() * 12 + nowD.getMonth(), key = storageKey(), t = y * 12 + mi, nx = new Date(y, mi + 1, 1);
     var inOk = t >= CARRY_FROM && t <= cur, outOk = t >= CARRY_FROM && t < cur;   // carried in: last month is over; carried out: this month is over
     if (!inOk && !outOk) { el.hidden = true; return; }
-    Promise.all([inOk ? carryFor(y, mi) : null, outOk ? carryFor(nx.getFullYear(), nx.getMonth()) : null]).then(function (r) {
+    var endP = !outOk ? null : Promise.all([bankStartFor(nx.getFullYear(), nx.getMonth()).catch(function () { return null; }), carryDocs().catch(function () { return { docs: {} }; })]).then(function (a) {
+      var d = a[1].docs[t]; if (!d || isBlank(d)) return null;                                  // nothing entered for this month: no ending line
+      if (a[0] === null) return carryFor(nx.getFullYear(), nx.getMonth());                       // no bank figure: what the next month starts with
+      return { amt: Math.round(a[0] * 100) / 100, bank: true };                                                                    // the bank's real ending balance
+    });
+    Promise.all([inOk ? carryFor(y, mi) : null, endP]).then(function (r) {
       if (my !== rollSeq) return;
       var c = r[0], o = r[1], h = "";
       if ((c && c.off) || (o && o.off)) { el.hidden = false; el.innerHTML = term("carry", "Carry over") + ' is off. <button type="button" class="linkbtn" data-roll="on">Turn on</button>'; return; }
       if (c) {
         carryNow = { amt: c.amt, fromMi: c.fromMi, key: key, first: !!c.first, mi: mi };
         if (c.nodata) {}
+        else if (c.solved) h += "<b>+" + money.format(c.amt) + " " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + ".</b> Worked out from your bank, so " + MONTHS[mi] + "’s Net Income ends on exactly what your checking account had (" + money.format(c.end) + ").";
         else h += c.amt > 0 ? "<b>+" + money.format(c.amt) + " " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + ".</b> " + (c.bank ? "That’s what was in your checking account when " + MONTHS[c.fromMi] + " ended (from your bank)." : "That’s what was left of " + MONTHS[c.fromMi] + "’s money after everything it paid for.") + " It’s added to this month’s income."
           : "Nothing " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + (c.bank ? ": your checking account was at $0 or below when it ended." : ": it used all of its money.");
       }
