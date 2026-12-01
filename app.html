@@ -8547,7 +8547,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
      to the next month's income as "Carried over from <month>". It chains month to month. Nothing is carried while a month is
      still going, and a shortfall is never carried (a month never starts behind). Only real numbers count: Actual income and
      Actual spending. Next month's rent paid early and set to "Counts in" next month is paid for by this carry. */
-  var CARRY_FROM = 2026 * 12 + 10;   // November 2026 is the first month Monerem tracks: it starts with what was already in checking on Nov 1; every later month starts with what the one before ended with
+  var CARRY_FROM = 0;   // no first month: every month starts with what the one before ended with, as far back as your bank's history (or your saved months) reach
   var carryAll = null, carryNow = null, carryKnown = {};
   function carryDocs() {
     if (carryAll && Date.now() - carryAll.t < 60000) return carryAll.p;
@@ -8597,11 +8597,10 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   // what month (y, mi) starts with from the month before: { amt, fromMi, fromY }
   function carryFor(y, mi) {
     var target = y * 12 + mi, now = new Date(), cur = now.getFullYear() * 12 + now.getMonth(), pv = prevYM(y, mi), none = { amt: 0, fromY: pv[0], fromMi: pv[1] };
-    if (target > cur || target < CARRY_FROM) return Promise.resolve(none);
-    if (target === CARRY_FROM) none.first = true;   // the first month you track: what was already in your account that morning (from the bank only)   // last month isn't over yet (or is before the chain starts)
+    if (target > cur || target < CARRY_FROM) return Promise.resolve(none);   // last month isn't over yet (or is before the chain starts)
     return loadGrowth().then(function () {
       if (!grow.roll) { none.off = true; return none; }
-      var ym = y + "-" + pad(mi + 1), fromBank = function (v) { var c = Math.max(0, Math.round(v * 100) / 100); carryKnown[target] = c; return { amt: c, fromY: pv[0], fromMi: pv[1], bank: true, first: target === CARRY_FROM }; };
+      var ym = y + "-" + pad(mi + 1), fromBank = function (v) { var c = Math.max(0, Math.round(v * 100) / 100); carryKnown[target] = c; return { amt: c, fromY: pv[0], fromMi: pv[1], bank: true }; };
       return carrySnapLoad().then(function (snap) {
         if (target < cur && typeof snap[ym] === "number") return fromBank(snap[ym]);   // a past month: what was kept for it
         return bankStartFor(y, mi).then(function (b) {
@@ -8611,11 +8610,12 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         }).catch(budgetChain);
       });
     });
-    function budgetChain() {   // no bank linked: what the budget says was left
-      if (target === CARRY_FROM) return none;
+    function budgetChain() {   // no bank history that far back: what the budget says was left, from your first saved month on
       return carryDocs().then(function (D) {
+        var ks = Object.keys(D.docs).map(Number).filter(function (k) { return k < target; });
+        if (!ks.length) { none.nodata = true; return none; }   // nothing saved before this month: nothing to carry, and nothing to say
         var c = 0, k;
-        for (k = CARRY_FROM; k < target; k++) {
+        for (k = Math.min.apply(null, ks); k < target; k++) {
           var d = D.docs[k], left = c;
           if (d && !isBlank(d)) { var MA = monthActuals(D.Lm, d); left = c + MA.inc - MA.exp; }
           c = Math.max(0, Math.round(left * 100) / 100);   // a shortfall is never carried
@@ -8654,11 +8654,11 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       if ((c && c.off) || (o && o.off)) { el.hidden = false; el.innerHTML = term("carry", "Carry over") + ' is off. <button type="button" class="linkbtn" data-roll="on">Turn on</button>'; return; }
       if (c) {
         carryNow = { amt: c.amt, fromMi: c.fromMi, key: key, first: !!c.first, mi: mi };
-        if (c.first) { if (c.amt > 0) h += "<b>" + MONTHS[mi] + " started with " + money.format(c.amt) + "</b> already in your checking account (from your bank). It’s counted as this month’s income, so Net Income is what you really ended with."; }
+        if (c.nodata) {}
         else h += c.amt > 0 ? "<b>+" + money.format(c.amt) + " " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + ".</b> " + (c.bank ? "That’s what was in your checking account when " + MONTHS[c.fromMi] + " ended (from your bank)." : "That’s what was left of " + MONTHS[c.fromMi] + "’s money after everything it paid for.") + " It’s added to this month’s income."
           : "Nothing " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + (c.bank ? ": your checking account was at $0 or below when it ended." : ": it used all of its money.");
       }
-      if (o) h += (h ? "<br>" : "") + "<b>" + MONTHS[mi] + " ended with " + money.format(o.amt) + "</b>" + (o.bank ? " in your checking account (from your bank)." : " left.") + " " + (o.amt > 0 ? MONTHS[nx.getMonth()] + " starts with it." : "Nothing carries into " + MONTHS[nx.getMonth()] + ".");
+      if (o && !o.nodata) h += (h ? "<br>" : "") + "<b>" + MONTHS[mi] + " ended with " + money.format(o.amt) + "</b>" + (o.bank ? " in your checking account (from your bank)." : " left.") + " " + (o.amt > 0 ? MONTHS[nx.getMonth()] + " starts with it." : "Nothing carries into " + MONTHS[nx.getMonth()] + ".");
       if (!h) { el.hidden = true; return; }
       el.hidden = false; el.innerHTML = h + ' <button type="button" class="linkbtn" data-roll="off">Turn off</button>';
       if (c && c.amt > 0) { drawCarryRow(); run(); }
