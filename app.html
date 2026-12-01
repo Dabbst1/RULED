@@ -5746,7 +5746,9 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       var home = bankKey(e), nx = keyShift(home, 1), ks = [keyShift(home, -1), home, nx]; if (ks.indexOf(e.key) < 0) ks.push(e.key);
       var opts = ks.map(function (k) { return '<option value="' + k + '"' + (k === e.key && !e.early ? " selected" : "") + ">" + mLabel(k) + (k === home ? " (paid)" : "") + "</option>"; }).join("");
       // next month's bill paid early: counts in the month the money left, shows as already paid next month
-      if (e.kind === "ex") opts += '<option value="early:' + nx + '"' + (e.early === nx ? " selected" : "") + ">" + mLabel(home) + ", paid early for " + MONTHS[+nx.slice(-2) - 1] + "</option>";
+      if (e.kind === "ex") [[home, nx], [keyShift(home, -1), home]].forEach(function (p) {   // counts in p[0], shows as paid in p[1]
+        opts += '<option value="early:' + p[0] + "|" + p[1] + '"' + (e.early === p[1] && e.key === p[0] ? " selected" : "") + ">" + mLabel(p[0]) + ", paid early for " + MONTHS[+p[1].slice(-2) - 1] + "</option>";
+      });
       return '<label class="smo">Counts in <select data-spendmo="' + esc(e.id) + '" aria-label="Budget month for ' + esc(e.s) + '">' + opts + "</select></label>";
     };
     var row = function (e) {
@@ -5810,12 +5812,12 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     if (t.id === "spendMon") { spendMonth = t.value; spendMsg = ""; renderBank(); return; }
     var mid = t.getAttribute && t.getAttribute("data-spendmo");
     if (mid) {
-      var me = spendFind(mid), was = me ? (me.early ? "early:" + me.early : me.key) : ""; if (!me || !t.value || t.value === was) return;
+      var me = spendFind(mid), was = me ? (me.early ? "early:" + me.key + "|" + me.early : me.key) : ""; if (!me || !t.value || t.value === was) return;
       var want = t.value; t.disabled = true;
       if (want.indexOf("early:") === 0) {   // stays in the month it was paid; next month shows it as already paid
-        var tgt = want.slice(6), homeK = bankKey(me);
+        var pr = want.slice(6).split("|"), homeK = pr.length > 1 ? pr[0] : bankKey(me), tgt = pr.length > 1 ? pr[1] : pr[0];
         (me.key !== homeK ? spendMoveQ(mid, homeK) : Promise.resolve()).then(function () {
-          var x = spendFind(mid); if (!x) return; x.early = tgt; return spendSave().then(function () { refreshOpenMonth([homeK, tgt]); });
+          var x = spendFind(mid); if (!x) return; x.early = tgt; return spendSave().then(function () { carryKnown = {}; refreshOpenMonth([homeK, tgt]); });
         }).then(function () {
           var x = spendFind(mid);
           spendMsg = x ? "“" + esc(x.s) + "” (" + money.format(x.a) + ") counts in <b>" + mLabelOf(x.key) + "</b>, where the money left, and shows as <b>already paid</b> on " + esc(x.cat || "its category") + " in " + mLabelOf(tgt) + " without counting against that month." : "";
@@ -8518,7 +8520,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
      to the next month's income as "Carried over from <month>". It chains month to month. Nothing is carried while a month is
      still going, and a shortfall is never carried (a month never starts behind). Only real numbers count: Actual income and
      Actual spending. Next month's rent paid early and set to "Counts in" next month is paid for by this carry. */
-  var CARRY_FROM = 2026 * 12 + 10;   // the chain starts with November 2026: older months are never added up
+  var CARRY_FROM = 2026 * 12 + 10;   // November 2026 is the first month Monerem tracks: it starts with what was already in checking on Nov 1; every later month starts with what the one before ended with
   var carryAll = null, carryNow = null, carryKnown = {};
   function carryDocs() {
     if (carryAll && Date.now() - carryAll.t < 60000) return carryAll.p;
@@ -8538,7 +8540,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
      isn't carried again). The figure is kept for that month, so it never changes once the month is over. */
   var carrySnap = null;
   function carrySnapLoad() { return carrySnap ? Promise.resolve(carrySnap) : loadSaved("carry").then(function (r) { carrySnap = (r && r.__c) || {}; return carrySnap; }).catch(function () { carrySnap = {}; return carrySnap; }); }
-  function bankCarryNow() {
+  function bankCarryNow() { var n = new Date(); return bankStartFor(n.getFullYear(), n.getMonth()); }
+  function bankStartFor(y, mi) {
     var bp = bankData && (bankData.accounts || []).length ? Promise.resolve(bankData) : bankCall("list").then(function (d) { if (d && !(bankData && (bankData.accounts || []).length)) bankData = d; return d; });
     return Promise.all([spendLoad(), bp]).then(function (a) {
       var d = a[1] || {}, all = (d.accounts || []).filter(function (x) { return x.status !== "disconnected"; });
@@ -8548,11 +8551,15 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       var ids = {}, bal = 0, have = false, onlyChk = all.every(function (x) { return chk.indexOf(x) >= 0; });
       chk.forEach(function (x) { ids[x.id] = 1; var b = x.balance || {}, c = typeof b.current === "number" ? b.current : typeof b.available === "number" ? b.available : null; if (c !== null) { bal += c; have = true; } });
       if (!have) return null;
-      var k = monthKeyOf(new Date());
-      (spend || []).forEach(function (e) {
-        if (e.src !== "bank" || e.pend || bankKey(e) !== k || !(ids[e.acct] || (!e.acct && onlyChk)) || (e.kind === "skip" && goneByBank(e))) return;
-        var inn = e.kind === "in" || (e.dir === "in" && e.kind !== "ex");
-        bal -= inn ? e.a : -e.a;
+      var k = monthKeyOf(new Date(y, mi, 1)), first = null, mine = (spend || []).filter(function (e) { return e.src === "bank" && !e.pend && (ids[e.acct] || (!e.acct && onlyChk)) && !(e.kind === "skip" && goneByBank(e)); });
+      mine.forEach(function (e) { if (/^\d{4}-\d{2}-\d{2}$/.test(e.d || "") && (!first || e.d < first)) first = e.d; });
+      // the bank's history has to reach back to that month's first week, or the figure can't be trusted
+      if (!first || parseD(first) > new Date(y, mi, 7)) return null;
+      mine.forEach(function (e) {
+        var inn = e.kind === "in" || (e.dir === "in" && e.kind !== "ex"), fx = inn ? e.a : -e.a, bk = bankKey(e), ck = e.key || bk;
+        if (bk >= k) bal -= fx;                                   // back out everything since that 1st: the balance that morning
+        if (bk >= k && ck < k) bal += fx;                         // ...but it belongs to an earlier month's budget (like rent the bank dated the 1st, paid from last month)
+        if (bk < k && ck >= k) bal -= fx;                         // left the bank earlier but counts in this month's budget: it's counted here, so it's still this month's money
       });
       return Math.round(bal * 100) / 100;
     });
@@ -8560,13 +8567,14 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   // what month (y, mi) starts with from the month before: { amt, fromMi, fromY }
   function carryFor(y, mi) {
     var target = y * 12 + mi, now = new Date(), cur = now.getFullYear() * 12 + now.getMonth(), pv = prevYM(y, mi), none = { amt: 0, fromY: pv[0], fromMi: pv[1] };
-    if (target > cur || target - 1 < CARRY_FROM) return Promise.resolve(none);   // last month isn't over yet (or is before the chain starts)
+    if (target > cur || target < CARRY_FROM) return Promise.resolve(none);
+    if (target === CARRY_FROM) none.first = true;   // the first month you track: what was already in your account that morning (from the bank only)   // last month isn't over yet (or is before the chain starts)
     return loadGrowth().then(function () {
       if (!grow.roll) { none.off = true; return none; }
-      var ym = y + "-" + pad(mi + 1), fromBank = function (v) { var c = Math.max(0, Math.round(v * 100) / 100); carryKnown[target] = c; return { amt: c, fromY: pv[0], fromMi: pv[1], bank: true }; };
+      var ym = y + "-" + pad(mi + 1), fromBank = function (v) { var c = Math.max(0, Math.round(v * 100) / 100); carryKnown[target] = c; return { amt: c, fromY: pv[0], fromMi: pv[1], bank: true, first: target === CARRY_FROM }; };
       return carrySnapLoad().then(function (snap) {
-        if (target < cur) return typeof snap[ym] === "number" ? fromBank(snap[ym]) : budgetChain();   // a past month: what was kept for it
-        return bankCarryNow().then(function (b) {
+        if (target < cur && typeof snap[ym] === "number") return fromBank(snap[ym]);   // a past month: what was kept for it
+        return bankStartFor(y, mi).then(function (b) {
           if (b === null) return budgetChain();
           var c = Math.max(0, b); if (snap[ym] !== c) { snap[ym] = c; doSave("carry", { __c: snap }); }
           return fromBank(c);
@@ -8574,6 +8582,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       });
     });
     function budgetChain() {   // no bank linked: what the budget says was left
+      if (target === CARRY_FROM) return none;
       return carryDocs().then(function (D) {
         var c = 0, k;
         for (k = CARRY_FROM; k < target; k++) {
@@ -8596,7 +8605,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var rows = incomeRowEls().filter(function (tr) { return !tr.hidden; }), last = rows[rows.length - 1]; if (!last) return;
     var tbl = last.closest("table"), n = tbl ? tbl.querySelectorAll("thead th").length - 1 : 1, amt = money.format(carryNow.amt);
     var tr = document.createElement("tr"); tr.className = "carryrow";
-    var h = '<td class="lab"><div class="lw"><span class="carrynm" title="What was left of ' + MONTHS[carryNow.fromMi] + '’s money after everything it paid for">Carried over from ' + MONTHS[carryNow.fromMi] + "</span></div></td>";
+    var h = carryNow.first ? '<td class="lab"><div class="lw"><span class="carrynm" title="What was in your checking account the morning ' + MONTHS[carryNow.mi] + ' began">Already in your account on ' + MONTHS[carryNow.mi].slice(0, 3) + " 1</span></div></td>"
+      : '<td class="lab"><div class="lw"><span class="carrynm" title="What ' + MONTHS[carryNow.fromMi] + ' ended with">Carried over from ' + MONTHS[carryNow.fromMi] + "</span></div></td>";
     for (var i = 0; i < n; i++) h += '<td class="num calc carryv">' + (i === n - 1 || (i === 0 && n > 2) ? amt : "") + "</td>";
     tr.innerHTML = h; last.parentNode.insertBefore(tr, last.nextSibling);
   }
@@ -8605,18 +8615,23 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var el = $("rollPanel"); if (!el) return;
     carryNow = null; drawCarryRow();
     if (view !== "actual" || !layout || !layout.months) { el.hidden = true; return; }
-    var my = ++rollSeq, y = +$("selYear").value, mi = +$("selMonth").value - 1, pv = prevYM(y, mi), nowD = new Date(), key = storageKey();
-    if (pv[0] * 12 + pv[1] >= nowD.getFullYear() * 12 + nowD.getMonth() || pv[0] * 12 + pv[1] < CARRY_FROM) { el.hidden = true; return; }   // only a month that's over can carry anything
-    carryFor(y, mi).then(function (c) {
+    var my = ++rollSeq, y = +$("selYear").value, mi = +$("selMonth").value - 1, nowD = new Date(), cur = nowD.getFullYear() * 12 + nowD.getMonth(), key = storageKey(), t = y * 12 + mi, nx = new Date(y, mi + 1, 1);
+    var inOk = t >= CARRY_FROM && t <= cur, outOk = t >= CARRY_FROM && t < cur;   // carried in: last month is over; carried out: this month is over
+    if (!inOk && !outOk) { el.hidden = true; return; }
+    Promise.all([inOk ? carryFor(y, mi) : null, outOk ? carryFor(nx.getFullYear(), nx.getMonth()) : null]).then(function (r) {
       if (my !== rollSeq) return;
-      el.hidden = false;
-      if (c.off) { el.innerHTML = term("carry", "Carry over") + ' is off. <button type="button" class="linkbtn" data-roll="on">Turn on</button>'; return; }
-      carryNow = { amt: c.amt, fromMi: c.fromMi, key: key };
-      if (c.amt > 0) {
-        el.innerHTML = "<b>+" + money.format(c.amt) + " " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + ".</b> " + (c.bank ? "That’s what was in your checking account when " + MONTHS[mi] + " started (from your bank)." : "That’s what was left of " + MONTHS[c.fromMi] + "’s money after everything it paid for.") + " It’s added to this month’s income. " +
-          '<button type="button" class="linkbtn" data-roll="off">Turn off</button>';
-        drawCarryRow(); run();
-      } else el.innerHTML = "Nothing " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + (c.bank ? ": your checking account was at $0 or below when " + MONTHS[mi] + " started." : ": it used all of its money.");
+      var c = r[0], o = r[1], h = "";
+      if ((c && c.off) || (o && o.off)) { el.hidden = false; el.innerHTML = term("carry", "Carry over") + ' is off. <button type="button" class="linkbtn" data-roll="on">Turn on</button>'; return; }
+      if (c) {
+        carryNow = { amt: c.amt, fromMi: c.fromMi, key: key, first: !!c.first, mi: mi };
+        if (c.first) { if (c.amt > 0) h += "<b>" + MONTHS[mi] + " started with " + money.format(c.amt) + "</b> already in your checking account (from your bank). It’s counted as this month’s income, so Net Income is what you really ended with."; }
+        else h += c.amt > 0 ? "<b>+" + money.format(c.amt) + " " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + ".</b> " + (c.bank ? "That’s what was in your checking account when " + MONTHS[c.fromMi] + " ended (from your bank)." : "That’s what was left of " + MONTHS[c.fromMi] + "’s money after everything it paid for.") + " It’s added to this month’s income."
+          : "Nothing " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + (c.bank ? ": your checking account was at $0 or below when it ended." : ": it used all of its money.");
+      }
+      if (o) h += (h ? "<br>" : "") + "<b>" + MONTHS[mi] + " ended with " + money.format(o.amt) + "</b>" + (o.bank ? " in your checking account (from your bank)." : " left.") + " " + (o.amt > 0 ? MONTHS[nx.getMonth()] + " starts with it." : "Nothing carries into " + MONTHS[nx.getMonth()] + ".");
+      if (!h) { el.hidden = true; return; }
+      el.hidden = false; el.innerHTML = h + ' <button type="button" class="linkbtn" data-roll="off">Turn off</button>';
+      if (c && c.amt > 0) { drawCarryRow(); run(); }
     }).catch(function () { if (my === rollSeq) el.hidden = true; });
   }
   $("rollPanel").addEventListener("click", function (e) { var r = e.target.getAttribute && e.target.getAttribute("data-roll"); if (!r) return; grow.roll = r === "on"; carryKnown = {}; saveGrowth(); drawRollPanel(); if (!grow.roll) run(); });
