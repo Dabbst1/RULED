@@ -380,6 +380,8 @@ tr.savehint td{background:#F3FBF5;border-left:4px solid var(--save);height:auto;
 .admctl{display:flex;flex-direction:column;gap:8px}.admctl select{height:40px;border:1px solid var(--line,#D6E3F8);border-radius:10px;padding:0 10px;font:inherit;background:#fff;width:100%}.admctl .btn{margin:0;align-self:stretch}
 @media (max-width:700px){.admitem{flex-direction:column;align-items:flex-start;gap:6px}.admitem > .btn,.admctl{flex:none;width:100%}}
 .admintools summary{cursor:pointer;font-weight:700;color:var(--muted)}
+tr.carryrow td{background:#F1FBF6}tr.carryrow .carrynm{font-weight:600;color:#0F6B47;padding:0 4px;line-height:32px}tr.carryrow td.carryv{color:#0F6B47;font-weight:600}
+:root[data-theme="dark"] tr.carryrow td{background:#10251C}:root[data-theme="dark"] tr.carryrow .carrynm,:root[data-theme="dark"] tr.carryrow td.carryv{color:#7BE0B0}
 #adminView .admintools > summary{display:none}
 #adminView .admtabs{position:sticky;top:0;z-index:5;background:#fff;margin-top:0;padding-top:4px}
 :root[data-theme="dark"] #adminView .admtabs{background:#121B2E}
@@ -2791,6 +2793,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         var e = 0, i = 0;
         exR.forEach(function (tr) { var v = cellValue(tr, c); if (v !== null) e += v; });
         inR.forEach(function (tr) { var v = cellValue(tr, c); if (v !== null) i += v; });
+        if (view === "actual" && carryNow && carryNow.amt > 0 && carryNow.key === storageKey() && c !== "C") i += carryNow.amt;   // last month's leftover counts as income (Paycheck 1 and the month)
         e = Math.round(e * 100) / 100; i = Math.round(i * 100) / 100;
         out[ex.cells[c].a] = e;
         if (inc && inc.cells && inc.cells[c] && inR.length) out[inc.cells[c].a] = i; else i = values[(inc && inc.cells && inc.cells[c] ? inc.cells[c].a : c + R.incomeRow)] || 0;
@@ -2800,6 +2803,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     } catch (x) { try { lastValues = keep; } catch (y) {} return values; }
   }
   function paint(values) {
+    drawCarryRow();
     values = exactTotals(values);
     var r = layout.rows.length && layout.rules, over = monthOver();
     Array.prototype.forEach.call(document.querySelectorAll("td[data-c]"), function (td) {
@@ -2873,7 +2877,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     else if (bare.indexOf("spendlog") >= 0 && (tool.id === "monthly-budget")) openTool();
   }
   function doSave(key, data) {
-    key = wsKey(key); ownSave[key] = Date.now();
+    key = wsKey(key); ownSave[key] = Date.now(); if (key.indexOf("monthly-budget:") >= 0) carryReset();
     if (CFG.devMode) { try { localStorage.setItem("moneres-dev-" + key, JSON.stringify(data)); $("saved").textContent = "Saved"; } catch (e) {} return Promise.resolve(); }
     var ck = session.user.id + "|" + key; savedCache[ck] = { t: Date.now(), v: cloneData(data) };
     return supa.from("member_inputs").upsert({ user_id: session.user.id, sheet_id: key, inputs: data, updated_at: new Date().toISOString() })
@@ -6050,7 +6054,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   function loadSavePlan() {
     var n = new Date();
     var stM = null;
-    return Promise.all([rcMonthState(n.getFullYear(), n.getMonth()), loadDebts().catch(function () {})]).then(function (a) {
+    return Promise.all([rcMonthState(n.getFullYear(), n.getMonth()), loadDebts().catch(function () {}), carryFor(n.getFullYear(), n.getMonth()).catch(function () {})]).then(function (a) {
       var st = a[0]; stM = st; var ent = activeEntries(st.Lm, st.st), num2 = function (k) { return typeof st.doc[k] === "number" ? st.doc[k] : 0; };
       var plan = function (e) { return e.addrs.reduce(function (t, ad) { return t + num2(ad); }, 0); };      // hidden rows still count, like the Monthly table
       var act = function (e) { return e.addrs.reduce(function (t, ad) { return t + num2("a:" + ad); }, 0); };
@@ -6080,7 +6084,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       try {
         var MA = monthActuals(stM.Lm, stM.doc);
         if (MA.inc > 0.5) {
-          var SD = safeData(stM.Lm, stM.doc, MA.planInc > 0 ? Math.min(1, MA.inc / MA.planInc) : 1);
+          var SD = safeData(stM.Lm, stM.doc, MA.planInc > 0 ? Math.min(1, MA.inc / MA.planInc) : 1); addCarry(MA, carryKnownFor(n.getFullYear(), n.getMonth()));
           var comingIn = Math.max(0, SD.inc - SD.incGot), flexLeft = Math.max(0, SD.spend - SD.spent);
           var endOfMonth = Math.round((MA.net + comingIn - SD.billsLeftM - flexLeft) * 100) / 100;     // what you'll likely have left when the month ends
           var cushion = Math.max(50, Math.round(MA.inc * 0.03 / 25) * 25);
@@ -7746,6 +7750,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     minpay: ["Minimum payment", "The least you can pay without a late fee. Paying only the minimum keeps you in debt for years, because most of it goes to interest."],
     sinking: ["Sinking fund", "Saving a little each month for a cost you know is coming, like car insurance twice a year or holiday gifts, so it never surprises you."],
     networth: ["Net worth", "Everything you own (cash, savings, investments, your car’s value) minus everything you owe (loans, cards). It’s normal for it to be negative right after college. What matters is that it goes up."],
+    carry: ["Carry over", "When a month ends, whatever money it has left (after everything it paid for) starts the next month as extra income. If you overspend, nothing is carried, so you never start a month behind."],
     rollover: ["Rollover", "If you planned $200 for groceries and spent $160, the $40 left “rolls over” to next month’s groceries instead of disappearing."],
     subscription: ["Subscription", "A charge that repeats automatically: streaming, apps, gyms. Small ones add up. $15 a month is $180 a year."],
     rule503020: ["50/30/20 rule", "A starting point: about 50% of take-home pay for needs (rent, food, bills), 30% for wants, 20% for savings and extra debt payments."],
@@ -8239,13 +8244,14 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   }
   function makeWeekly() {
     var n = new Date(), y = n.getFullYear(), mi = n.getMonth();
-    return Promise.all([loadWeekly(), loadBills(), loadGoals(), loadDebts(), loadGrowth(), loadPlaced(), spendLoad()]).then(function () { return monthDoc(y, mi); }).then(function (s) {
+    var cW = 0;
+    return Promise.all([loadWeekly(), loadBills(), loadGoals(), loadDebts(), loadGrowth(), loadPlaced(), spendLoad()]).then(function () { return carryFor(y, mi).then(function (c) { cW = c.amt; }).catch(function () {}); }).then(function () { return monthDoc(y, mi); }).then(function (s) {
       if (!s) return null;
       var MA = monthActuals(s.Lm, s.doc), pm = MA.inc > 0.5 && MA.planInc > 0 ? Math.min(1, MA.inc / MA.planInc) : null;
-      var SD = safeData(s.Lm, s.doc, pm === null ? undefined : pm);
+      var SD = safeData(s.Lm, s.doc, pm === null ? undefined : pm); addCarry(MA, cW);
       // the same math as the Safe to spend bubble on Home
       var safeP = pm !== null ? Promise.resolve(Math.round((MA.net - SD.mBillsDue - SD.mSaveDue) * 100) / 100)
-        : calcMonthly(stripA(numericOf(s.doc))).then(function (v) { return Math.round(((+v.D35 || 0) + SD.spend - SD.spent) * 100) / 100; }).catch(function (e) { if (e && e.message === "stop") throw e; return null; });
+        : calcMonthly(stripA(numericOf(s.doc))).then(function (v) { return Math.round(((+v.D35 || 0) + SD.spend - SD.spent + cW) * 100) / 100; }).catch(function (e) { if (e && e.message === "stop") throw e; return null; });
       return safeP.then(function (safe) { return weeklySnap(s, MA, SD, pm, safe); });
     }).then(function (snap) {
       if (!snap) return null;
@@ -8479,29 +8485,78 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     renderHome(loadSeq);
   });
 
-  /* ---------- rollover: unspent money from last month carries forward ---------- */
+  /* ---------- carry over: what's left of last month's money starts this month ----------
+     Once a month is over, whatever it had left (its income, plus what it carried in, minus everything it paid for) is added
+     to the next month's income as "Carried over from <month>". It chains month to month. Nothing is carried while a month is
+     still going, and a shortfall is never carried (a month never starts behind). Only real numbers count: Actual income and
+     Actual spending. Next month's rent paid early and set to "Counts in" next month is paid for by this carry. */
+  var CARRY_FROM = 2026 * 12 + 10;   // the chain starts with November 2026: older months are never added up
+  var carryAll = null, carryNow = null, carryKnown = {};
+  function carryDocs() {
+    if (carryAll && Date.now() - carryAll.t < 60000) return carryAll.p;
+    var listP = CFG.devMode
+      ? Promise.resolve(Object.keys(localStorage).filter(function (k) { return k.indexOf("moneres-dev-") === 0; }).map(function (k) { var v = null; try { v = JSON.parse(localStorage.getItem(k) || "null"); } catch (e) {} return { sheet_id: k.slice(12), inputs: v }; }))
+      : supa.from("member_inputs").select("sheet_id,inputs").eq("user_id", session.user.id).like("sheet_id", (testWs() ? "t~" : "") + "monthly-budget:%").then(function (r) { if (r.error) throw r.error; return r.data || []; });
+    var p = Promise.all([listP.then(wsRows), fetch("monthly-budget.layout.json", { cache: "no-cache" }).then(function (r) { return r.json(); })]).then(function (a) {
+      var docs = {}; a[0].forEach(function (r) { var m = /^monthly-budget:(\d{4})-(\d{2})$/.exec(r.sheet_id); if (m && r.inputs) docs[+m[1] * 12 + (+m[2] - 1)] = r.inputs; });
+      return { docs: docs, Lm: a[1] };
+    });
+    carryAll = { t: Date.now(), p: p }; p.catch(function () { carryAll = null; });
+    return p;
+  }
+  function carryReset() { carryAll = null; }
+  // what month (y, mi) starts with from the month before: { amt, fromMi, fromY }
+  function carryFor(y, mi) {
+    var target = y * 12 + mi, now = new Date(), cur = now.getFullYear() * 12 + now.getMonth(), pv = prevYM(y, mi), none = { amt: 0, fromY: pv[0], fromMi: pv[1] };
+    if (target - 1 >= cur || target - 1 < CARRY_FROM) return Promise.resolve(none);   // last month isn't over yet (or is before the chain starts)
+    return loadGrowth().then(function () {
+      if (!grow.roll) { none.off = true; return none; }
+      return carryDocs().then(function (D) {
+        var c = 0, k;
+        for (k = CARRY_FROM; k < target; k++) {
+          var d = D.docs[k], left = c;
+          if (d && !isBlank(d)) { var MA = monthActuals(D.Lm, d); left = c + MA.inc - MA.exp; }
+          c = Math.max(0, Math.round(left * 100) / 100);   // a shortfall is never carried
+        }
+        carryKnown[target] = c;
+        return { amt: c, fromY: pv[0], fromMi: pv[1] };
+      });
+    });
+  }
+  function carryKnownFor(y, mi) { var v = carryKnown[y * 12 + mi]; return typeof v === "number" ? v : 0; }
+  // Home, Safe to spend, the weekly update and the savings advice: the carried money is part of what came in this month
+  function addCarry(MA, amt) { if (!MA || !(amt > 0)) return MA; MA.carry = amt; MA.inc = Math.round((MA.inc + amt) * 100) / 100; MA.net = Math.round((MA.net + amt) * 100) / 100; return MA; }
+  // the read-only "Carried over from …" line in the Monthly table's Actual view, under your income
+  function drawCarryRow() {
+    var old = document.querySelector("#sheet tr.carryrow"); if (old) old.parentNode.removeChild(old);
+    if (view !== "actual" || !layout || !layout.months || !carryNow || !(carryNow.amt > 0) || carryNow.key !== storageKey()) return;
+    var rows = incomeRowEls().filter(function (tr) { return !tr.hidden; }), last = rows[rows.length - 1]; if (!last) return;
+    var tbl = last.closest("table"), n = tbl ? tbl.querySelectorAll("thead th").length - 1 : 1, amt = money.format(carryNow.amt);
+    var tr = document.createElement("tr"); tr.className = "carryrow";
+    var h = '<td class="lab"><div class="lw"><span class="carrynm" title="What was left of ' + MONTHS[carryNow.fromMi] + '’s money after everything it paid for">Carried over from ' + MONTHS[carryNow.fromMi] + "</span></div></td>";
+    for (var i = 0; i < n; i++) h += '<td class="num calc carryv">' + (i === n - 1 || (i === 0 && n > 2) ? amt : "") + "</td>";
+    tr.innerHTML = h; last.parentNode.insertBefore(tr, last.nextSibling);
+  }
   var rollSeq = 0;
   function drawRollPanel() {
     var el = $("rollPanel"); if (!el) return;
+    carryNow = null; drawCarryRow();
     if (view !== "actual" || !layout || !layout.months) { el.hidden = true; return; }
-    var my = ++rollSeq, y = +$("selYear").value, mi = +$("selMonth").value - 1, pv = prevYM(y, mi);
-    loadGrowth().then(function () {
-      if (!grow.roll) { el.hidden = false; el.innerHTML = term("rollover", "Rollover") + ' is off. <button type="button" class="linkbtn" data-roll="on">Turn on</button>'; return null; }
-      return monthDoc(pv[0], pv[1]);
-    }).then(function (s) {
-      if (my !== rollSeq || !grow.roll) return;
-      var left = [];
-      if (s) s.cats.forEach(function (e) { if (!hasActual(s.doc, e)) return; var d = catSum(s.doc, e, "") - catSum(s.doc, e, "a:"); if (d > 0.5) left.push([e.name, d]); });
-      left.sort(function (a, b) { return b[1] - a[1]; });
+    var my = ++rollSeq, y = +$("selYear").value, mi = +$("selMonth").value - 1, pv = prevYM(y, mi), nowD = new Date(), key = storageKey();
+    if (pv[0] * 12 + pv[1] >= nowD.getFullYear() * 12 + nowD.getMonth() || pv[0] * 12 + pv[1] < CARRY_FROM) { el.hidden = true; return; }   // only a month that's over can carry anything
+    carryFor(y, mi).then(function (c) {
+      if (my !== rollSeq) return;
       el.hidden = false;
-      if (!left.length) { el.innerHTML = term("rollover", "Rollover") + ": nothing carried over from " + ym(pv[0], pv[1]) + (s ? " (enter actual spending each month to see what’s left)." : "."); return; }
-      var tot = left.reduce(function (t, x) { return t + x[1]; }, 0);
-      el.innerHTML = "<b>+" + money.format(tot) + " " + term("rollover", "rolled over") + " from " + ym(pv[0], pv[1]) + ".</b> You spent less than planned in these, so you have extra this month: " +
-        left.slice(0, 6).map(function (x) { return '<span class="rchip">' + esc(x[0]) + " +" + money.format(x[1]).replace(".00", "") + "</span>"; }).join(" ") + (left.length > 6 ? " and " + (left.length - 6) + " more" : "") +
-        '. Or move it to savings. <button type="button" class="linkbtn" data-roll="off">Turn off</button>';
-    }).catch(function () { el.hidden = true; });
+      if (c.off) { el.innerHTML = term("carry", "Carry over") + ' is off. <button type="button" class="linkbtn" data-roll="on">Turn on</button>'; return; }
+      carryNow = { amt: c.amt, fromMi: c.fromMi, key: key };
+      if (c.amt > 0) {
+        el.innerHTML = "<b>+" + money.format(c.amt) + " " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + ".</b> That’s what was left of " + MONTHS[c.fromMi] + "’s money after everything it paid for. It’s added to this month’s income. " +
+          '<button type="button" class="linkbtn" data-roll="off">Turn off</button>';
+        drawCarryRow(); run();
+      } else el.innerHTML = "Nothing " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + ": it used all of its money.";
+    }).catch(function () { if (my === rollSeq) el.hidden = true; });
   }
-  $("rollPanel").addEventListener("click", function (e) { var r = e.target.getAttribute && e.target.getAttribute("data-roll"); if (!r) return; grow.roll = r === "on"; saveGrowth(); drawRollPanel(); });
+  $("rollPanel").addEventListener("click", function (e) { var r = e.target.getAttribute && e.target.getAttribute("data-roll"); if (!r) return; grow.roll = r === "on"; carryKnown = {}; saveGrowth(); drawRollPanel(); if (!grow.roll) run(); });
 
   /* ---------- sorting rules (Bank) ---------- */
   function rulesPanel() {
@@ -8592,7 +8647,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var d = new Date(), key = "monthly-budget:" + d.getFullYear() + "-" + pad(d.getMonth() + 1), Lref = null, srcDoc = null;
     $("homeSub").textContent = "Here’s where things stand for " + MONTHS[d.getMonth()] + ".";
     $("homeBody").innerHTML = '<p class="sub">Loading…</p>';
-    loadBills().then(loadGoals).then(loadSetup).then(loadGrowth).then(loadDebts).then(function () { return loadSaved(key); }).then(function (saved) {
+    loadBills().then(loadGoals).then(loadSetup).then(loadGrowth).then(loadDebts).then(function () { return carryFor(d.getFullYear(), d.getMonth()).catch(function () {}); }).then(function () { return loadSaved(key); }).then(function (saved) {
       return fetch("monthly-budget.layout.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (Lm) {
         Lref = Lm;
         if (!isBlank(saved)) { srcDoc = saved; return stripA(numericOf(saved)); }
@@ -8732,7 +8787,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       "About " + f0(R.safe / R.days) + " a day for " + R.days + " day" + (R.days === 1 ? "" : "s") + " · " + (R.full ? "new month starts " : "next paycheck ") + nd) + "</span></div>" +
       '<button type="button" class="safelog" data-log="1"><span aria-hidden="true">+</span> Log</button></div>';
     if (R.cash) {
-      h += '<div class="safemath"><span>' + f0(R.cin) + " came in</span><span>− " + f0(R.cout) + " went out</span><span>= " + (R.left < 0 ? "−" : "") + f0(Math.abs(R.left)) + " left now</span>" +
+      h += '<div class="safemath"><span>' + f0(R.cin) + " came in" + (R.carry > 0 ? " (" + f0(R.carry) + " carried over from " + MONTHS[(todayD().getMonth() + 11) % 12] + ")" : "") + "</span><span>− " + f0(R.cout) + " went out</span><span>= " + (R.left < 0 ? "−" : "") + f0(Math.abs(R.left)) + " left now</span>" +
         (R.mBillsDue > 0.5 ? "<span>− " + f0(R.mBillsDue) + " bills still due from this pay</span>" : "<span>Bills: covered for now</span>") + (R.mSaveDue > 0.5 ? "<span>− " + f0(R.mSaveDue) + " savings from this pay</span>" : "") + "</div>" +
         (R.pace < 0.995 ? '<p class="safepace">' + Math.round(R.pace * 100) + "% of this month’s pay is in, so " + Math.round(R.pace * 100) + "% of each bill" + (R.save > 0 ? " and savings goal" : "") + " is covered from it. Your next paychecks cover the rest.</p>" : "") + "</div>";
     } else {
@@ -8757,12 +8812,13 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var MA = null; try { if (homeRef && homeDoc) MA = monthActuals(homeRef, homeDoc); } catch (e) { MA = null; }
     var pm = MA && MA.inc > 0.5 && MA.planInc > 0 ? Math.min(1, MA.inc / MA.planInc) : null;
     var SD = null; try { if (homeRef && homeDoc) SD = safeData(homeRef, homeDoc, pm === null ? undefined : pm); } catch (e) { SD = null; }
+    var nowH = new Date(), cH = carryKnownFor(nowH.getFullYear(), nowH.getMonth()); addCarry(MA, cH);   // last month's leftover is money you have now
     if (SD && v && typeof v.D35 === "number") SD.net = v.D35;
     if (SD && pm !== null) {
-      SD.cash = true; SD.cin = MA.inc; SD.left = MA.net; SD.cout = MA.exp; SD.pace = pm;   // same totals as the Monthly table's Actual view
+      SD.cash = true; SD.cin = MA.inc; SD.left = MA.net; SD.cout = MA.exp; SD.pace = pm; SD.carry = MA.carry || 0;   // same totals as the Monthly table's Actual view
       SD.safe = Math.round((SD.left - SD.mBillsDue - SD.mSaveDue) * 100) / 100;
     } else if (SD && v && typeof v.D35 === "number") {
-      SD.cash = false; SD.safe = Math.round((v.D35 + SD.spend - SD.spent) * 100) / 100;   // no pay marked yet: an estimate from the plan
+      SD.cash = false; SD.safe = Math.round((v.D35 + SD.spend - SD.spent + cH) * 100) / 100;   // no pay marked yet: an estimate from the plan
     }
     if (SD && SD.inc > 0 && typeof SD.safe === "number" && !isNaN(SD.safe)) saveSafeSnap(SD);
     h += deadBanner(bankData && bankData.accounts, false) + heldBanner(false);
