@@ -4800,7 +4800,31 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   function keyShift(key, n) { var m = /(\d{4})-(\d{2})$/.exec(key || ""); return m ? monthKeyOf(new Date(+m[1], +m[2] - 1 + n, 1)) : key; }
   function keyMonth(key) { var m = /(\d{4})-(\d{2})$/.exec(key || ""); return m ? MONTHS[+m[2] - 1] : ""; }
   // add (sign 1) or take out (sign -1) one record entry's amount in a month's Actual boxes
+  /* The bank's record replaces what was typed by hand. When the bank brings in a payment for a category whose Actual has an
+     amount typed straight in (not from the bank, + Log or receipts), that much of the typed amount comes out, so the same
+     money is never counted twice. Call it after the bank entry is in the record and in the month. Returns what it took
+     (kept on the entry as .ate, so it goes back if the bank later drops or moves that payment). */
+  function absorbTyped(s, name, isInc, amt) {
+    if (!name || !(amt > 0) || !Array.isArray(spend)) return 0;
+    var ents = activeEntries(s.Lm, s.st), e = (isInc ? ents.income : s.cats).filter(function (c) { return nk(c.name) === nk(name); })[0]; if (!e) return 0;
+    var act = e.addrs.reduce(function (t, a) { return t + (typeof s.doc["a:" + a] === "number" ? s.doc["a:" + a] : 0); }, 0);
+    var rec = spend.reduce(function (t, x) { return t + (x.key === s.key && x.kind === (isInc ? "in" : "ex") && nk(x.cat) === nk(name) ? x.a : 0); }, 0);
+    var take = Math.round(Math.min(act - rec, amt) * 100) / 100; if (!(take >= 0.005)) return 0;
+    var left = take;
+    e.addrs.slice().sort(function (a, b) { return (s.doc["a:" + b] || 0) - (s.doc["a:" + a] || 0); }).forEach(function (a) {
+      if (left < 0.005) return; var c = typeof s.doc["a:" + a] === "number" ? s.doc["a:" + a] : 0, tk = Math.min(c, left);
+      s.doc["a:" + a] = Math.round((c - tk) * 100) / 100; left = Math.round((left - tk) * 100) / 100;
+    });
+    return take;
+  }
+  function giveBackTyped(s, e) {   // the bank dropped or moved a payment that had replaced a typed amount: the typed amount comes back
+    if (!(e && e.ate > 0)) return; var amt = e.ate; delete e.ate;
+    if (e.kind === "ex") { rcApply(s, e.cat, e.col || 0, amt, 1); return; }
+    var c = activeEntries(s.Lm, s.st).income.filter(function (x) { return nk(x.name) === nk(e.cat); })[0]; if (!c) return;
+    var a = c.addrs[Math.min(e.col || 0, c.addrs.length - 1)]; s.doc["a:" + a] = Math.round(((typeof s.doc["a:" + a] === "number" ? s.doc["a:" + a] : 0) + amt) * 100) / 100;
+  }
   function entryApply(s, e, amt, sign) {
+    if (sign < 0 && e.ate > 0) { var ok0 = entryApply(s, Object.assign({}, e, { ate: 0 }), amt, sign); giveBackTyped(s, e); return ok0; }
     if (e.kind === "ex") return rcApply(s, e.cat, e.col || 0, amt, sign) !== null;
     if (e.kind !== "in") return false;
     var c = activeEntries(s.Lm, s.st).income.filter(function (x) { return nk(x.name) === nk(e.cat); })[0]; if (!c) return false;
@@ -5044,6 +5068,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
           var m = /(\d{4})-(\d{2})$/.exec(k);
           return rcMonthState(+m[1], +m[2] - 1).then(function (s) {
             var inc = activeEntries(s.Lm, s.st).income, changed = false;
+            var eat = function (en, cat, isInc) { var x = spendFind(en.id) || en, tk = absorbTyped(s, cat, isInc, x.a); if (tk > 0) x.ate = tk; };
             months[k].forEach(function (t) {
               var d = txDay(t), col = d.getDate() <= 15 ? 0 : 1;
               var tw = t.dup_of ? spendFind(t.dup_of) : null;
@@ -5059,17 +5084,17 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
               if (g === "skip") { spendPut(Object.assign(base, { kind: "skip", cat: "" })); skipped.push(t.id); return; }
               if (isXferOut(t.description, t.amount) || g === "ex:" + XFER_CAT) {
                 var xc = g.slice(3); if (nk(xc) === nk(XFER_CAT) && !ensureXferCat(s)) xc = "";
-                if (xc && rcApply(s, xc, col, Math.abs(t.amount), 1) !== null) { spendPut(Object.assign(base, { kind: "ex", cat: xc, why: nk(xc) === nk(XFER_CAT) ? "money moved out of your account" : "" })); added.push(t.id); changed = true; return; }
+                if (xc && rcApply(s, xc, col, Math.abs(t.amount), 1) !== null) { spendPut(Object.assign(base, { kind: "ex", cat: xc, why: nk(xc) === nk(XFER_CAT) ? "money moved out of your account" : "" })); eat(base, xc, false); added.push(t.id); changed = true; return; }
               }
               if ((g === "" && t.amount < 0) || g.indexOf("ex:") === 0) {   // money in never lands in a spending category
                 var pl = bankPlace(t, s);
                 var sure = pl && (!pl.why || pl.why === "nothing planned");   // the store's own category is in your budget (or you chose it before)
-                if (sure && rcApply(s, pl.cat, col, Math.abs(t.amount), 1) !== null) { spendPut(Object.assign(base, { kind: "ex", cat: pl.cat, off: pl.off, want: pl.want, why: pl.why })); added.push(t.id); changed = true; return; }
+                if (sure && rcApply(s, pl.cat, col, Math.abs(t.amount), 1) !== null) { spendPut(Object.assign(base, { kind: "ex", cat: pl.cat, off: pl.off, want: pl.want, why: pl.why })); eat(base, pl.cat, false); added.push(t.id); changed = true; return; }
                 if (pl && !sure) { spendPut(Object.assign(base, { kind: "none", cat: "", want: pl.want, why: pl.want ? pl.want + " isn’t in your budget. Pick where this goes, or add " + pl.want + "." : "" })); waiting++; return; }   // never guess into an unrelated category
               }
               if (g.indexOf("in:") === 0) {
                 var e = inc.filter(function (c) { return nk(c.name) === nk(g.slice(3)); })[0];
-                if (e) { var a = e.addrs[Math.min(col, e.addrs.length - 1)], cur = typeof s.doc["a:" + a] === "number" ? s.doc["a:" + a] : 0; s.doc["a:" + a] = Math.round((cur + t.amount) * 100) / 100; spendPut(Object.assign(base, { kind: "in", cat: e.name })); added.push(t.id); changed = true; return; }
+                if (e) { var a = e.addrs[Math.min(col, e.addrs.length - 1)], cur = typeof s.doc["a:" + a] === "number" ? s.doc["a:" + a] : 0; s.doc["a:" + a] = Math.round((cur + t.amount) * 100) / 100; spendPut(Object.assign(base, { kind: "in", cat: e.name })); eat(base, e.name, true); added.push(t.id); changed = true; return; }
               }
               spendPut(Object.assign(base, { kind: "none", cat: "" })); waiting++;   // couldn't tell: waits for one tap
             });
@@ -5251,10 +5276,12 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       var nk2 = pick === "skip" ? "skip" : pick.slice(0, 2), ncat = pick === "skip" ? "" : pick.slice(3);
       if (!move(nk2, ncat, 1)) throw new Error("nocat");
       move(e.kind, e.cat, -1);
+      giveBackTyped(s, e);   // what it had replaced in its old category goes back there
       var wasWaiting = e.kind === "none";
       delete e.unsorted; e.kind = nk2; e.cat = ncat; e.auto = false; e.want = ""; e.why = ""; e.off = nk2 === "ex" && !(catSum(s.doc, s.cats.filter(function (c) { return nk(c.name) === nk(ncat); })[0] || { addrs: [] }, "") > 0); if (e.off) e.why = "nothing planned";
       if (nk2 !== "in" && e.dir !== "in") [merchantKey(e.s), merchantKey(e.raw || ""), payeeKey(e.raw || e.s)].forEach(function (k) { if (k && !GENERIC_PAY.test(k)) rcRules[nk(k)] = nk2 === "skip" ? "__skip" : ncat; });   // your pick is learned for this store or payee
       if (e.src === "bank" && (e.dir === "in" || nk2 === "in")) rcRules[payerKey(e.raw || e.s)] = nk2 === "in" ? ncat : "__skip";   // remember whose pay this payer is
+      if (e.src === "bank" && (nk2 === "ex" || nk2 === "in")) { var tk0 = absorbTyped(s, ncat, nk2 === "in", e.a); if (tk0 > 0) e.ate = tk0; }   // it replaces what was typed by hand there
       var jobs = [doSave(s.key, s.doc), spendSave(), rcSave()];
       if (wasWaiting && e.src === "bank") jobs.push(bankCall("mark", { ids: [e.id], state: nk2 === "skip" ? "skipped" : "imported" }).catch(function () {}));
       return Promise.all(jobs).then(function () { refreshOpenMonth([s.key]); });
@@ -8539,7 +8566,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
      today's balance minus every posted transaction since the 1st. Savings accounts are left out (money you saved
      isn't carried again). The figure is kept for that month, so it never changes once the month is over. */
   var carrySnap = null;
-  function carrySnapLoad() { return carrySnap ? Promise.resolve(carrySnap) : loadSaved("carry").then(function (r) { carrySnap = (r && r.__c) || {}; return carrySnap; }).catch(function () { carrySnap = {}; return carrySnap; }); }
+  // __c2: figures worked out once older links of the same account were counted too (the first set, __c, missed them)
+  function carrySnapLoad() { return carrySnap ? Promise.resolve(carrySnap) : loadSaved("carry").then(function (r) { carrySnap = (r && r.__c2) || {}; return carrySnap; }).catch(function () { carrySnap = {}; return carrySnap; }); }
   function bankCarryNow() { var n = new Date(); return bankStartFor(n.getFullYear(), n.getMonth()); }
   function bankStartFor(y, mi) {
     var bp = bankData && (bankData.accounts || []).length ? Promise.resolve(bankData) : bankCall("list").then(function (d) { if (d && !(bankData && (bankData.accounts || []).length)) bankData = d; return d; });
@@ -8548,10 +8576,12 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       var isSav = function (x) { return /savings|money_market|cd/i.test(String(x.subcategory || "")); };
       var chk = all.filter(function (x) { return (x.balance || {}).kind === "cash" && !isSav(x); });
       if (!chk.length) return null;
-      var ids = {}, bal = 0, have = false, onlyChk = all.every(function (x) { return chk.indexOf(x) >= 0; });
+      var ids = {}, bal = 0, have = false, onlyChk = all.every(function (x) { return chk.indexOf(x) >= 0; }), known = {};
+      all.forEach(function (x) { known[x.id] = 1; });
       chk.forEach(function (x) { ids[x.id] = 1; var b = x.balance || {}, c = typeof b.current === "number" ? b.current : typeof b.available === "number" ? b.available : null; if (c !== null) { bal += c; have = true; } });
       if (!have) return null;
-      var k = monthKeyOf(new Date(y, mi, 1)), first = null, mine = (spend || []).filter(function (e) { return e.src === "bank" && !e.pend && (ids[e.acct] || (!e.acct && onlyChk)) && !(e.kind === "skip" && goneByBank(e)); });
+      // an account ID that's no longer linked is an older link of the same account (a relink gets a new ID): when checking is all you have linked, it counts
+      var k = monthKeyOf(new Date(y, mi, 1)), first = null, mine = (spend || []).filter(function (e) { return e.src === "bank" && !e.pend && (ids[e.acct] || ((!e.acct || !known[e.acct]) && onlyChk)) && !(e.kind === "skip" && goneByBank(e)); });
       mine.forEach(function (e) { if (/^\d{4}-\d{2}-\d{2}$/.test(e.d || "") && (!first || e.d < first)) first = e.d; });
       // the bank's history has to reach back to that month's first week, or the figure can't be trusted
       if (!first || parseD(first) > new Date(y, mi, 7)) return null;
@@ -8576,7 +8606,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         if (target < cur && typeof snap[ym] === "number") return fromBank(snap[ym]);   // a past month: what was kept for it
         return bankStartFor(y, mi).then(function (b) {
           if (b === null) return budgetChain();
-          var c = Math.max(0, b); if (snap[ym] !== c) { snap[ym] = c; doSave("carry", { __c: snap }); }
+          var c = Math.max(0, b); if (snap[ym] !== c) { snap[ym] = c; doSave("carry", { __c2: snap }); }
           return fromBank(c);
         }).catch(budgetChain);
       });
