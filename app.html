@@ -380,6 +380,7 @@ tr.savehint td{background:#F3FBF5;border-left:4px solid var(--save);height:auto;
 .admctl{display:flex;flex-direction:column;gap:8px}.admctl select{height:40px;border:1px solid var(--line,#D6E3F8);border-radius:10px;padding:0 10px;font:inherit;background:#fff;width:100%}.admctl .btn{margin:0;align-self:stretch}
 @media (max-width:700px){.admitem{flex-direction:column;align-items:flex-start;gap:6px}.admitem > .btn,.admctl{flex:none;width:100%}}
 .admintools summary{cursor:pointer;font-weight:700;color:var(--muted)}
+.budwarn.earlyp{background:#E3F7EC;color:#0F6B47;margin-right:4px}:root[data-theme="dark"] .budwarn.earlyp{background:#10331F;color:#7BE0B0}
 tr.carryrow td{background:#F1FBF6}tr.carryrow .carrynm{font-weight:600;color:#0F6B47;padding:0 4px;line-height:32px}tr.carryrow td.carryv{color:#0F6B47;font-weight:600}
 :root[data-theme="dark"] tr.carryrow td{background:#10251C}:root[data-theme="dark"] tr.carryrow .carrynm,:root[data-theme="dark"] tr.carryrow td.carryv{color:#7BE0B0}
 #adminView .admintools > summary{display:none}
@@ -820,7 +821,7 @@ tr.wnone .budwarn{background:#EDE9FE;color:#6D28D9}
 
 /* purchases that weren't part of the plan */
 .offtag{display:inline-block;font-style:normal;font-weight:700;font-size:11px;color:#6D28D9;background:#EDE9FE;border-radius:99px;padding:1px 7px;margin-left:6px;white-space:nowrap}
-#sheet tr.woff td:last-child{position:relative}
+#sheet tr.woff td:last-child,#sheet tr.wearly td:last-child{position:relative}
 #sheet tr.woff td.lab{box-shadow:inset 4px 0 0 #7C3AED}
 tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 #planTip .offtag{margin-left:4px;font-size:10px}
@@ -2959,16 +2960,23 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   function paintWarn() {
     var sh = $("sheet"); if (!sh) return;
     Array.prototype.forEach.call(sh.querySelectorAll(".budwarn"), function (x) { x.remove(); });
-    Array.prototype.forEach.call(sh.querySelectorAll("tr.wnear,tr.wover,tr.wnone,tr.woff"), function (r) { r.classList.remove("wnear", "wover", "wnone", "woff"); });
+    Array.prototype.forEach.call(sh.querySelectorAll("tr.wnear,tr.wover,tr.wnone,tr.woff,tr.wearly"), function (r) { r.classList.remove("wnear", "wover", "wnone", "woff", "wearly"); });
     if (view !== "actual" || !layout || !layout.months) return;
     Array.prototype.forEach.call(sh.querySelectorAll("tr[data-sec]"), function (tr) {
       if (tr.hidden || !tr.querySelector("input.in")) return;
-      var b = rowBudget(tr), lv = budgetLevel(b.plan, b.act), tds = tr.querySelectorAll("td"), lab = tds[tds.length - 1];
+      var nm0 = tr.querySelector("input.nm"), ea = nm0 ? earlyFor(storageKey(), nm0.value) : 0;
+      var b = rowBudget(tr), lv = budgetLevel(b.plan, b.act + ea), tds = tr.querySelectorAll("td"), lab = tds[tds.length - 1];
+      if (ea > 0 && lab && !lv) {   // paid last month for this month: shown, not counted again (with a % chip, it joins that one)
+        tr.classList.add("wearly");
+        var ep = document.createElement("span"); ep.className = "budwarn earlyp"; ep.textContent = "✓ " + money.format(ea) + " paid early";
+        var pm0 = prevYM(+$("selYear").value, +$("selMonth").value - 1); ep.title = "Paid in " + MONTHS[pm0[1]] + " for " + MONTHS[+$("selMonth").value - 1] + ". It counts in " + MONTHS[pm0[1]] + ", so it isn’t added to this month’s spending.";
+        lab.appendChild(ep);
+      }
       var nm = tr.querySelector("input.nm"), offs = nm ? spendFor(storageKey(), nm.value, false).filter(function (e) { return e.off; }) : [], offAmt = offs.reduce(function (t, e) { return t + e.a; }, 0);
       if (!lv && offs.length && b.plan > 0) lv = { k: "woff", t: money.format(offAmt).replace(".00", "") + " unplanned" };
       if (!lv || !lab) return;
       tr.classList.add(lv.k);
-      var sp = document.createElement("span"); sp.className = "budwarn"; sp.textContent = lv.t;
+      var sp = document.createElement("span"); sp.className = "budwarn"; sp.textContent = lv.t + (ea > 0 ? " · " + money.format(ea).replace(".00", "") + " paid early" : "");
       sp.title = lv.k === "wnone" ? "You’ve spent " + money.format(b.act) + " here, but nothing was planned." : lv.k === "woff" ? offs.map(function (e) { return e.s + " " + money.format(e.a) + (e.want ? " (really " + e.want + ")" : ""); }).join(", ") + " wasn’t part of your plan." : "Spent " + money.format(b.act) + " of " + money.format(b.plan) + " planned." + (offs.length ? " Includes " + money.format(offAmt) + " not in your plan." : "");
       lab.appendChild(sp);
     });
@@ -5225,7 +5233,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       return rcMonthState(+from[1], +from[2] - 1).then(function (s1) {
         entryApply(s1, e, e.a, -1);
         delete s1.doc.__filled; delete s2.doc.__filled;
-        var oldKey = e.key; e.key = toKey; e.col = col; if (toKey === home) delete e.mv; else e.mv = 1;
+        var oldKey = e.key; e.key = toKey; e.col = col; delete e.early; if (toKey === home) delete e.mv; else e.mv = 1;
         return doSave(s1.key, s1.doc).then(function () { return doSave(s2.key, s2.doc); }).then(spendSave).then(function () { refreshOpenMonth([oldKey, toKey]); });
       });
     });
@@ -5735,8 +5743,11 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     // which month's budget it counts in: the month it came out (the usual), or the one before or after it
     var moPick = function (e) {
       if ((e.kind !== "ex" && e.kind !== "in") || !/^\d{4}-\d{2}-\d{2}$/.test(e.d || "")) return "";
-      var home = bankKey(e), ks = [keyShift(home, -1), home, keyShift(home, 1)]; if (ks.indexOf(e.key) < 0) ks.push(e.key);
-      return '<label class="smo">Counts in <select data-spendmo="' + esc(e.id) + '" aria-label="Budget month for ' + esc(e.s) + '">' + ks.map(function (k) { return '<option value="' + k + '"' + (k === e.key ? " selected" : "") + ">" + mLabel(k) + (k === home ? " (paid)" : "") + "</option>"; }).join("") + "</select></label>";
+      var home = bankKey(e), nx = keyShift(home, 1), ks = [keyShift(home, -1), home, nx]; if (ks.indexOf(e.key) < 0) ks.push(e.key);
+      var opts = ks.map(function (k) { return '<option value="' + k + '"' + (k === e.key && !e.early ? " selected" : "") + ">" + mLabel(k) + (k === home ? " (paid)" : "") + "</option>"; }).join("");
+      // next month's bill paid early: counts in the month the money left, shows as already paid next month
+      if (e.kind === "ex") opts += '<option value="early:' + nx + '"' + (e.early === nx ? " selected" : "") + ">" + mLabel(home) + ", paid early for " + MONTHS[+nx.slice(-2) - 1] + "</option>";
+      return '<label class="smo">Counts in <select data-spendmo="' + esc(e.id) + '" aria-label="Budget month for ' + esc(e.s) + '">' + opts + "</select></label>";
     };
     var row = function (e) {
       var d = parseD(e.d);
@@ -5799,8 +5810,20 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     if (t.id === "spendMon") { spendMonth = t.value; spendMsg = ""; renderBank(); return; }
     var mid = t.getAttribute && t.getAttribute("data-spendmo");
     if (mid) {
-      var me = spendFind(mid), was = me ? me.key : ""; if (!me || !t.value || t.value === was) return;
+      var me = spendFind(mid), was = me ? (me.early ? "early:" + me.early : me.key) : ""; if (!me || !t.value || t.value === was) return;
       var want = t.value; t.disabled = true;
+      if (want.indexOf("early:") === 0) {   // stays in the month it was paid; next month shows it as already paid
+        var tgt = want.slice(6), homeK = bankKey(me);
+        (me.key !== homeK ? spendMoveQ(mid, homeK) : Promise.resolve()).then(function () {
+          var x = spendFind(mid); if (!x) return; x.early = tgt; return spendSave().then(function () { refreshOpenMonth([homeK, tgt]); });
+        }).then(function () {
+          var x = spendFind(mid);
+          spendMsg = x ? "“" + esc(x.s) + "” (" + money.format(x.a) + ") counts in <b>" + mLabelOf(x.key) + "</b>, where the money left, and shows as <b>already paid</b> on " + esc(x.cat || "its category") + " in " + mLabelOf(tgt) + " without counting against that month." : "";
+          renderBank(); if (tool && (tool.type === "home" || tool.id === "monthly-budget")) openTool();
+        }).catch(function () { t.disabled = false; t.value = was; spendMsg = "Couldn’t change it right now. Try again."; renderBank(); });
+        return;
+      }
+      if (me.early) { delete me.early; if (want === me.key) { spendSave().then(function () { refreshOpenMonth([me.key, keyShift(me.key, 1)]); renderBank(); if (tool && (tool.type === "home" || tool.id === "monthly-budget")) openTool(); }); return; } }
       spendMoveQ(mid, want).then(function () {
         var x = spendFind(mid);
         spendMsg = x ? "“" + esc(x.s) + "” (" + money.format(x.a) + ") now counts in <b>" + mLabelOf(x.key) + "</b>" + (x.mv ? ". It still shows as paid on " + parseD(x.d).toLocaleDateString("en-US", { month: "short", day: "numeric" }) + ", and the check against your bank accounts for it." : ", the month it was paid.") : "";
@@ -5835,6 +5858,11 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     }).catch(function (er) { spendMsg = er && er.message === "nocat" ? "That category isn’t in that month’s budget. Pick another." : "Couldn’t change it right now. Try again."; renderBank(); });
   });
   // what was actually bought, for the "Plan for…" card in Actual view
+  // next month's bill paid early: what's already paid toward a category in month `key` from the month before (not counted in `key`)
+  function earlyFor(key, name) {
+    if (!Array.isArray(spend)) return 0;
+    return Math.round(spend.reduce(function (t, e) { return t + (e.early === key && e.kind === "ex" && nk(e.cat) === nk(name) ? e.a : 0); }, 0) * 100) / 100;
+  }
   function spendFor(key, name, isIncome) {
     return spend.filter(function (e) { return e.key === key && nk(e.cat) === nk(name) && e.kind === (isIncome ? "in" : "ex"); }).sort(function (a, b) { return a.d < b.d ? 1 : -1; });
   }
@@ -6054,7 +6082,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   function loadSavePlan() {
     var n = new Date();
     var stM = null;
-    return Promise.all([rcMonthState(n.getFullYear(), n.getMonth()), loadDebts().catch(function () {}), carryFor(n.getFullYear(), n.getMonth()).catch(function () {})]).then(function (a) {
+    return Promise.all([rcMonthState(n.getFullYear(), n.getMonth()), loadDebts().catch(function () {}), spendLoad().catch(function () {}), carryFor(n.getFullYear(), n.getMonth()).catch(function () {})]).then(function (a) {
       var st = a[0]; stM = st; var ent = activeEntries(st.Lm, st.st), num2 = function (k) { return typeof st.doc[k] === "number" ? st.doc[k] : 0; };
       var plan = function (e) { return e.addrs.reduce(function (t, ad) { return t + num2(ad); }, 0); };      // hidden rows still count, like the Monthly table
       var act = function (e) { return e.addrs.reduce(function (t, ad) { return t + num2("a:" + ad); }, 0); };
@@ -7750,7 +7778,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     minpay: ["Minimum payment", "The least you can pay without a late fee. Paying only the minimum keeps you in debt for years, because most of it goes to interest."],
     sinking: ["Sinking fund", "Saving a little each month for a cost you know is coming, like car insurance twice a year or holiday gifts, so it never surprises you."],
     networth: ["Net worth", "Everything you own (cash, savings, investments, your car’s value) minus everything you owe (loans, cards). It’s normal for it to be negative right after college. What matters is that it goes up."],
-    carry: ["Carry over", "When a month ends, whatever money it has left (after everything it paid for) starts the next month as extra income. If you overspend, nothing is carried, so you never start a month behind."],
+    carry: ["Carry over", "The money you start a month with. With a bank linked, it’s what was in your checking account on the 1st (savings accounts aren’t counted). It’s added to the month’s income. If you were below $0, nothing is carried, so you never start a month behind."],
     rollover: ["Rollover", "If you planned $200 for groceries and spent $160, the $40 left “rolls over” to next month’s groceries instead of disappearing."],
     subscription: ["Subscription", "A charge that repeats automatically: streaming, apps, gyms. Small ones add up. $15 a month is $180 a year."],
     rule503020: ["50/30/20 rule", "A starting point: about 50% of take-home pay for needs (rent, food, bills), 30% for wants, 20% for savings and extra debt payments."],
@@ -8251,7 +8279,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       var SD = safeData(s.Lm, s.doc, pm === null ? undefined : pm); addCarry(MA, cW);
       // the same math as the Safe to spend bubble on Home
       var safeP = pm !== null ? Promise.resolve(Math.round((MA.net - SD.mBillsDue - SD.mSaveDue) * 100) / 100)
-        : calcMonthly(stripA(numericOf(s.doc))).then(function (v) { return Math.round(((+v.D35 || 0) + SD.spend - SD.spent + cW) * 100) / 100; }).catch(function (e) { if (e && e.message === "stop") throw e; return null; });
+        : calcMonthly(stripA(numericOf(s.doc))).then(function (v) { return Math.round(((+v.D35 || 0) + SD.spend - (SD.spentReal || 0) + (SD.earlyBills || 0) + cW) * 100) / 100; }).catch(function (e) { if (e && e.message === "stop") throw e; return null; });
       return safeP.then(function (safe) { return weeklySnap(s, MA, SD, pm, safe); });
     }).then(function (snap) {
       if (!snap) return null;
@@ -8505,12 +8533,47 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     return p;
   }
   function carryReset() { carryAll = null; }
+  /* With a bank linked, the carry-over is simply what was really in your checking account when the month began:
+     today's balance minus every posted transaction since the 1st. Savings accounts are left out (money you saved
+     isn't carried again). The figure is kept for that month, so it never changes once the month is over. */
+  var carrySnap = null;
+  function carrySnapLoad() { return carrySnap ? Promise.resolve(carrySnap) : loadSaved("carry").then(function (r) { carrySnap = (r && r.__c) || {}; return carrySnap; }).catch(function () { carrySnap = {}; return carrySnap; }); }
+  function bankCarryNow() {
+    var bp = bankData && (bankData.accounts || []).length ? Promise.resolve(bankData) : bankCall("list").then(function (d) { if (d && !(bankData && (bankData.accounts || []).length)) bankData = d; return d; });
+    return Promise.all([spendLoad(), bp]).then(function (a) {
+      var d = a[1] || {}, all = (d.accounts || []).filter(function (x) { return x.status !== "disconnected"; });
+      var isSav = function (x) { return /savings|money_market|cd/i.test(String(x.subcategory || "")); };
+      var chk = all.filter(function (x) { return (x.balance || {}).kind === "cash" && !isSav(x); });
+      if (!chk.length) return null;
+      var ids = {}, bal = 0, have = false, onlyChk = all.every(function (x) { return chk.indexOf(x) >= 0; });
+      chk.forEach(function (x) { ids[x.id] = 1; var b = x.balance || {}, c = typeof b.current === "number" ? b.current : typeof b.available === "number" ? b.available : null; if (c !== null) { bal += c; have = true; } });
+      if (!have) return null;
+      var k = monthKeyOf(new Date());
+      (spend || []).forEach(function (e) {
+        if (e.src !== "bank" || e.pend || bankKey(e) !== k || !(ids[e.acct] || (!e.acct && onlyChk)) || (e.kind === "skip" && goneByBank(e))) return;
+        var inn = e.kind === "in" || (e.dir === "in" && e.kind !== "ex");
+        bal -= inn ? e.a : -e.a;
+      });
+      return Math.round(bal * 100) / 100;
+    });
+  }
   // what month (y, mi) starts with from the month before: { amt, fromMi, fromY }
   function carryFor(y, mi) {
     var target = y * 12 + mi, now = new Date(), cur = now.getFullYear() * 12 + now.getMonth(), pv = prevYM(y, mi), none = { amt: 0, fromY: pv[0], fromMi: pv[1] };
-    if (target - 1 >= cur || target - 1 < CARRY_FROM) return Promise.resolve(none);   // last month isn't over yet (or is before the chain starts)
+    if (target > cur || target - 1 < CARRY_FROM) return Promise.resolve(none);   // last month isn't over yet (or is before the chain starts)
     return loadGrowth().then(function () {
       if (!grow.roll) { none.off = true; return none; }
+      var ym = y + "-" + pad(mi + 1), fromBank = function (v) { var c = Math.max(0, Math.round(v * 100) / 100); carryKnown[target] = c; return { amt: c, fromY: pv[0], fromMi: pv[1], bank: true }; };
+      return carrySnapLoad().then(function (snap) {
+        if (target < cur) return typeof snap[ym] === "number" ? fromBank(snap[ym]) : budgetChain();   // a past month: what was kept for it
+        return bankCarryNow().then(function (b) {
+          if (b === null) return budgetChain();
+          var c = Math.max(0, b); if (snap[ym] !== c) { snap[ym] = c; doSave("carry", { __c: snap }); }
+          return fromBank(c);
+        }).catch(budgetChain);
+      });
+    });
+    function budgetChain() {   // no bank linked: what the budget says was left
       return carryDocs().then(function (D) {
         var c = 0, k;
         for (k = CARRY_FROM; k < target; k++) {
@@ -8521,7 +8584,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         carryKnown[target] = c;
         return { amt: c, fromY: pv[0], fromMi: pv[1] };
       });
-    });
+    }
   }
   function carryKnownFor(y, mi) { var v = carryKnown[y * 12 + mi]; return typeof v === "number" ? v : 0; }
   // Home, Safe to spend, the weekly update and the savings advice: the carried money is part of what came in this month
@@ -8550,10 +8613,10 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       if (c.off) { el.innerHTML = term("carry", "Carry over") + ' is off. <button type="button" class="linkbtn" data-roll="on">Turn on</button>'; return; }
       carryNow = { amt: c.amt, fromMi: c.fromMi, key: key };
       if (c.amt > 0) {
-        el.innerHTML = "<b>+" + money.format(c.amt) + " " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + ".</b> That’s what was left of " + MONTHS[c.fromMi] + "’s money after everything it paid for. It’s added to this month’s income. " +
+        el.innerHTML = "<b>+" + money.format(c.amt) + " " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + ".</b> " + (c.bank ? "That’s what was in your checking account when " + MONTHS[mi] + " started (from your bank)." : "That’s what was left of " + MONTHS[c.fromMi] + "’s money after everything it paid for.") + " It’s added to this month’s income. " +
           '<button type="button" class="linkbtn" data-roll="off">Turn off</button>';
         drawCarryRow(); run();
-      } else el.innerHTML = "Nothing " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + ": it used all of its money.";
+      } else el.innerHTML = "Nothing " + term("carry", "carried over") + " from " + ym(c.fromY, c.fromMi) + (c.bank ? ": your checking account was at $0 or below when " + MONTHS[mi] + " started." : ": it used all of its money.");
     }).catch(function () { if (my === rollSeq) el.hidden = true; });
   }
   $("rollPanel").addEventListener("click", function (e) { var r = e.target.getAttribute && e.target.getAttribute("data-roll"); if (!r) return; grow.roll = r === "on"; carryKnown = {}; saveGrowth(); drawRollPanel(); if (!grow.roll) run(); });
@@ -8647,7 +8710,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var d = new Date(), key = "monthly-budget:" + d.getFullYear() + "-" + pad(d.getMonth() + 1), Lref = null, srcDoc = null;
     $("homeSub").textContent = "Here’s where things stand for " + MONTHS[d.getMonth()] + ".";
     $("homeBody").innerHTML = '<p class="sub">Loading…</p>';
-    loadBills().then(loadGoals).then(loadSetup).then(loadGrowth).then(loadDebts).then(function () { return carryFor(d.getFullYear(), d.getMonth()).catch(function () {}); }).then(function () { return loadSaved(key); }).then(function (saved) {
+    loadBills().then(loadGoals).then(loadSetup).then(loadGrowth).then(loadDebts).then(function () { return spendLoad().catch(function () {}); }).then(function () { return carryFor(d.getFullYear(), d.getMonth()).catch(function () {}); }).then(function () { return loadSaved(key); }).then(function (saved) {
       return fetch("monthly-budget.layout.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (Lm) {
         Lref = Lm;
         if (!isBlank(saved)) { srcDoc = saved; return stripA(numericOf(saved)); }
@@ -8731,11 +8794,14 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     R.pace = R.pInc > 0 ? Math.min(1, got / R.pInc) : 1;
     R.paceM = R.inc > 0 ? Math.min(1, (R.incGot > 0.5 ? R.incGot : R.inc) / R.inc) : 1;
     if (typeof pm !== "number") pm = R.paceM; R.mBillsDue = 0; R.mSaveDue = 0;
+    var mk = monthKeyOf(t); R.earlyBills = 0; R.earlyAll = 0;
     ent.expense.forEach(function (e) {
-      var k = SECTION_OF[detailOf(e.name)] || "other", p = whole(e, ""), a = whole(e, "a:"), pp = part(e, ""), pa = part(e, "a:");
+      var k = SECTION_OF[detailOf(e.name)] || "other", p = whole(e, ""), a0 = whole(e, "a:"), pp = part(e, ""), pa0 = part(e, "a:");
+      // paid early last month for this month: it covers the plan here, but the money came out of last month
+      var ea = earlyFor(mk, e.name), a = a0 + ea, pa = pa0 + (col === 1 ? 0 : ea); R.earlyAll += ea; if (k === "bills") R.earlyBills += ea;
       if (k === "savings") { R.lines = R.lines || {}; R.lines[nk(e.name)] = (R.lines[nk(e.name)] || 0) + p; R.save += p; R.saved += a; R.pSave += Math.max(0, pp * R.pace - pa); R.mSaveDue += Math.max(0, p * pm - a); return; }
-      if (k === "bills") { R.bills += p; R.billsPaid += a; R.billsLeftM += Math.max(0, p - a); R.billsPace += p * R.paceM; R.mBillsDue += Math.max(0, p * pm - a); R.pBillsLeft += Math.max(0, pp * R.pace - pa); R.pSpent += pa; return; }
-      R.spend += p; R.spent += a; R.pSpent += pa;
+      if (k === "bills") { R.bills += p; R.billsPaid += a; R.billsLeftM += Math.max(0, p - a); R.billsPace += p * R.paceM; R.mBillsDue += Math.max(0, p * pm - a); R.pBillsLeft += Math.max(0, pp * R.pace - pa); R.pSpent += pa0; return; }
+      R.spend += p; R.spent += a; R.spentReal = (R.spentReal || 0) + a0; R.pSpent += pa0;
       if (p > 0 && a / p >= WARN_AT && (!R.hot || a / p > R.hot.r)) R.hot = { n: e.name, r: a / p };
     });
     R.got = got; R.safe = Math.round((got - R.pBillsLeft - R.pSave - R.pSpent) * 100) / 100;
@@ -8818,7 +8884,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       SD.cash = true; SD.cin = MA.inc; SD.left = MA.net; SD.cout = MA.exp; SD.pace = pm; SD.carry = MA.carry || 0;   // same totals as the Monthly table's Actual view
       SD.safe = Math.round((SD.left - SD.mBillsDue - SD.mSaveDue) * 100) / 100;
     } else if (SD && v && typeof v.D35 === "number") {
-      SD.cash = false; SD.safe = Math.round((v.D35 + SD.spend - SD.spent + cH) * 100) / 100;   // no pay marked yet: an estimate from the plan
+      SD.cash = false; SD.safe = Math.round((v.D35 + SD.spend - (SD.spentReal || 0) + (SD.earlyBills || 0) + cH) * 100) / 100;   // no pay marked yet: an estimate from the plan
     }
     if (SD && SD.inc > 0 && typeof SD.safe === "number" && !isNaN(SD.safe)) saveSafeSnap(SD);
     h += deadBanner(bankData && bankData.accounts, false) + heldBanner(false);
