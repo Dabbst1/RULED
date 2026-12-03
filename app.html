@@ -670,7 +670,7 @@ details.panel summary{cursor:pointer;list-style-position:outside}
 .rstep .ra button:first-child{background:var(--blue);color:#fff;border-color:var(--blue)}
 .rstep .undo{border:0;background:none;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer}
 .rollnote{margin:0 0 10px;padding:10px 14px;background:#F0FBF3;border:1px solid #BFE6CB;border-radius:12px;font-size:14px;line-height:1.6}
-.backpill{display:inline-flex;align-items:center;gap:4px;font:600 14px/1 inherit;padding:9px 16px;min-height:38px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--blue);cursor:pointer;transition:background .15s,box-shadow .15s}.backpill:hover{background:#EEF4FF;box-shadow:var(--shadow)}:root[data-theme="dark"] .backpill{background:#121B2E;color:#8AAEFF}:root[data-theme="dark"] .backpill:hover{background:#16213A}.rollnote .linkbtn{border:0;background:none;padding:0;font:600 14px/1.6 inherit;color:var(--blue);text-decoration:underline;cursor:pointer}
+.bill.editing{display:block}.billedit{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 12px;align-items:end;width:100%}.billedit label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}.billedit input,.billedit select{font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--sheet,#fff);color:inherit;min-height:42px}.billedit .ieb{display:flex;gap:8px;align-items:end}.billedit .ieb .btn{min-height:42px}.bill.justsaved{box-shadow:0 0 0 3px #22C55E55;transition:box-shadow .3s}.backpill{display:inline-flex;align-items:center;gap:4px;font:600 14px/1 inherit;padding:9px 16px;min-height:38px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--blue);cursor:pointer;transition:background .15s,box-shadow .15s}.backpill:hover{background:#EEF4FF;box-shadow:var(--shadow)}:root[data-theme="dark"] .backpill{background:#121B2E;color:#8AAEFF}:root[data-theme="dark"] .backpill:hover{background:#16213A}.rollnote .linkbtn{border:0;background:none;padding:0;font:600 14px/1.6 inherit;color:var(--blue);text-decoration:underline;cursor:pointer}
 .rchip{display:inline-block;background:#fff;border:1px solid #BFE6CB;border-radius:99px;padding:1px 8px;margin:2px 0;font-weight:600;white-space:nowrap}
 #calPanel .btn{margin-top:8px}
 @media (max-width:700px){.big{font-size:34px}.dfields{grid-template-columns:1fr 1fr}.dfields .dfld:has(select[name="state"]){grid-column:1/-1}.hb{grid-template-columns:minmax(80px,34%) 1fr auto}.rstep .ra{padding-left:0}}
@@ -1407,6 +1407,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 
 /* dark versions: the back pill and the "Why it's off" / "Worth a look" box */
 :root[data-theme="dark"] .rwhy{background:#2A1D10;border-color:#B45309;color:#FED7AA}:root[data-theme="dark"] .rwhyrow+.rwhyrow{border-color:#5C4415}:root[data-theme="dark"] .rmatch{color:#FCD34D}
+:root[data-theme="dark"] .rtot{background:#121B2E;border-color:#26334F;color:#E6EDFB}:root[data-theme="dark"] .rtot small{color:#B8C6E3}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .rtot{background:#121B2E;border-color:#26334F;color:#E6EDFB}:root:not([data-theme="light"]) .rtot small{color:#B8C6E3}}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .backpill{background:#121B2E;color:#8AAEFF}:root:not([data-theme="light"]) .backpill:hover{background:#16213A}:root:not([data-theme="light"]) .rwhy{background:#2A1D10;border-color:#B45309;color:#FED7AA}:root:not([data-theme="light"]) .rwhyrow+.rwhyrow{border-color:#5C4415}:root:not([data-theme="light"]) .rmatch{color:#FCD34D}}
 </style>
 </head>
@@ -3759,6 +3761,15 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var done = items.filter(function (x) { return !x.d; });
     function card(x, isDone) {
       var b = x.b, n = x.d ? daysUntil(x.d) : 0, cls = "bill";
+      if (inlineEdit === b.id) {   // edit right here in the bill's own card, so you never lose your place
+        return '<div class="bill editing" data-ie="' + b.id + '"><form class="billedit" data-iform="' + b.id + '">' +
+          '<label>Bill name<input id="ieName" maxlength="40" required value="' + esc(b.name) + '"></label>' +
+          '<label>Amount<input id="ieAmt" inputmode="decimal" autocomplete="off" value="' + (b.amount ? esc(String(b.amount)) : "") + '" placeholder="$0.00"></label>' +
+          '<label>Next due date<input id="ieDate" type="date" required value="' + esc(b.date || "") + '"></label>' +
+          '<label>Repeats<select id="ieFreq">' + $("bFreq").innerHTML + '</select></label>' +
+          '<label>Remind me<select id="ieRemind">' + $("bRemind").innerHTML + '</select></label>' +
+          '<div class="ieb"><button type="submit" class="btn">Save</button><button type="button" class="btn ghost" data-icancel="1">Cancel</button></div></form></div>';
+      }
       if (isDone) cls += " done"; else if (n < 0) cls += " late"; else if (n <= (b.remind || 3)) cls += " soon";
       var rep = REPEAT_TXT[b.freq] || "One time";
       return '<div class="' + cls + '"><div class="bn"><strong>' + esc(b.name) + "</strong><span>" + (b.amount ? money.format(b.amount) : "No amount") + " · " + rep + "</span></div>" +
@@ -3782,6 +3793,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     }
     resetBillForm(); saveBills(); renderBills();
   });
+  var inlineEdit = null;
   function resetBillForm() {
     editingId = null; $("billForm").reset(); $("bSave").textContent = "Add bill"; $("bCancel").hidden = true;
   }
@@ -3795,11 +3807,20 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       bills = bills.filter(function (b) { return b.id !== id; }); if (editingId === id) resetBillForm(); saveBills(); renderBills();
     } else if ((id = t.getAttribute("data-edit"))) {
       var b = bills.filter(function (x) { return x.id === id; })[0]; if (!b) return;
-      editingId = id; $("bName").value = b.name; $("bAmt").value = b.amount ? String(b.amount) : ""; $("bDate").value = b.date;
-      $("bFreq").value = b.freq; $("bRemind").value = String(b.remind || 3); $("bSave").textContent = "Save changes"; $("bCancel").hidden = false;
-      $("bName").focus(); window.scrollTo(0, 0);
-    }
+      inlineEdit = id; renderBills();
+      $("ieFreq").value = b.freq; $("ieRemind").value = String(b.remind || 3);
+      var nm = $("ieName"); nm.focus({ preventScroll: true }); nm.setSelectionRange(nm.value.length, nm.value.length);
+    } else if (t.getAttribute("data-icancel")) { inlineEdit = null; renderBills(); }
   });
+  $("billList").addEventListener("submit", function (e) {
+    var id = e.target.getAttribute("data-iform"); if (!id) return; e.preventDefault();
+    var f = { name: $("ieName").value.trim().slice(0, 40), amount: parseMoney($("ieAmt").value), date: $("ieDate").value, freq: $("ieFreq").value, remind: Number($("ieRemind").value) };
+    if (!f.name || !f.date) return;
+    bills.forEach(function (b) { if (b.id === id) { var dateChanged = b.date !== f.date || b.freq !== f.freq; Object.keys(f).forEach(function (k) { b[k] = f[k]; }); if (dateChanged) b.paidThrough = null; } });
+    inlineEdit = null; saveBills(); renderBills();
+    var c = document.querySelector('#billList [data-paid="' + id + '"], #billList [data-edit="' + id + '"]'); if (c) { var card = c.closest(".bill"); card.classList.add("justsaved"); setTimeout(function () { card.classList.remove("justsaved"); }, 1200); }
+  });
+  $("billList").addEventListener("keydown", function (e) { if (e.key === "Escape" && inlineEdit) { inlineEdit = null; renderBills(); } });
   $("dueBanner").addEventListener("click", function (e) {
     if (e.target.getAttribute("data-t") !== "bills") return;
     tool = TOOLS.filter(function (x) { return x.id === "bills"; })[0]; navPush("bills"); makeTabs(); openTool();
