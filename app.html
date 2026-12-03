@@ -1563,7 +1563,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         <p class="sub admintro">These only change <b>your own</b> account. Handy for demos and screenshots.</p>
         <h4 class="admh4">Fill with sample data</h4>
         <div class="admlist">
-          <div class="admitem"><button class="btn ghost" type="button" data-adm="sample">Load sample month</button><p class="sub">Fills this month with a realistic example, plus a Vacation Fund goal.</p></div>
+          <div class="admitem"><span class="admctl"><button class="btn ghost" type="button" data-adm="samplegen">Load sample budget</button><select id="sampleKind" class="admsel" aria-label="Kind of sample"><option value="pos">Positive: money left over</option><option value="even">Break-even: just about zero</option><option value="neg">Negative: spent more than came in</option><option value="mix">Mixed: under in some, over in others</option></select><select id="sampleMonths" class="admsel" aria-label="How many months"><option value="1">This month</option><option value="3">Last 3 months</option><option value="6">Last 6 months</option></select></span><p class="sub">Plan and Actual fully filled out for every row, income included. Amounts change a little each time you load one.</p></div>
           <div class="admitem"><button class="btn ghost" type="button" data-adm="sampleyear">Load sample annual budget</button><p class="sub">Fills all 12 months: seasonal bills, holidays, a summer trip and three savings goals.</p></div>
           <div class="admitem"><span class="admctl"><button class="btn ghost" type="button" data-adm="sampledebts">Load debt example</button><select id="debtEx" class="admsel" aria-label="Debt example">
             <option value="mixed">Mixed: 2 cards, car, student loan, medical</option>
@@ -6565,6 +6565,59 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     }).then(function () { admMsg("Sample budget loaded for " + MONTHS[n.getMonth()] + ". Open Monthly budget to see it."); })
       .catch(function () { admMsg("Couldn’t load the sample. Try again."); });
   }
+  /* Sample budgets with Plan and Actual fully filled, income included: positive, break-even, negative or mixed. */
+  function loadSampleKind(kind, months) {
+    var n = new Date(), r2 = function (x) { return Math.round(x * 100) / 100; }, rnd = function (a, b) { return a + Math.random() * (b - a); };
+    var NAME = { pos: "positive", even: "break-even", neg: "negative", mix: "mixed" }[kind] || "sample";
+    admMsg("Loading " + months + (months === 1 ? " sample month" : " sample months") + "…"); flushSave();
+    return layoutsP().then(function (Ls) {
+      var Lm = Ls[0], chain = Promise.resolve(), made = [];
+      for (var k = 0; k < months; k++) (function (k) {
+        chain = chain.then(function () {
+          var d0 = new Date(n.getFullYear(), n.getMonth() - k, 1), key = "monthly-budget:" + d0.getFullYear() + "-" + pad(d0.getMonth() + 1);
+          var doc = { __filled: true }, inc = 0, out = 0;
+          var put = function (label, col, plan, act) { var a = rowAddr(Lm, label, col); if (!a) return false; plan = r2(plan); act = r2(act); doc[a] = plan; doc["a:" + a] = act; return true; };
+          // income: two paychecks, planned and received
+          var pay = Math.round(rnd(1850, 2150) / 5) * 5, pay2 = kind === "neg" ? r2(pay * rnd(0.86, 0.94)) : pay;
+          if (put("Check", "B", pay, pay)) inc += pay; if (put("Check", "C", pay, pay2)) inc += pay2;
+          var planInc = pay * 2;
+          // bills are paid as planned; everyday spending moves with the kind of month
+          var BILLS = [["Rent", "B", 1450 + Math.round(rnd(0, 10)) * 10], ["Utilities", "C", rnd(150, 230)], ["Credit Cards", "C", rnd(150, 260)], ["Insurance", "B", rnd(130, 180)], ["Digital Entertainment", "B", rnd(30, 55)]];
+          var FLEX = [["Groceries", "B", rnd(220, 280)], ["Groceries", "C", rnd(220, 280)], ["Gasoline", "B", rnd(55, 80)], ["Gasoline", "C", rnd(55, 80)], ["Restaurants", "C", rnd(150, 260)], ["Shopping", "C", rnd(80, 160)], ["Personal Care", "B", rnd(30, 60)], ["Pets", "C", rnd(40, 80)], ["Healthcare", "B", rnd(20, 60)]];
+          var billP = 0, flex = [];
+          BILLS.forEach(function (b) { var v = r2(b[2]); if (put(b[0], b[1], v, v)) billP += v; });
+          FLEX.forEach(function (f) { var pl = r2(f[2]), a = rowAddr(Lm, f[0], f[1]); if (a && !(a in doc)) flex.push({ a: a, pl: pl }); });
+          var flexP = flex.reduce(function (t, f) { return t + f.pl; }, 0);
+          // the plan itself leaves a little room; whatever's left over is planned as savings
+          var planRoom = { pos: rnd(120, 260), even: rnd(20, 70), neg: rnd(20, 90), mix: rnd(60, 180) }[kind] || 100;
+          var savePlan = Math.max(0, Math.round((planInc - billP - flexP - planRoom) / 25) * 25);
+          var saveAct = kind === "neg" ? 0 : kind === "even" ? Math.round(savePlan * 0.6 / 25) * 25 : savePlan;
+          // where the month should land, then everyday spending is spread to get there
+          var T = { pos: rnd(320, 620), even: rnd(-25, 25), neg: rnd(-600, -260), mix: rnd(40, 220) }[kind] || 0;
+          var fac = { pos: [0.7, 0.95], even: [0.9, 1.1], neg: [1.1, 1.45], mix: [0.7, 1.35] }[kind] || [0.9, 1.1];
+          flex.forEach(function (f) { f.ac = f.pl * rnd(fac[0], fac[1]); });
+          var F = inc - billP - saveAct - T, cur = flex.reduce(function (t, f) { return t + f.ac; }, 0), sc = cur > 0 ? Math.max(0.55, Math.min(1.9, F / cur)) : 1;
+          flex.forEach(function (f) { f.ac = r2(f.ac * sc); });
+          var gap = r2(F - flex.reduce(function (t, f) { return t + f.ac; }, 0));   // the last few dollars go to the biggest one
+          if (flex.length) { var big = flex.slice().sort(function (x, y) { return y.ac - x.ac; })[0]; big.ac = r2(Math.max(0, big.ac + gap)); }
+          flex.forEach(function (f) { doc[f.a] = f.pl; doc["a:" + f.a] = f.ac; });
+          out = billP + flex.reduce(function (t, f) { return t + f.ac; }, 0) + saveAct;
+          var blk = Lm.rows.filter(function (r) { return r.type === "custom" && r.group !== "income"; })[0], sl = blk && blk.slots[0];
+          doc.__meta = { labels: {}, custom: [], hidden: [], removed: [], gone: [] };
+          if (sl && savePlan) { var a0 = inAddrs(sl.cells).sort(function (x, y) { return colKey(x) - colKey(y); })[0]; doc[a0] = savePlan; if (saveAct) doc["a:" + a0] = saveAct; doc.__meta.custom = [sl.row]; doc.__meta.labels[sl.row] = "Vacation Fund"; }
+          else out -= saveAct;
+          // hide every row the sample doesn't use, so what you see is fully filled in
+          Lm.rows.forEach(function (r) { if (r.type !== "data" || r.toggle) return; var ins = rowInputs(r.row, Lm); if (!ins.length) return; if (!ins.some(function (a) { return a in doc; })) doc.__meta.hidden.push(r.row); });
+          made.push(MONTHS[d0.getMonth()] + ": " + (inc - out >= 0 ? "+" : "−") + money.format(Math.abs(r2(inc - out))));
+          return doSave(key, doc).then(function () { return monthToAnnual(key, doc, Lm, true); });
+        });
+      })(k);
+      return chain.then(function () { return made; });
+    }).then(function (made) {
+      return ensureGoal("Vacation Fund").then(function () { var g = goals.filter(function (x) { return x.kind === "save" && nk(x.name) === nk("Vacation Fund"); })[0]; if (g && !g.target) { g.target = 2000; saveGoals(); } return syncSaveGoals(); }).then(function () { return made; });
+    }).then(function (made) { admMsg("Loaded " + NAME + " sample" + (made.length > 1 ? "s" : "") + ", Plan and Actual filled in. Actual net income: " + made.reverse().join(" · ") + ". Open Monthly budget to see it."); })
+      .catch(function () { admMsg("Couldn’t load the sample. Try again."); });
+  }
   function loadSampleYear() {
     admMsg("Loading a sample year…"); flushSave();
     var M12 = COLS12.split("");
@@ -6647,6 +6700,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var b = e.target.closest && e.target.closest("[data-adm]"); if (!b || !isAdmin()) return;
     var a = b.getAttribute("data-adm");
     if (a === "sample") { if (window.confirm("Replace this month’s Monthly budget with a sample budget?")) loadSample(); }
+    else if (a === "samplegen") { var sk = $("sampleKind").value, sm = +$("sampleMonths").value || 1; if (window.confirm("Replace " + (sm === 1 ? "this month’s" : "the last " + sm + " months’") + " Monthly budget with a sample?")) loadSampleKind(sk, sm); }
     else if (a === "sampleyear") { if (window.confirm("Replace your Annual budget with a sample year? Months of this year you’ve already filled in are updated to match.")) loadSampleYear(); }
     else if (a === "resetcats") resetCategories();
     else if (a === "sampledebts") { var ex = DEBT_EXAMPLES[$("debtEx").value] || DEBT_EXAMPLES.mixed; if (window.confirm("Replace your debts with the “" + ex.label + "” example?")) loadDebtExample($("debtEx").value).then(function () { admMsg("“" + ex.label + "” loaded. Open the Debt tab to see it."); }); }
