@@ -5365,10 +5365,12 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   var reconHist = [], reconOk = false;   // dated snapshots of this check, so a change can be traced back
   var reconStart = null;   // { "2026-11": 266.14 } balances you typed in for the 1st of the month
   // the numbers behind "Check against my bank" and the reconciliation in Actual
-  var reconFlags = { fresh: {}, thru: {} };   // fresh[ym]: the account opened this month with $0; thru[ym][category]: a typed amount that went through this account
+  var reconFlags = { fresh: {}, thru: {}, out: {} };   // out[ym][category]: the typed amount you confirmed as outside money   // fresh[ym]: the account opened this month with $0; thru[ym][category]: a typed amount that went through this account
   function reconSave() { doSave("recon", { __start: reconStart || {}, __hist: reconHist, __flags: reconFlags }); }
   // remember the bank balance, the Actual net and each category's Actual amount whenever any of them changes
+  var reconLastYm = "";   // the month the check is showing, for its buttons
   function reconLog(R) {
+    if (R) reconLastYm = R.ym;
     if (!reconOk || !R) return;
     var c2 = function (x) { return Math.round(x * 100) / 100; }, acts = {};
     Object.keys(R.acts || {}).forEach(function (k) { acts[k] = c2(R.acts[k]); });
@@ -5394,9 +5396,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         txt: "<b>" + money.format(e.a) + " " + esc(e.s) + "</b> (" + dayLbl(e.d) + ") " + (isIn ? "came into" : "went out of") + " your bank, but it’s " + (e.kind === "skip" ? "marked <b>Not counted</b>" : "waiting for a category") + ", so it isn’t in your Actual numbers.",
         picks: isIn ? (R.incs || []).map(function (c) { return "in:" + c.name; }) : (sg ? sg.picks : []) });
     });
-    (R.typedList || []).forEach(function (t) {   // typed amounts treated as outside this account
-      if (t.dup || !t.d) return;
-      cands.push({ eff: -t.d, typed: t.n, txt: "You typed <b>" + money.format(Math.abs(t.d)) + "</b> into <b>" + esc(t.n) + "</b>, and Monerem treats it as money that didn’t go through this account. If it did, mark it <b>It went through this account</b> under How it adds up." });
+    (R.tAsk || []).forEach(function (t) {   // typed amounts Monerem can't find in your bank, waiting for your answer
+      cands.push({ eff: -(t.inc ? t.d : -t.d), ask: t, txt: "You typed <b>" + money.format(Math.abs(t.d)) + "</b> into <b>" + esc(t.n) + "</b> in Actual, and there’s no bank transaction behind it. Where did this money " + (t.inc ? "come from" : "go") + "?" });
     });
     // the most recent Actual change of exactly this amount with no bank change at the same moment
     var L = reconHist.filter(function (h) { return h.m === R.ym; }), chg = null;
@@ -5407,7 +5408,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var when = chg ? new Date(chg.t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
     var chgTxt = chg ? "On " + when + ", <b>" + esc(chg.k) + "</b> in Actual went from " + money.format(chg.a) + " to " + money.format(chg.b) + ", and nothing in your bank changed then." : "";
     var out = [];
-    cands.filter(function (c) { return same(c.eff, D); }).forEach(function (c) { out.push({ txt: c.txt + " That’s exactly the " + money.format(Math.abs(D)) + ".", e: c.e, picks: c.picks }); });
+    cands.filter(function (c) { return same(c.eff, D); }).forEach(function (c) { out.push({ txt: c.txt + (c.ask ? "" : " That’s exactly the " + money.format(Math.abs(D)) + "."), e: c.e, picks: c.picks, ask: c.ask }); });
+    if (!out.length) cands.filter(function (c) { return c.ask; }).forEach(function (c) { out.push({ txt: c.txt, ask: c.ask }); });   // every typed amount still needs an answer
     if (!out.length) {   // two together that make up the amount
       for (var a = 0; a < cands.length && !out.length; a++) for (var b = a + 1; b < cands.length && !out.length; b++)
         if (same(cands[a].eff + cands[b].eff, D)) { out.push({ txt: cands[a].txt + " And " + cands[b].txt.charAt(0).toLowerCase() + cands[b].txt.slice(1) + " Together that’s the " + money.format(Math.abs(D)) + ".", e: cands[a].e, picks: cands[a].picks }); if (cands[b].e) out.push({ txt: "", e: cands[b].e, picks: cands[b].picks }); }
@@ -5442,7 +5444,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   function reconWhyHtml(R) {
     var W = reconWhy(R); if (!W.length) return "";
     return '<div class="rwhy"><h4 class="admh4">Why it’s off by ' + money.format(Math.abs(R.rest)) + "</h4>" + W.map(function (w) {
-      return '<div class="rwhyrow">' + (w.txt ? "<p>" + w.txt + "</p>" : "") + (w.e && w.picks && w.picks.length ? '<p class="rfix">' + (w.txt ? "" : "<b>" + esc(w.e.s) + "</b> ") + w.picks.slice(0, 4).map(function (pk) { return '<button type="button" class="btn ghost" data-sugg="' + esc(w.e.id) + '" data-pick="' + esc(pk) + '">Count it in ' + esc(pk.slice(3)) + "</button>"; }).join(" ") + "</p>" : "") + "</div>";
+      var askB = w.ask ? '<p class="rfix"><button type="button" class="btn ghost" data-outok="' + esc(w.ask.n) + '" data-amt="' + Math.abs(w.ask.d) + '" data-ym="' + R.ym + '">Outside money (cash, another account)</button> <button type="button" class="btn ghost" data-thru="' + esc(w.ask.n) + '" data-ym="' + R.ym + '">It went through this bank</button></p><p class="sub" style="margin:4px 0 0">A mistake? Tap the ' + esc(w.ask.n) + ' box in Actual and use the <b>×</b> to remove it.</p>' : "";
+      return '<div class="rwhyrow">' + (w.txt ? "<p>" + w.txt + "</p>" : "") + askB + (w.e && w.picks && w.picks.length ? '<p class="rfix">' + (w.txt ? "" : "<b>" + esc(w.e.s) + "</b> ") + w.picks.slice(0, 4).map(function (pk) { return '<button type="button" class="btn ghost" data-sugg="' + esc(w.e.id) + '" data-pick="' + esc(pk) + '">Count it in ' + esc(pk.slice(3)) + "</button>"; }).join(" ") + "</p>" : "") + "</div>";
     }).join("") + "</div>";
   }
   function reconHistHtml(R) {
@@ -5472,7 +5475,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     cash.forEach(function (a) { var b = a.balance || {}, c = typeof b.current === "number" ? b.current : null, v = typeof b.available === "number" ? b.available : c; if (v !== null) { avail += v; cur += c === null ? v : c; have = true; } });
     if (!have) return Promise.resolve(null);
     var n = new Date(), key = monthKeyOf(n), mon = MONTHS[n.getMonth()], ym = n.getFullYear() + "-" + pad(n.getMonth() + 1), st = null;
-    return Promise.all([reconStart ? Promise.resolve() : loadSaved("recon").then(function (r) { reconStart = (r && r.__start) || {}; reconHist = r && Array.isArray(r.__hist) ? r.__hist : []; reconFlags = (r && r.__flags) || { fresh: {}, thru: {} }; reconFlags.fresh = reconFlags.fresh || {}; reconFlags.thru = reconFlags.thru || {}; reconOk = true; }).catch(function () { reconStart = {}; }), rcMonthState(n.getFullYear(), n.getMonth())]).then(function (a2) {
+    return Promise.all([reconStart ? Promise.resolve() : loadSaved("recon").then(function (r) { reconStart = (r && r.__start) || {}; reconHist = r && Array.isArray(r.__hist) ? r.__hist : []; reconFlags = (r && r.__flags) || { fresh: {}, thru: {} }; reconFlags.fresh = reconFlags.fresh || {}; reconFlags.thru = reconFlags.thru || {}; reconFlags.out = reconFlags.out || {}; reconOk = true; }).catch(function () { reconStart = {}; }), rcMonthState(n.getFullYear(), n.getMonth())]).then(function (a2) {
       st = a2[1];
       var o = {}, ins = [], hid = ((st.doc.__meta || {}).hidden || []).map(Number);
       Object.keys(st.doc).forEach(function (k) { if (k.indexOf("a:") !== 0 && k.indexOf("__") !== 0 && typeof st.doc[k] === "number") o[k] = st.doc[k]; });
@@ -5522,8 +5525,10 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         }
         typedList.push(t);
       });
-      var thruM = reconFlags.thru[ym] || {}, fresh = !!reconFlags.fresh[ym];
-      var tDup = typedList.filter(function (t) { return t.dup; }), tThru = typedList.filter(function (t) { return !t.dup && thruM[t.n]; }), tOut = typedList.filter(function (t) { return !t.dup && !thruM[t.n]; });
+      var thruM = reconFlags.thru[ym] || {}, outM = (reconFlags.out || {})[ym] || {}, fresh = !!reconFlags.fresh[ym];
+      /* a typed amount only counts as outside money once you've said so, for that exact amount; until then it's not accounted for */
+      var okOut = function (t) { return typeof outM[t.n] === "number" && Math.abs(outM[t.n] - Math.abs(t.d)) < 0.01; };
+      var tDup = typedList.filter(function (t) { return t.dup; }), tThru = typedList.filter(function (t) { return !t.dup && thruM[t.n]; }), tOut = typedList.filter(function (t) { return !t.dup && !thruM[t.n] && okOut(t); }), tAsk = typedList.filter(function (t) { return !t.dup && !thruM[t.n] && !okOut(t) && Math.abs(t.d) >= 0.005; });
       var tSum = function (L) { return L.reduce(function (z, t) { return z + (t.inc ? t.d : -t.d); }, 0); };
       net = Math.round((incSum - expSum) * 100) / 100;   // only the categories that are there
       var sum = function (L) { return L.reduce(function (t, e) { return t + e.a; }, 0); };
@@ -5573,7 +5578,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         ["Spending you logged by hand or from a receipt that your bank hasn’t matched", sum(G.handOut), G.handOut],
         ["Income you logged by hand that your bank hasn’t matched", -sum(G.handIn), G.handIn],
         ["Counted twice: typed into Actual and also brought in by your bank (tap Fix)", -tSum(tDup), tDup.map(function (t) { return { s: t.n, a: t.d, fix: t.n }; })],
-        ["Didn’t go through this account: amounts you typed into Actual (cash, another account, an outside service). If one did go through this account (from before you linked it), tap it.", -tSum(tOut), tOut.map(function (t) { return { s: t.n + (t.inc ? " (in)" : " (out)"), a: Math.abs(t.d), thru: t.n }; })],
+        ["Outside money you confirmed: amounts you typed into Actual that didn’t go through this account (cash, another account, an outside service)", -tSum(tOut), tOut.map(function (t) { return { s: t.n + (t.inc ? " (in)" : " (out)"), a: Math.abs(t.d), unout: t.n }; })],
         ["Typed into Actual and went through this account (already in both, nothing to adjust)", 0, tThru.map(function (t) { return { s: t.n + (t.inc ? " (in)" : " (out)"), a: Math.abs(t.d), unthru: t.n }; }), "", tThru.length ? "keep" : ""],
         ["Being held by your bank and not sent to Monerem yet (your balance is " + money.format(cur) + ", " + money.format(held) + " is on hold)", -heldUnknown, []]
       ].filter(function (x) { return x[0] && (Math.abs(x[1]) >= 0.005 || x[4] === "keep"); });
@@ -5583,7 +5588,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         var pl = c.addrs.reduce(function (t, a) { return t + (typeof st.doc[a] === "number" ? st.doc[a] : 0); }, 0), ac = c.addrs.reduce(function (t, a) { return t + (typeof st.doc["a:" + a] === "number" ? st.doc["a:" + a] : 0); }, 0);
         roomOf[c.name] = Math.round((pl - ac) * 100) / 100;
       });
-      var Rr = { roomOf: roomOf, cats: st.cats, incs: ents.income.filter(function (e) { return hid.indexOf(e.row) < 0; }), bankStart: bankStart, autoStart: autoStart, fresh: fresh, tot: tot, acts: acts, carried: carried, avail: avail, cur: cur, held: held, heldUnknown: heldUnknown, net: net, start: start, items: items, rest: rest, gap: gap, typedList: typedList, rows: rows, mon: mon, ym: ym, multi: cash.length > 1 };
+      var Rr = { roomOf: roomOf, cats: st.cats, incs: ents.income.filter(function (e) { return hid.indexOf(e.row) < 0; }), bankStart: bankStart, autoStart: autoStart, fresh: fresh, tot: tot, acts: acts, carried: carried, avail: avail, cur: cur, held: held, heldUnknown: heldUnknown, net: net, start: start, items: items, rest: rest, gap: gap, typedList: typedList, tAsk: tAsk, rows: rows, mon: mon, ym: ym, multi: cash.length > 1 };
       reconLog(Rr); return Rr;
     });
   }
@@ -5606,8 +5611,15 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var n = new Date(); delete reconStart[n.getFullYear() + "-" + pad(n.getMonth() + 1)]; reconSave(); if (tool && tool.id === "bank") renderBank(); else reconFill();
   });
   document.addEventListener("click", function (e) {   /* "this account opened this month with $0", and typed amounts that went through this account */
-    var b = e.target.closest && e.target.closest("[data-fresh],[data-thru],[data-unthru]"); if (!b) return;
-    var n = new Date(), ym = n.getFullYear() + "-" + pad(n.getMonth() + 1);
+    var b = e.target.closest && e.target.closest("[data-fresh],[data-thru],[data-unthru],[data-outok],[data-unout]"); if (!b) return;
+    var n = new Date(), ym = b.getAttribute("data-ym") || (reconLastYm || (n.getFullYear() + "-" + pad(n.getMonth() + 1)));
+    reconFlags.out = reconFlags.out || {};
+    if (b.hasAttribute("data-outok") || b.hasAttribute("data-unout")) {
+      var om = reconFlags.out[ym] = reconFlags.out[ym] || {};
+      if (b.hasAttribute("data-outok")) om[b.getAttribute("data-outok")] = Math.round(+b.getAttribute("data-amt") * 100) / 100; else delete om[b.getAttribute("data-unout")];
+      reconSave(); if (tool && tool.id === "bank") renderBank(); else reconFill(); if (typeof drawActRecon === "function") drawActRecon();
+      return;
+    }
     if (b.hasAttribute("data-fresh")) { if (b.getAttribute("data-fresh") === "1") reconFlags.fresh[ym] = true; else delete reconFlags.fresh[ym]; }
     else { var m = reconFlags.thru[ym] = reconFlags.thru[ym] || {}, nm = b.getAttribute("data-thru") || b.getAttribute("data-unthru"); if (b.hasAttribute("data-thru")) m[nm] = true; else delete m[nm]; }
     reconSave(); if (tool && tool.id === "bank") renderBank(); else reconFill(); if (typeof drawActRecon === "function") drawActRecon();
@@ -5674,7 +5686,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       if (!R) { box.innerHTML = ""; return; }
       var avail = R.avail, net = R.net, items = R.items, rest = R.rest, gap = R.gap, typedList = R.typedList, rows = R.rows, mon = R.mon, start = R.start;
       var sgn = function (x) { return (x < 0 ? "− " : "+ ") + money.format(Math.abs(x)); };
-      var names = function (L) { var all = L && L.some(function (e) { return e.thru || e.unthru; }); return L && L.length ? "<small>" + (all ? L : L.slice(0, 4)).map(function (e) { return esc(e.s) + " " + money.format(e.a) + (e.fix ? ' <button type="button" class="linkbtn" data-recfix="' + esc(e.fix) + '" data-amt="' + e.a + '">Fix</button>' : "") + (e.thru ? ' <button type="button" class="linkbtn" data-thru="' + esc(e.thru) + '">It went through this account</button>' : "") + (e.unthru ? ' <button type="button" class="linkbtn" data-unthru="' + esc(e.unthru) + '">Undo</button>' : ""); }).join(" · ") + (!all && L.length > 4 ? " · and " + (L.length - 4) + " more" : "") + "</small>" : ""; };
+      var names = function (L) { var all = L && L.some(function (e) { return e.thru || e.unthru || e.unout; }); return L && L.length ? "<small>" + (all ? L : L.slice(0, 4)).map(function (e) { return esc(e.s) + " " + money.format(e.a) + (e.fix ? ' <button type="button" class="linkbtn" data-recfix="' + esc(e.fix) + '" data-amt="' + e.a + '">Fix</button>' : "") + (e.thru ? ' <button type="button" class="linkbtn" data-thru="' + esc(e.thru) + '">It went through this account</button>' : "") + (e.unthru ? ' <button type="button" class="linkbtn" data-unthru="' + esc(e.unthru) + '">Undo</button>' : "") + (e.unout ? ' <button type="button" class="linkbtn" data-unout="' + esc(e.unout) + '">Undo</button>' : ""); }).join(" · ") + (!all && L.length > 4 ? " · and " + (L.length - 4) + " more" : "") + "</small>" : ""; };
       var typedHtml = "<small>" + typedList.map(function (t) { return esc(t.n) + ": " + money.format(t.act) + " in Actual, " + money.format(t.rec) + " from your bank or Log"; }).join("<br>") + "</small>";
       var dups = rows.filter(function (e) { return e.maybeDup && spendFind(e.maybeDup) && spendFind(e.maybeDup).src !== "bank"; }).length;
       /* Monerem records what IS: what your bank shows, and how every dollar of it is accounted for. No "should be". */
@@ -5735,7 +5747,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   document.addEventListener("submit", function (e) {
     if (e.target.id !== "actStartF") return; e.preventDefault();
     var raw = String($("actStartIn").value).replace(/[$,\s]/g, ""), v = parseFloat(raw), n = new Date(); if (raw === "" || isNaN(v)) return;
-    (reconStart ? Promise.resolve() : loadSaved("recon").then(function (r) { reconStart = (r && r.__start) || {}; reconHist = r && Array.isArray(r.__hist) ? r.__hist : []; reconFlags = (r && r.__flags) || { fresh: {}, thru: {} }; reconFlags.fresh = reconFlags.fresh || {}; reconFlags.thru = reconFlags.thru || {}; reconOk = true; }).catch(function () { reconStart = {}; })).then(function () {
+    (reconStart ? Promise.resolve() : loadSaved("recon").then(function (r) { reconStart = (r && r.__start) || {}; reconHist = r && Array.isArray(r.__hist) ? r.__hist : []; reconFlags = (r && r.__flags) || { fresh: {}, thru: {} }; reconFlags.fresh = reconFlags.fresh || {}; reconFlags.thru = reconFlags.thru || {}; reconFlags.out = reconFlags.out || {}; reconOk = true; }).catch(function () { reconStart = {}; })).then(function () {
       reconStart[n.getFullYear() + "-" + pad(n.getMonth() + 1)] = Math.round(v * 100) / 100; reconSave(); drawActRecon();
     });
   });
