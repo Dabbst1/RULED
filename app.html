@@ -5565,9 +5565,11 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       flows += tSum(tThru);   // typed amounts you said went through this account are part of its money in and out
       var bankStart = Math.round((avail + heldUnknown - flows) * 100) / 100;
       start = bankStart; autoStart = true; carried = false;   // the bank's own figure: a typed starting balance can't throw this off
-      if (fresh) { start = 0; autoStart = false; }             // you said this account opened this month with $0: nothing is assumed to have been there
+      if (fresh) { start = 0; autoStart = false; }
+      /* "opened this month with $0" only makes sense in the account's first month: hide it once there are bank transactions from an earlier month */
+      var firstMon = !spend.some(function (e) { return e.src === "bank" && (cashIds[e.acct] || !e.acct) && e.d && String(e.d).slice(0, 7) < ym; }) && !Object.keys(reconFlags.fresh || {}).some(function (k) { return k < ym; });             // you said this account opened this month with $0: nothing is assumed to have been there
       var items = [
-        [fresh ? "Started at $0 (this account was opened in " + mon + ")" : "Already in your account when " + mon + " started (worked out from your bank’s transactions)", start || 0, [], fresh ? ' <button type="button" class="linkbtn" data-fresh="0">Undo</button>' : ' <button type="button" class="linkbtn" data-fresh="1">This account opened in ' + mon + " with $0</button>", "keep"],
+        [fresh ? "Started at $0 (this account was opened in " + mon + ")" : "Already in your account when " + mon + " started (worked out from your bank’s transactions)", start || 0, [], fresh ? ' <button type="button" class="linkbtn" data-fresh="0">Undo</button>' : firstMon ? ' <button type="button" class="linkbtn" data-fresh="1">This account opened in ' + mon + " with $0</button>" : "", "keep"],
         ["Money into your account that isn’t income (transfers in, refunds, Zelle)", sum(G.skipIn), G.skipIn],
         ["Money out of your account that isn’t spending (transfers, card payments, ATM)", -sum(G.skipOut), G.skipOut],
         ["Paid this month but counted in another month’s budget (like next month’s rent paid early)", mvSum(aheadL), aheadL.map(function (e) { return { s: e.s + " (counted in " + keyMonth(e.key) + ")", a: e.a }; })],
