@@ -2231,7 +2231,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     });
     fillInputs(); schedule(); scheduleSave(); setStatus(n ? "Filled every empty row from your plan." : "Nothing to fill.");
   });
-  $("viewSeg").addEventListener("click", function (e) { var v = e.target.getAttribute && e.target.getAttribute("data-view"); if (v && v !== view) setView(v); });
+  $("viewSeg").addEventListener("click", function () { setView(view === "plan" ? "actual" : "plan"); });   // a tap anywhere on the switch flips it, like the floating one
   // the same Plan / Actual switch, pinned to the bottom of the screen once the one above the table scrolls away
   $("viewFloat").addEventListener("click", function (e) {
     var v = view === "actual" ? "plan" : "actual";   // a tap anywhere on it flips to the other view
@@ -2364,7 +2364,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     schedule(); scheduleSave();
   });
   $("paySeg").addEventListener("click", function (e) {
-    var p = e.target.getAttribute && e.target.getAttribute("data-pay"); if (!p || p === payPref) return;
+    var opts = Array.prototype.map.call($("paySeg").querySelectorAll("[data-pay]"), function (b) { return b.getAttribute("data-pay"); });
+    var p = opts.filter(function (x) { return x !== payPref; })[0]; if (!p) return;   // a tap anywhere flips it
     payPref = p; try { localStorage.setItem("monerem-payview", p); } catch (er) {}
     acctPrefs.payview = p; doSave("prefs", acctPrefs);   // remembered on the account: every device, after logging out and back in
     paintPaySeg(); build(); fillInputs(); buildRowsPanel(); run();
