@@ -670,7 +670,7 @@ details.panel summary{cursor:pointer;list-style-position:outside}
 .rstep .ra button:first-child{background:var(--blue);color:#fff;border-color:var(--blue)}
 .rstep .undo{border:0;background:none;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer}
 .rollnote{margin:0 0 10px;padding:10px 14px;background:#F0FBF3;border:1px solid #BFE6CB;border-radius:12px;font-size:14px;line-height:1.6}
-.rollnote .linkbtn{border:0;background:none;padding:0;font:600 14px/1.6 inherit;color:var(--blue);text-decoration:underline;cursor:pointer}
+.backpill{display:inline-flex;align-items:center;gap:4px;font:600 14px/1 inherit;padding:9px 16px;min-height:38px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--blue);cursor:pointer;transition:background .15s,box-shadow .15s}.backpill:hover{background:#EEF4FF;box-shadow:var(--shadow)}:root[data-theme="dark"] .backpill{background:#121B2E;color:#8AAEFF}:root[data-theme="dark"] .backpill:hover{background:#16213A}.rollnote .linkbtn{border:0;background:none;padding:0;font:600 14px/1.6 inherit;color:var(--blue);text-decoration:underline;cursor:pointer}
 .rchip{display:inline-block;background:#fff;border:1px solid #BFE6CB;border-radius:99px;padding:1px 8px;margin:2px 0;font-weight:600;white-space:nowrap}
 #calPanel .btn{margin-top:8px}
 @media (max-width:700px){.big{font-size:34px}.dfields{grid-template-columns:1fr 1fr}.dfields .dfld:has(select[name="state"]){grid-column:1/-1}.hb{grid-template-columns:minmax(80px,34%) 1fr auto}.rstep .ra{padding-left:0}}
@@ -1404,6 +1404,10 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 :root[data-theme="dark"] .wkst.ok{color:#4ADE80}:root[data-theme="dark"] .wkst.warn{color:#FBBF24}:root[data-theme="dark"] .wkbar b{background:#E2E8F5}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .wkbar{background:#22304D}:root:not([data-theme="light"]) .wknote{background:#33260E;border-color:#5C4415;color:#FDE68A}:root:not([data-theme="light"]) .wknote.win{background:#10291B;border-color:#1E5235;color:#BBF7D0}:root:not([data-theme="light"]) .wknote.tip{background:#16213A;border-color:#2B3A5A;color:#C7D7FB}
 :root:not([data-theme="light"]) .wkst.ok{color:#4ADE80}:root:not([data-theme="light"]) .wkst.warn{color:#FBBF24}:root:not([data-theme="light"]) .wkbar b{background:#E2E8F5}}
+
+/* dark versions: the back pill and the "Why it's off" / "Worth a look" box */
+:root[data-theme="dark"] .rwhy{background:#2A1D10;border-color:#B45309;color:#FED7AA}:root[data-theme="dark"] .rwhyrow+.rwhyrow{border-color:#5C4415}:root[data-theme="dark"] .rmatch{color:#FCD34D}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .backpill{background:#121B2E;color:#8AAEFF}:root:not([data-theme="light"]) .backpill:hover{background:#16213A}:root:not([data-theme="light"]) .rwhy{background:#2A1D10;border-color:#B45309;color:#FED7AA}:root:not([data-theme="light"]) .rwhyrow+.rwhyrow{border-color:#5C4415}:root:not([data-theme="light"]) .rmatch{color:#FCD34D}}
 </style>
 </head>
 <body>
@@ -8483,7 +8487,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var nd = parseD(w.next).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }), neg = typeof w.safe === "number" && w.safe < 0;
     var note = function (x, k, ico) { return '<div class="wknote' + (k ? " " + k : "") + '"><span aria-hidden="true">' + ico + "</span><div><b>" + esc(x.h) + "</b>" + esc(x.t) + "</div></div>"; };
     var day = function (d) { return parseD(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); };
-    var h = '<p style="margin:0 0 12px"><button type="button" class="linkbtn" data-wkall="1">‹ All weekly updates</button></p>';
+    var h = '<p style="margin:0 0 12px"><button type="button" class="backpill" data-wkall="1">‹ All weekly updates</button></p>';
     h += '<div class="safe' + (neg ? " neg" : "") + '"><small>Week of ' + wkLabel(w.wk) + " · " + (w.full ? "Safe to spend for the rest of the month" : "Safe to spend until payday") + "</small>" +
       "<b>" + (typeof w.safe === "number" ? (neg ? "−" : "") + wkM(Math.abs(w.safe)) : "—") + '</b><p class="safepace" style="font-size:14px">' +
       (neg ? "Stick to needs until " + nd + " and your next paycheck puts you back on track." : w.est ? "An estimate from your plan. Mark your pay as received to see your real number." : "Based on money that’s actually come in, after bills and savings still due from this pay. Next paycheck " + nd + ".") + "</p>" +
