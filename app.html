@@ -2737,6 +2737,29 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     if (!CFG.devMode && session) { h.Authorization = "Bearer " + session.access_token; h.apikey = CFG.supabaseAnonKey; }
     return h;
   }
+  /* Your sign-in pass is renewed about every hour. Use the current one, renew it if it's about to run out, and if the
+     server still says "not signed in", renew once and try again. Only a real sign-out sends you to the log-in screen. */
+  var refreshing = null;
+  function renewSession() {
+    if (!supa) return Promise.resolve(null);
+    if (!refreshing) refreshing = supa.auth.refreshSession().then(function (r) { var ss = r && r.data && r.data.session; if (ss) session = ss; return ss || null; }, function () { return null; }).then(function (x) { refreshing = null; return x; });
+    return refreshing;
+  }
+  function freshSession() {
+    if (CFG.devMode || !supa || !session) return Promise.resolve(session);
+    if (session.expires_at && session.expires_at * 1000 - Date.now() > 60000) return Promise.resolve(session);
+    return renewSession().then(function (ss) { return ss || session; });
+  }
+  function authFetch(url, opts) {
+    var go = function () { var o = Object.assign({}, opts); o.headers = Object.assign({}, opts.headers || {}, authHeaders()); return fetch(url, o); };
+    return freshSession().then(go).then(function (res) {
+      if (res.status !== 401 || CFG.devMode || !supa) return res;
+      return renewSession().then(function (ss) {
+        if (ss) return go();
+        return supa.auth.getSession().then(function (r) { var cur = r && r.data && r.data.session; if (cur) { session = cur; return go(); } return res; });
+      });
+    });
+  }
   // Addresses of a row's typed-in cells (built-in row or a custom slot), plus its on/off switch if it has one.
   function rowAddrsAll(rn) {
     var r = rowObj(rn); if (r) return rowInputs(rn).concat(r.toggle ? [r.toggle] : []);
@@ -2768,7 +2791,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   }
   function run() {
     var mine = ++seq; if (ctrl) ctrl.abort(); ctrl = new AbortController();
-    fetch(CFG.calcUrl, { method: "POST", headers: authHeaders(), signal: ctrl.signal, body: JSON.stringify({ sheet: layout.id, inputs: calcInputs() }) })
+    authFetch(CFG.calcUrl, { method: "POST", signal: ctrl.signal, body: JSON.stringify({ sheet: layout.id, inputs: calcInputs() }) })
       .then(function (res) {
         if (res.status === 401) { show("login"); throw new Error("stop"); }
         if (res.status === 403) { show("inactive"); throw new Error("stop"); }
@@ -3998,7 +4021,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         if (r.type === "data" && hid.indexOf(r.row) >= 0) rowInputs(r.row, st.Lm).forEach(function (a) { inp[a] = 0; });
         if (r.type === "custom") r.slots.forEach(function (sl) { if (hid.indexOf(sl.row) >= 0) inAddrs(sl.cells).forEach(function (a) { inp[a] = 0; }); });
       });
-      return fetch(CFG.calcUrl, { method: "POST", headers: authHeaders(), body: JSON.stringify({ sheet: "monthly-budget", inputs: inp }) }).then(function (r) { return r.ok ? r.json() : { values: {} }; });
+      return authFetch(CFG.calcUrl, { method: "POST", body: JSON.stringify({ sheet: "monthly-budget", inputs: inp }) }).then(function (r) { return r.ok ? r.json() : { values: {} }; });
     }).then(function (j) { budgetLeft = j.values && typeof j.values.D35 === "number" ? Math.round(j.values.D35 * 100) / 100 : null; }).catch(function () { budgetLeft = null; });
   }
   function debtAdvice(debts, sims) {
@@ -4185,8 +4208,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   var bankData = { accounts: [], review: [], loading: false }, bankBusy = false, bankMsg = "", bankChoice = {};
   function bankCall(action, extra) {
     if (testWs()) { var e0 = new Error("testing_budget"); e0.status = 404; return Promise.reject(e0); }   // bank linking belongs to the main budget only
-    var h = authHeaders(); if (session) { h.Authorization = "Bearer " + session.access_token; h.apikey = CFG.supabaseAnonKey; }
-    return fetch(fnUrl("bank"), { method: "POST", headers: h, body: JSON.stringify(Object.assign({ action: action }, extra || {})) })
+    var h = function () { var x = authHeaders(); if (session) { x.Authorization = "Bearer " + session.access_token; x.apikey = CFG.supabaseAnonKey; } return x; };
+    return authFetch(fnUrl("bank"), { method: "POST", headers: h(), body: JSON.stringify(Object.assign({ action: action }, extra || {})) })
       .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t); } catch (x) {} if (!r.ok) { var e = new Error(j.error || ("error " + r.status)); e.status = r.status; throw e; } return j; }); });
   }
   var stripeJsP = null;
@@ -6603,8 +6626,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   $("adminTools").addEventListener("toggle", function () { if ($("adminTools").open) loadBiz(); });
   /* ---------- admin: business tools (the "admin" server function checks you're an admin) ---------- */
   function adminCall(action, extra) {
-    var h = authHeaders(); if (session) { h.Authorization = "Bearer " + session.access_token; h.apikey = CFG.supabaseAnonKey; }
-    return fetch(fnUrl("admin"), { method: "POST", headers: h, body: JSON.stringify(Object.assign({ action: action }, extra || {})) })
+    var h = function () { var x = authHeaders(); if (session) { x.Authorization = "Bearer " + session.access_token; x.apikey = CFG.supabaseAnonKey; } return x; };
+    return authFetch(fnUrl("admin"), { method: "POST", headers: h(), body: JSON.stringify(Object.assign({ action: action }, extra || {})) })
       .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t); } catch (x) {} if (!r.ok) { var e = new Error(j.error || ("error " + r.status)); e.status = r.status; throw e; } return j; }); });
   }
   function fmtD(iso) { return iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"; }
@@ -7763,7 +7786,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
           });
         });
         if (!tithe) return { rows: list, gone: am.gone };
-        return fetch(CFG.calcUrl, { method: "POST", headers: authHeaders(), body: JSON.stringify({ sheet: "yearly-projection", inputs: inp }) })
+        return authFetch(CFG.calcUrl, { method: "POST", body: JSON.stringify({ sheet: "yearly-projection", inputs: inp }) })
           .then(function (res) { return res.ok ? res.json() : { values: {} }; })
           .then(function (j) {
             var vals = {}; COLS12.split("").forEach(function (c) { vals[c] = (j.values && j.values[c + tithe.row]) || 0; });
@@ -8826,7 +8849,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   var homeCmp = null, homeActV = null, wantActual = false;
   function stripA(o) { var r = {}; Object.keys(o).forEach(function (k) { if (k.slice(0, 2) !== "a:") r[k] = o[k]; }); return r; }
   function calcMonthly(ins) {
-    return fetch(CFG.calcUrl, { method: "POST", headers: authHeaders(), body: JSON.stringify({ sheet: "monthly-budget", inputs: ins }) })
+    return authFetch(CFG.calcUrl, { method: "POST", body: JSON.stringify({ sheet: "monthly-budget", inputs: ins }) })
       .then(function (res) {
         if (res.status === 401) { show("login"); throw new Error("stop"); }
         if (res.status === 403) { show("inactive"); throw new Error("stop"); }
@@ -9256,7 +9279,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     makeTabs();
     if (CFG.devMode) { $("who").textContent = "you@example.com"; start(h); return; }
     supa = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
-    supa.auth.onAuthStateChange(function (ev, ss) { if (ev === "PASSWORD_RECOVERY" && ss) { session = ss; $("who").textContent = ss.user.email; $("signout").hidden = false; tool = TOOLS.filter(function (t) { return t.id === "account"; })[0]; makeTabs(); openTool(); } });
+    supa.auth.onAuthStateChange(function (ev, ss) { if (ss && (ev === "TOKEN_REFRESHED" || ev === "SIGNED_IN" || ev === "USER_UPDATED")) session = ss; if (ev === "PASSWORD_RECOVERY" && ss) { session = ss; $("who").textContent = ss.user.email; $("signout").hidden = false; tool = TOOLS.filter(function (t) { return t.id === "account"; })[0]; makeTabs(); openTool(); } });
     supa.auth.getSession().then(function (r) {
       session = r.data.session;
       if (!session) {
@@ -9284,7 +9307,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   }
   function fnUrl(name) { return CFG.calcUrl.replace(/\/[^\/]+$/, "/" + name); }
   function callFn(name, body) {
-    return fetch(fnUrl(name), { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token, apikey: CFG.supabaseAnonKey }, body: JSON.stringify(body || {}) })
+    return authFetch(fnUrl(name), { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token, apikey: CFG.supabaseAnonKey }, body: JSON.stringify(body || {}) })
       .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t); } catch (x) {} if (!r.ok || !j.url) throw new Error(r.status + " " + (j.error || j.msg || j.message || t.slice(0, 80) || "no response")); return j.url; }); });
   }
   function goBilling(name, body, msgEl) {
