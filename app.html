@@ -1417,6 +1417,22 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 .pweye:hover{background:#EEF4FF;color:var(--blue)}.pweye svg{width:22px;height:22px}.pweye:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 :root[data-theme="dark"] .pweye:hover{background:#16213A}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .pweye:hover{background:#16213A}}
+
+/* dark tables look like the light ones: one clean grid, boxes only on hover or while typing */
+:root[data-theme="dark"] #sheet input.in,:root[data-theme="dark"] #sheet td.lab input.nm{border-color:transparent!important;background-color:transparent!important;box-shadow:none!important}
+:root[data-theme="dark"] #sheet input.in:hover,:root[data-theme="dark"] #sheet td.lab input.nm:hover{border-color:#2B3A5A!important;background-color:#16213A!important}
+:root[data-theme="dark"] #sheet input.in:focus,:root[data-theme="dark"] #sheet td.lab input.nm:focus{border-color:var(--blue)!important;background-color:#121B2E!important;box-shadow:0 0 0 3px rgba(110,155,255,.22)!important}
+:root[data-theme="dark"] #sheet thead th,:root[data-theme="dark"] #sheet th{background-image:linear-gradient(#1B2F66,:root[data-theme="dark"] #0E1A3D)!important;background-color:#0E1A3D!important;color:#E6EDFB}
+:root[data-theme="dark"] #sheet tr.wnear input.in{background-color:#33260E!important}#sheet tr.wover input.in{background-color:#3D1620!important}
+:root[data-theme="dark"] #sheet.actualview input.in{background-color:rgba(22,33,58,.55)!important}
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) #sheet input.in,:root:not([data-theme="light"]) #sheet td.lab input.nm{border-color:transparent!important;background-color:transparent!important;box-shadow:none!important}
+:root:not([data-theme="light"]) #sheet input.in:hover,:root:not([data-theme="light"]) #sheet td.lab input.nm:hover{border-color:#2B3A5A!important;background-color:#16213A!important}
+:root:not([data-theme="light"]) #sheet input.in:focus,:root:not([data-theme="light"]) #sheet td.lab input.nm:focus{border-color:var(--blue)!important;background-color:#121B2E!important;box-shadow:0 0 0 3px rgba(110,155,255,.22)!important}
+:root:not([data-theme="light"]) #sheet thead th,:root:not([data-theme="light"]) #sheet th{background-image:linear-gradient(#1B2F66,:root:not([data-theme="light"]) #0E1A3D)!important;background-color:#0E1A3D!important;color:#E6EDFB}
+:root:not([data-theme="light"]) #sheet tr.wnear input.in{background-color:#33260E!important}#sheet tr.wover input.in{background-color:#3D1620!important}
+:root:not([data-theme="light"]) #sheet.actualview input.in{background-color:rgba(22,33,58,.55)!important}
+}
 </style>
 </head>
 <body>
