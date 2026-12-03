@@ -8460,10 +8460,11 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   function weeklySnap(s, MA, SD, pm, safe) {
     var doc = s.doc, dm = doc.__meta || {}, st = { labels: dm.labels || {}, custom: dm.custom || [], removed: dm.removed || [] };
     var ent = activeEntries(s.Lm, st), hid = (dm.hidden || []).map(Number), t = todayD(), wk = weekStart(t), today = iso(t);
-    var B = { need: { plan: 0, act: 0 }, want: { plan: 0, act: 0 }, save: { plan: 0, act: 0 } }, cats = [], kindOf = {};
+    var B = { need: { plan: 0, act: 0 }, want: { plan: 0, act: 0 }, save: { plan: 0, act: 0 } }, cats = [], kindOf = {}, REP = [];
     ent.expense.forEach(function (e) {
       if (hid.indexOf(e.row) >= 0 || isUns(e.name)) return;
       var d = detailOf(e.name), k = BUCKET[d] || "want", plan = catSum(doc, e, ""), act = catSum(doc, e, "a:"), sec = SECTION_OF[d];
+      if (act > 0.004 || plan > 0.004) REP.push({ n: e.name, a: Math.round(act * 100) / 100, p: Math.round(plan * 100) / 100 });   // the month's report, as it stood this week
       kindOf[nk(e.name)] = sec === "bills" ? "bill" : k === "save" ? "save" : d === "giving" ? "give" : "flex";
       B[k].plan += plan; B[k].act += act;
       if (kindOf[nk(e.name)] === "flex" && plan > 0) cats.push({ n: e.name, plan: plan, act: act });   // bills are paid all at once, so they don't get "pace" warnings
@@ -8552,7 +8553,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       safe: safe, est: pm === null, full: !!SD.full, next: iso(SD.next), days: SD.days,
       inc: r2(SD.inc), incGot: MA.inc, incWeek: incWeek, pace: pace, B: B, verdict: verdict,
       heads: warns.slice(0, 6), advice: advice.slice(0, 4), wins: wins.slice(0, 3), plan: plan, wkSpend: W, pend: pendN,
-      bills: soon.slice(0, 6), debt: { tot: tot, chg: chg, n: live.length, interest: interest }, goals: gl, status: status
+      bills: soon.slice(0, 6), debt: { tot: tot, chg: chg, n: live.length, interest: interest }, goals: gl, status: status,
+      rep: REP.filter(function (x) { return x.a > 0.004; }).sort(function (a, b) { return b.a - a.a; }).slice(0, 14), repTot: r2(REP.reduce(function (a, x) { return a + x.a; }, 0)), repN: REP.filter(function (x) { return x.a > 0.004; }).length
     };
   }
   function wkPill(w) { return w.status === "tight" ? '<span class="wkpill tight">Tight week</span>' : w.status === "heads" ? '<span class="wkpill heads">' + w.heads.length + (w.heads.length === 1 ? " heads-up" : " heads-ups") + "</span>" : '<span class="wkpill">On pace</span>'; }
@@ -8616,6 +8618,16 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         '<span class="wkst ' + cls + '">' + msg + "</span></div>";
     });
     h += "</div>";
+    // where the money went: the month's report, as it stood this week
+    if (w.rep && w.rep.length) {
+      var rmx = w.rep[0].a || 1;
+      h += '<div class="panel"><h2>Where your money went <small class="wkof">' + esc(w.month) + " so far · " + wkM(w.repTot) + "</small></h2><p class=\"sub\">Every category you’ve spent in this month, biggest first, next to what you planned.</p>" +
+        '<div class="hbars">' + w.rep.map(function (x) {
+          var over = x.p > 0 && x.a > x.p + 0.5;
+          return '<div class="hb"><span>' + esc(x.n) + '</span><div><i style="width:' + Math.max(2, x.a / rmx * 100).toFixed(1) + "%" + (over ? ";background:#DC2626" : "") + '"></i></div><b>' + wkM(x.a) + (x.p > 0 ? '<small class="' + (over ? "up" : "dn") + '">of ' + wkM(x.p) + "</small>" : "") + "</b></div>";
+        }).join("") + "</div>" + (w.repN > w.rep.length ? '<p class="sub">And ' + (w.repN - w.rep.length) + " smaller categories.</p>" : "") +
+        '<p class="sub" style="margin-top:8px"><button type="button" class="linkbtn" data-msub="reports">See the full report</button></p></div>';
+    }
     // money in
     h += '<div class="panel"><h2>Money in</h2>' + (w.incWeek !== null && w.incWeek !== undefined ? '<div class="kv"><span>Came in this week</span><b>' + wkM(w.incWeek) + "</b></div>" : "") +
       '<div class="kv"><span>So far in ' + esc(w.month) + "</span><b>" + wkM(w.incGot) + ' <small class="wkof">of ' + wkM(w.inc) + "</small></b></div>" +
