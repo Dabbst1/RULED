@@ -87,6 +87,9 @@ window.RULED_CONFIG = {
       })();
     }
   } catch (e) {}
+  // Android/Chrome: keep its install offer so Monerem can show its own Install button
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.__bip = e; if (window.__onBip) window.__onBip(); });
+  window.addEventListener("appinstalled", function () { window.__bip = null; try { localStorage.setItem("monerem-installed", "1"); } catch (x) {} var c = document.getElementById("instCard"); if (c) c.remove(); });
   // 4) Offline-ready app shell + "Add to Home Screen"
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
@@ -1488,6 +1491,10 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 #ckDlg .kv{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}#ckDlg .kv small{display:block;color:var(--muted);font-weight:400}
 #ckDlg .cklist{margin:10px 0 4px}#ckDlg .ckw{padding-left:18px}#ckDlg .ckw li{margin:6px 0}.ckwarn{margin:12px 0 0;color:#B45309;font-weight:600}
 #ckDlg .wizbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+#instCard{position:relative}#instCard .dlgx{position:absolute;top:6px;right:0}
+.inststeps{margin:6px 0 4px;padding-left:20px;line-height:1.5}.inststeps li{margin:6px 0}
+.instico{display:inline-block;border:1.5px solid currentColor;border-radius:4px;padding:0 4px;font-size:12px;line-height:1.3}
+.instno{margin-top:6px}
 </style>
 </head>
 <body>
@@ -9399,6 +9406,39 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       '<div class="panel ny"><h2>Needs a category <small>2</small></h2><ul class="nyl">' + row("Corner Store · $12.40", "Yesterday", "Pick category") + row("Online order · $28.99", "2 days ago", "Pick category") + "</ul></div>" +
       '<div class="panel"><h2>Spending record</h2><p class="sub">Every transaction from your linked accounts, by month, in the category it counts in.</p></div>';
   }
+  /* ---------- "Add Monerem to your phone": only in a phone's browser, never once it's installed ---------- */
+  function instOn() { return testWs(); }   // being tried in the Testing budget first
+  function instMode() {
+    var ua = navigator.userAgent || "", standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    if (standalone) return null;
+    try { if (localStorage.getItem("monerem-install-hide") || localStorage.getItem("monerem-installed")) return null; } catch (e) {}
+    var ios = /iPhone|iPod/.test(ua) || (/iPad/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+    if (ios) return "ios";
+    if (/Android/.test(ua)) return "android";
+    return null;
+  }
+  function installCard() {
+    var m = instOn() && instMode(); if (!m) return "";
+    var h = '<div class="panel inst" id="instCard"><button type="button" class="dlgx" data-inst="hide" aria-label="Don’t show again">×</button><h2>Add Monerem to your phone</h2>' +
+      '<p class="sub">It opens full-screen from your home screen, like an app. No app store needed.</p>';
+    if (m === "ios") h += '<ol class="inststeps"><li>Tap the <b>Share</b> button <span class="instico" aria-hidden="true">&#x2191;&#xFE0E;</span> (on newer iPhones it’s under the <b>•••</b> button).</li><li>Tap <b>Add to Home Screen</b>. You may need to scroll down to see it.</li><li>Tap <b>Add</b>.</li></ol>';
+    else h += (window.__bip ? '<p><button type="button" class="btn" data-inst="go">Install Monerem</button></p>' : "") +
+      '<ol class="inststeps"' + (window.__bip ? " hidden" : "") + ' id="instSteps"><li>Tap the <b>⋮</b> menu at the top right.</li><li>Tap <b>Install app</b> (on some phones it’s <b>Add to Home screen</b>).</li><li>Tap <b>Install</b>.</li></ol>';
+    return h + '<p class="instno"><button type="button" class="linkbtn" data-inst="hide">Don’t show this again</button></p></div>';
+  }
+  window.__onBip = function () {   // Chrome's offer can arrive after Home is drawn: swap the steps for the one-tap button
+    var c = $("instCard"); if (!c || c.querySelector('[data-inst="go"]')) return;
+    var st = $("instSteps"); if (st) { st.hidden = true; st.insertAdjacentHTML("beforebegin", '<p><button type="button" class="btn" data-inst="go">Install Monerem</button></p>'); }
+  };
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-inst]"); if (!b) return;
+    var a = b.getAttribute("data-inst"), c = $("instCard");
+    if (a === "hide") { try { localStorage.setItem("monerem-install-hide", "1"); } catch (x) {} if (c) c.remove(); return; }
+    if (a === "go" && window.__bip) {
+      var ev = window.__bip; ev.prompt();
+      (ev.userChoice || Promise.resolve({})).then(function (r) { if (r && r.outcome === "accepted") { window.__bip = null; if (c) c.remove(); } });
+    }
+  });
   function drawHome(v) {
     function m(x) { return v && typeof x === "number" ? money.format(x) : "—"; }
     var net = v ? v.D35 : null, h = "";
@@ -9423,6 +9463,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       '<div class="stat"><small>Planned expenses</small><b>' + m(v && v.D34) + "</b>" + al(homeActV && homeActV.D34) + '</div>' +
       '<div class="stat' + (net > 0 ? " good" : net < 0 ? " bad" : "") + '"><small>Planned net income</small><b>' + m(net) + "</b>" + al(homeActV && homeActV.D35) + "</div></div>";
     if (NY) h += needsYou();
+    h += installCard();
     var steps = [
       { done: !!(setup && setup.done), t: "Choose your categories", s: "Pick the income and expenses you want to track. Takes about two minutes.", go: "setup", b: "Choose categories" },
       { done: !!(v && v.D7 > 0), t: "Enter your pay", s: "Add your paychecks for this month.", go: "monthly-budget", b: "Open Monthly budget" },
