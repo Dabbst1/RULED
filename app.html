@@ -1465,6 +1465,12 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 .ny .nyck{padding:0 0 12px 22px}.ny .nyck ol{margin:0 0 10px;padding-left:18px}.ny .nyck li{margin:4px 0}
 .ny .nyempty{font-weight:600;color:#15803D;padding:2px 0}
 .ny .nyfoot{margin-top:10px;font-size:13.5px;color:var(--muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.safehow{margin-top:10px}.safehow summary{cursor:pointer;font-size:13.5px;font-weight:600;opacity:.9;list-style:none;display:inline-flex;align-items:center;gap:6px;padding:6px 0}
+.safehow summary::-webkit-details-marker{display:none}.safehow summary::after{content:"▾";font-size:11px}.safehow[open] summary::after{content:"▴"}
+.safehow .safemath{margin-top:6px}
+#pvaBox{margin-top:18px}
+.logseg button{white-space:nowrap}
+.logask{min-height:44px;margin-top:12px;font-size:15px;line-height:1.4}
 </style>
 </head>
 <body>
@@ -1546,6 +1552,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   <div class="status" id="status" role="status" aria-live="polite"></div>
   <div class="mstep" id="mstep" hidden><button type="button" id="mPrev" aria-label="Previous month">&#8249;</button><b id="mName"></b><button type="button" id="mNext" aria-label="Next month">&#8250;</button></div>
   <div class="scroller"><div id="sheet"></div></div>
+  <div id="pvaBox" hidden></div>
   </div>
   <section id="adminView" hidden>
     <div class="bohead"><div><h1>Back office</h1><p class="sub" id="boSub">Your business numbers, members and testing tools in one place.</p></div>
@@ -2849,6 +2856,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     return o;
   }
   function run() {
+    pvaSoon();
     var mine = ++seq; if (ctrl) ctrl.abort(); ctrl = new AbortController();
     authFetch(CFG.calcUrl, { method: "POST", signal: ctrl.signal, body: JSON.stringify({ sheet: layout.id, inputs: calcInputs() }) })
       .then(function (res) {
@@ -3114,7 +3122,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     show("app"); setTitle();
     scrollTab();
     var tp = tool.type;
-    $("bankprevView").hidden = tp !== "bankprev";
+    $("bankprevView").hidden = tp !== "bankprev"; if ($("pvaBox") && tool.id !== "monthly-budget") $("pvaBox").hidden = true;
     $("sheetView").hidden = !!tp; $("accountView").hidden = tp !== "account"; $("billsView").hidden = tp !== "bills"; $("homeView").hidden = tp !== "home"; $("moneyView").hidden = tp !== "money"; $("goalsView").hidden = tp !== "goals"; $("setupView").hidden = tp !== "setup"; $("receiptsView").hidden = tp !== "receipts"; $("debtView").hidden = tp !== "debt"; $("bankView").hidden = tp !== "bank"; $("calendarView").hidden = tp !== "calendar"; $("adminView").hidden = tp !== "admin";
     renderBanner(); $("logFab").hidden = tp === "setup" || tp === "account" || tp === "admin";
     var vEl = $(tp ? tp + "View" : "sheetView"); if (vEl) { vEl.classList.remove("view-in"); void vEl.offsetWidth; vEl.classList.add("view-in"); }
@@ -5299,10 +5307,24 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var seen = {}; spend.slice(0, 200).forEach(function (e, i) { if (e.cat && !seen[nk(e.cat)]) seen[nk(e.cat)] = 200 - i; });
     return L.map(function (e, i) { return { name: e.name, r: (seen[nk(e.name)] || 0) * 1000 - i }; }).sort(function (a, b) { return b.r - a.r; }).map(function (x) { return x.name; });
   }
+  function logAskDraw(focus) {
+    var seg = '<div class="wizseg logseg" role="group" aria-label="Spent, received, or check a price"><button type="button" data-dir="out">I spent</button><button type="button" data-dir="in">I received</button><button type="button" data-dir="ask" class="on">Afford it?</button></div>';
+    $("logBody").innerHTML = '<button type="button" class="dlgx" data-lg="close" aria-label="Close">×</button><h2 id="logTitle">Can I afford it?</h2>' + seg +
+      '<label class="logamt"><span class="sr">Price</span><i>$</i><input id="logAmt" inputmode="decimal" autocomplete="off" placeholder="0.00" value="' + esc(logS.amt) + '"></label>' +
+      '<p class="safeans logask" id="logAsk" aria-live="polite"></p>' +
+      '<p class="sub" style="margin-top:10px;font-size:13px">Checked against your Safe to spend on Home. Nothing gets saved.</p>';
+    logAskFill();
+    if (focus !== false && $("logAmt")) $("logAmt").focus();
+  }
+  function logAskFill() {
+    var el = $("logAsk"); if (!el) return; var p = num(logS.amt);
+    el.innerHTML = !lastSafe ? "Open Home once so Monerem can work out your Safe to spend, then check here." : p > 0 ? affordAnswer(p) : "Type a price, like 45.";
+  }
   function logDraw(focus) {
+    if (logS.dir === "ask") { logAskDraw(focus); return; }
     var d = parseD(logS.d) || new Date(), names = logList(), ok = +logS.amt > 0;
     var h = '<button type="button" class="dlgx" data-lg="close" aria-label="Close">×</button><h2 id="logTitle">Log money</h2>' +
-      '<div class="wizseg logseg" role="group" aria-label="Spent or received"><button type="button" data-dir="out" class="' + (logS.dir === "out" ? "on" : "") + '">I spent</button><button type="button" data-dir="in" class="' + (logS.dir === "in" ? "on" : "") + '">I received</button></div>' +
+      '<div class="wizseg logseg" role="group" aria-label="Spent or received"><button type="button" data-dir="out" class="' + (logS.dir === "out" ? "on" : "") + '">I spent</button><button type="button" data-dir="in" class="' + (logS.dir === "in" ? "on" : "") + '">I received</button>' + (homeLite() ? '<button type="button" data-dir="ask" class="' + (logS.dir === "ask" ? "on" : "") + '">Afford it?</button>' : "") + "</div>" +
       '<div class="dupask" id="logDup" hidden></div><label class="logamt"><span class="sr">Amount</span><i>$</i><input id="logAmt" inputmode="decimal" autocomplete="off" placeholder="0.00" value="' + esc(logS.amt) + '"></label>' +
       '<div class="logrow"><label>Date<input id="logD" type="date" value="' + esc(logS.d) + '"></label><label><span>What was it? <small>(optional)</small></span><input id="logNote" maxlength="60" placeholder="' + (logS.dir === "in" ? "Paycheck, refund…" : "Coffee, Target…") + '" value="' + esc(logS.note) + '"></label></div>' +
       '<h3 class="wizh3">' + (logS.dir === "in" ? "Which income?" : "Which category?") + ' <small id="logHint">' + (ok ? "Tap one to save." : "Enter an amount first.") + "</small></h3>" +
@@ -5341,6 +5363,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   $("logFab").addEventListener("click", logOpen);
   $("logDlg").addEventListener("input", function (e) {
     if (e.target.id === "logAmt" || e.target.id === "logD") { logS.force = false; var ld = $("logDup"); if (ld) ld.hidden = true; }
+    if (e.target.id === "logAmt" && logS.dir === "ask") { logS.amt = e.target.value; logAskFill(); return; }
     if (e.target.id === "logAmt") { logS.amt = e.target.value; var ok = parseFloat(String(logS.amt).replace(/[^0-9.]/g, "")) > 0; $("logDlg").querySelectorAll("[data-cat]").forEach(function (b) { b.disabled = !ok; }); $("logHint").textContent = ok ? "Tap one to save." : "Enter an amount first."; }
     if (e.target.id === "logNote") logS.note = e.target.value.trim();
   });
@@ -5356,7 +5379,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     else if (b.getAttribute("data-lgdup") === "add") { logS.force = true; logSave(logS.cat); }
     else if (b.getAttribute("data-lgdup") === "same") { $("logDlg").close(); toast("<b>Not added</b><br>It’s already counted from your bank, so it stays counted once.", "logged"); }
   });
-  $("logDlg").addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.id === "logAmt") { e.preventDefault(); var c = $("logDlg").querySelector("[data-cat]"); if (c && !c.disabled) c.focus(); } });
+  $("logDlg").addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.id === "logAmt") { e.preventDefault(); if (logS.dir === "ask") return; var c = $("logDlg").querySelector("[data-cat]"); if (c && !c.disabled) c.focus(); } });
   // after you log in: quietly pull in anything new from linked banks
   // ask the bank for anything new as soon as you open Monerem or come back to it, and every few minutes while it's open
   var quietAt = 0, quietBusy = false;
@@ -9025,7 +9048,17 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   }
   // Plan vs. actual: one bar per category. The plan is the line in the middle; spending fills toward it in green,
   // meets it when you're right on plan, and runs past it in red when you go over.
-  function cmpPanel(c) {
+  // Testing budget: Plan vs. actual sits under the Monthly table instead of on Home
+  var pvaT = null;
+  function pvaSoon() { clearTimeout(pvaT); pvaT = setTimeout(pvaDraw, 250); }
+  function pvaDraw() {
+    var box = $("pvaBox"); if (!box) return;
+    var on = homeLite() && tool && tool.id === "monthly-budget" && layout && layout.id === "monthly-budget";
+    var c = null; if (on) { try { c = buildCompare(layout, payload()); } catch (e) { c = null; } }
+    if (!c) { box.hidden = true; box.innerHTML = ""; return; }
+    box.innerHTML = cmpPanel(c, true); box.hidden = false;
+  }
+  function cmpPanel(c, here) {
     var rows = c.rows.slice().sort(function (a, b) { return b.plan - a.plan; }), hidden = Math.max(0, rows.length - 12); rows = rows.slice(0, 12);
     var over = c.rows.filter(function (r) { return r.act !== null && r.diff > 0.005; }).sort(function (a, b) { return b.diff - a.diff; });
     var d = c.ta - c.tr, LINE = 62;   // where the plan line sits, % of the bar
@@ -9041,6 +9074,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     }).join("");
     if (hidden) h += '<p class="sub" style="margin-top:6px">And ' + hidden + " more categories in your Monthly budget.</p>";
     if (over.length) h += '<p class="sub" style="margin-top:8px">Biggest gap: <b>' + esc(over[0].name) + "</b>, " + money.format(over[0].diff) + " over. Either cut back there next month, or raise its plan so your budget matches real life.</p>";
+    if (here) return h + "</div>";
     return h + '<p style="margin-top:10px"><button class="linkbtn" data-go="monthly-budget" data-act="1">' + (c.hasAct ? "Update actual spending" : "Enter actual spending") + '</button> <button class="linkbtn" data-go="monthly-budget">Open plan</button></p></div>';
   }
 
@@ -9132,6 +9166,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       "<b>" + (neg ? "−" : "") + f0(Math.abs(R.safe)) + "</b><span>" + (neg ? "You’ve spent " + f0(-R.safe) + " more than this pay covers. Stick to needs until " + nd + " and your next paycheck puts you back on track." :
       "About " + f0(R.safe / R.days) + " a day for " + R.days + " day" + (R.days === 1 ? "" : "s") + " · " + (R.full ? "new month starts " : "next paycheck ") + nd) + "</span></div>" +
       '<button type="button" class="safelog" data-log="1"><span aria-hidden="true">+</span> Log</button></div>';
+    var hs = h.length;   // where the math starts, so the Testing budget can fold it behind "How we got this"
     if (R.cash) {
       h += '<div class="safemath"><span>' + f0(R.cin) + " came in" + (R.carry > 0 ? " (" + f0(R.carry) + " carried over from " + MONTHS[(todayD().getMonth() + 11) % 12] + ")" : "") + "</span><span>− " + f0(R.cout) + " went out</span><span>= " + (R.left < 0 ? "−" : "") + f0(Math.abs(R.left)) + " left now</span>" +
         (R.mBillsDue > 0.5 ? "<span>− " + f0(R.mBillsDue) + " bills still due from this pay</span>" : "<span>Bills: covered for now</span>") + (R.mSaveDue > 0.5 ? "<span>− " + f0(R.mSaveDue) + " savings from this pay</span>" : "") + "</div>" +
@@ -9139,8 +9174,12 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     } else {
       h += '<div class="safemath"><span>Based on your plan</span></div><p class="safepace">Mark your pay as received and log what you spend to see your real numbers.</p></div>';
     }
-    // Can I afford this? checked against the same Safe to spend number, right inside the bubble
     lastSafe = R;
+    if (homeLite()) {   // the math sits behind one tap, and "Can I afford this?" lives in + Log
+      var body = h.slice(hs).replace(/<\/div>$/, "");
+      h = h.slice(0, hs) + '<details class="safehow"><summary>How we got this</summary>' + body + "</details></div>";
+    } else
+    // Can I afford this? checked against the same Safe to spend number, right inside the bubble
     h = h.replace(/<\/div>$/, '<form class="safeask" id="safeAsk"><label for="safeAskIn">Can I afford this?</label><span class="safeaskrow"><span class="safeaskin"><i>$</i><input id="safeAskIn" inputmode="decimal" autocomplete="off" aria-label="Price"></span><button type="submit">Check</button></span><p class="safeans" id="safeAns" aria-live="polite"></p></form></div>');
     h += '<div class="ovcards">' +
       '<button type="button" class="ov" data-go="monthly-budget" data-act="1"><small>Coming in</small><b>' + f0(R.inc) + "</b>" + bar(R.incGot, R.inc, "") + "<span>" + (R.incGot ? f0(R.incGot) + " received so far" : "Nothing marked received yet") + "</span></button>" +
@@ -9197,7 +9236,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   function fillNeedsWarn() {
     var n = new Date();
     monthWarnings(n.getFullYear(), n.getMonth()).then(function (W) {
-      var box = $("needsYou"); if (!box || !W.length) return;
+      var box = $("needsYou"); if (homeLite()) W = W.filter(function (w) { return w.k === "wover" || Math.abs(w.plan - w.act) >= 0.005; });   // exactly on plan isn't a problem
+      if (!box || !W.length) return;
       var add = W.slice(0, 4).map(function (w) { return nyItem(w.k === "wover" ? "bad" : "warn", warnLine(w), "", '<button type="button" class="linkbtn" data-go="monthly-budget" data-act="1">See it</button>'); });
       var open = $("nyCk") && !$("nyCk").hidden;
       box.innerHTML = nyHtml(nyBase.concat(add));
@@ -9256,19 +9296,20 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       }).join("") + "</div>";
     }
     if (NY) h += (gettingStarted(v) ? roadmap(v) : ""); else h += growHome(v);
-    if (homeCmp) h += cmpPanel(homeCmp);
+    var LITE = homeLite();
+    if (homeCmp && !LITE) h += cmpPanel(homeCmp);
     var soon = dueSoon();
     if (!NY) h += '<div class="panel"><h2>Bills coming up</h2>' + (soon.length ? soon.slice(0, 5).map(function (x) {
       return '<div class="step"><div class="st">' + esc(x.b.name) + "<span>" + (x.b.amount ? money.format(x.b.amount) + " · " : "") + dueText(x.n) + "</span></div></div>";
     }).join("") : '<p class="sub">Nothing due in the next few days.</p>') + '<p style="margin-top:10px"><button class="linkbtn" data-go="bills">Open Bills</button></p></div>';
-    if (goals.length) {
+    if (goals.length && !LITE) {
       h += '<div class="panel"><h2>Goals</h2>' + goals.slice(0, 4).map(function (g) {
         var pc = Math.round(goalPct(g) * 100);
         return '<div class="step"><div class="st">' + esc(g.name) + "<span>" + pc + "% there</span></div></div>";
       }).join("") + '<p style="margin-top:10px"><button class="linkbtn" data-go="goals">Open Goals</button></p></div>';
     }
-    h += homeNetWorth();
-    h += '<div class="panel"><h2>Your tools</h2><p style="display:flex;gap:8px;flex-wrap:wrap"><button class="linkbtn" data-go="monthly-budget">Monthly budget</button><button class="linkbtn" data-go="yearly-projection">Annual budget</button><button class="linkbtn" data-go="calendar">Calendar</button><button class="linkbtn" data-gotool="money" data-sub="paycheck">Paycheck</button><button class="linkbtn" data-gotool="money" data-sub="afford">Can I afford it?</button><button class="linkbtn" data-gotool="money" data-sub="subs">Subscriptions</button><button class="linkbtn" data-gotool="money" data-sub="reports">Reports</button><button class="linkbtn" data-go="receipts">Receipts</button><button class="linkbtn" data-go="setup">Change my categories</button></p></div>';
+    if (!LITE) h += homeNetWorth();
+    if (!LITE) h += '<div class="panel"><h2>Your tools</h2><p style="display:flex;gap:8px;flex-wrap:wrap"><button class="linkbtn" data-go="monthly-budget">Monthly budget</button><button class="linkbtn" data-go="yearly-projection">Annual budget</button><button class="linkbtn" data-go="calendar">Calendar</button><button class="linkbtn" data-gotool="money" data-sub="paycheck">Paycheck</button><button class="linkbtn" data-gotool="money" data-sub="afford">Can I afford it?</button><button class="linkbtn" data-gotool="money" data-sub="subs">Subscriptions</button><button class="linkbtn" data-gotool="money" data-sub="reports">Reports</button><button class="linkbtn" data-go="receipts">Receipts</button><button class="linkbtn" data-go="setup">Change my categories</button></p></div>';
     $("homeBody").innerHTML = h;
     if (NY) fillNeedsWarn();
     $("logFab").hidden = !!$("homeBody").querySelector(".safe");   // the blue card has its own Log button
@@ -9400,7 +9441,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     { id: "more", name: "More", icon: "more", tools: ["money", "bank", "bank-preview", "account", "admin", "receipts"] }
   ];
   var SUB_NAMES = { "monthly-budget": "Monthly", "yearly-projection": "Annual", "bills": "List", "calendar": "Calendar", "goals": "Savings", "debt": "Debt", "money": "Tools", "bank": "Bank", "bank-preview": "Bank", "account": "Account", "admin": "Admin" };
-  function newNav() { return true; }   // 5-tab nav and Home "Needs you": live for every member
+  function newNav() { return true; }
+  function homeLite() { return testWs(); }   // Testing budget: Home shows only "Am I okay?"; the rest lives in its own tab   // 5-tab nav and Home "Needs you": live for every member
   function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && !(t.id === "bank" && testWs()) && !(t.id === "bank-preview" && !testWs()) && !(t.adminOnly && !isAdmin()); }
   function navGroup(id) { return NAV_GROUPS.filter(function (g) { return g.tools.indexOf(id) >= 0; })[0] || NAV_GROUPS[0]; }
   function renderSubSeg() {
