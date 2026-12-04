@@ -1449,6 +1449,22 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 :root:not([data-theme="light"]) #sheet.actualview thead th,:root:not([data-theme="light"]) #sheet.actualview th{background-image:linear-gradient(#0F6B63,:root:not([data-theme="light"]) #0B4F49)!important;background-color:#0B4F49!important}
 :root:not([data-theme="light"]) #sheet.actualview th.colhl{background-image:linear-gradient(#14917F,:root:not([data-theme="light"]) #0F766E)!important;box-shadow:inset 0 -3px 0 #5EEAD4!important}
 }
+/* Testing budget: 5-tab nav with a sub-switch, and the Home "Needs you" list */
+.subseg{display:flex;width:max-content;max-width:100%;margin:0 0 16px;overflow-x:auto;scrollbar-width:none}.subseg::-webkit-scrollbar{display:none}
+.subseg button{white-space:nowrap}.subseg button.on{background:var(--blue);color:#fff}
+@media (max-width:700px){.subseg{width:100%}.subseg button{flex:1 1 0;padding:9px 8px}main#app #tabs.nav5 .tab{flex:1 1 0;min-width:0}}
+.ny .nyl{list-style:none;margin:0;padding:0}
+.ny .nyi{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.ny .nyi:first-child{border-top:0;padding-top:4px}
+.ny .nyi.warn,.ny .nyi.bad,.ny .nyi.info{color:inherit;background:none}.ny .nyt{color:var(--ink)}
+.ny .nyd{flex:0 0 10px;width:10px;height:10px;border-radius:50%;background:#3B6FF0}
+.ny .bad .nyd{background:#DC2626}.ny .warn .nyd{background:#F59E0B}
+.ny .nyt{flex:1 1 auto;min-width:0;font-weight:600;font-size:15px;line-height:1.3}
+.ny .nyt span{display:block;font-weight:400;font-size:13px;color:var(--muted);margin-top:2px}
+.ny .nyi .linkbtn{flex:0 0 auto}
+.ny .nyck{padding:0 0 12px 22px}.ny .nyck ol{margin:0 0 10px;padding-left:18px}.ny .nyck li{margin:4px 0}
+.ny .nyempty{font-weight:600;color:#15803D;padding:2px 0}
+.ny .nyfoot{margin-top:10px;font-size:13.5px;color:var(--muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -1508,6 +1524,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 <main id="app" hidden>
   <button type="button" id="logFab" aria-label="Log money spent or received" hidden><span aria-hidden="true">+</span> Log</button>
   <div class="tabs" id="tabs" role="tablist"></div>
+  <div class="seg subseg" id="subSeg" role="group" aria-label="Pages in this section" hidden></div>
   <div class="due" id="dueBanner" role="status" hidden></div>
   <section id="homeView" hidden>
     <h1>Welcome back</h1>
@@ -9129,6 +9146,65 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       '<button type="button" class="ov" data-go="goals"><small>Savings</small><b>' + f0(R.saved) + " <em>of " + f0(R.save) + "</em></b>" + bar(R.saved, R.save, "ok") + "<span" + (homeSaveNote(R).w ? ' class="warnt"' : "") + ">" + homeSaveNote(R).t + "</span></button></div>";
     return h;
   }
+  /* ---------- Home "Needs you" (Testing budget): bank problems, bills, budget warnings, sorting and the check-in in one list ---------- */
+  var nyBase = [], nyFoot = "";
+  function nyItem(lv, t, s, btn) { return { lv: lv, t: t, s: s || "", b: btn || "" }; }
+  function needsYou() {
+    var L = [];
+    deadAccts(bankData && bankData.accounts).forEach(function (a) {
+      L.push(nyItem("bad", esc((a.institution || a.name || "Your bank") + (a.last4 ? " ••" + a.last4 : "")) + " stopped sharing transactions", "Sign in again so your Actual numbers keep up. About a minute.", '<button type="button" class="linkbtn" data-gotool="bank">Reconnect</button>'));
+    });
+    Object.keys(bankHeld).filter(function (id) { return (bankHeld[id] || []).length; }).forEach(function (id) {
+      L.push(nyItem("warn", esc(heldSummary(id).name.trim()) + " is linked", "Choose whether to add its transactions to your budget.", '<button type="button" class="linkbtn" data-gotool="bank">Review</button>'));
+    });
+    var soon = dueSoon(), show = soon.length > 4 ? soon.slice(0, 3) : soon;
+    show.forEach(function (x) {
+      L.push(nyItem(x.n < 0 ? "bad" : "warn", esc(x.b.name) + (x.b.amount ? " · " + money.format(x.b.amount) : ""), dueText(x.n), '<button type="button" class="linkbtn" data-gotool="bills">Bills</button>'));
+    });
+    if (soon.length > show.length) L.push(nyItem("warn", (soon.length - show.length) + " more bills due soon", "", '<button type="button" class="linkbtn" data-gotool="bills">See all</button>'));
+    if (navOk("bank")) {
+      var wait = spend.filter(function (e) { return e.kind === "none" || e.unsorted; }).length;
+      if (wait) L.push(nyItem("warn", wait + (wait === 1 ? " transaction needs" : " transactions need") + " a category", "Pick one and Monerem remembers it next time.", '<button type="button" class="linkbtn" data-gotool="bank">Sort</button>'));
+    }
+    var doneWeek = grow.checks.some(function (d) { return weekStart(parseD(d)) === weekStart(new Date()); }), st = checkStreak();
+    if (!doneWeek) {
+      var b7 = bills.filter(function (b) { var d = nextDue(b); return d && daysUntil(d) >= 0 && daysUntil(d) <= 7; }).length;
+      var it = nyItem("info", "Weekly check-in", "5 minutes." + (st ? " You’re on a " + st + "-week streak." : " This habit is what makes a budget work."), '<button type="button" class="linkbtn" data-nyck="1" aria-expanded="false">Start</button>');
+      it.after = '<div class="nyck" id="nyCk" hidden><ol><li><button type="button" class="linkbtn" data-go="monthly-budget" data-act="1">Add this week’s spending</button> to Actual.</li>' +
+        "<li>Check Plan vs. actual further down. Over somewhere? Adjust next week, no guilt.</li>" +
+        "<li>" + (b7 ? b7 + (b7 === 1 ? " bill is" : " bills are") + " due in the next 7 days. Make sure the money’s there." : "No bills due in the next 7 days.") + "</li></ol>" +
+        '<button type="button" class="btn" data-grow="checkin">Done, I checked in</button></div>';
+      L.push(it);
+    }
+    nyBase = L;
+    nyFoot = doneWeek ? '<p class="nyfoot"><span>✓ Checked in this week' + (st > 1 ? " · " + st + "-week streak" : "") + "</span>" + (weeklyOn() ? '<button type="button" class="linkbtn" data-grow="weekly">See this week’s update</button>' : "") + "</p>" : "";
+    return '<div class="panel ny" id="needsYou">' + nyHtml(L) + "</div>";
+  }
+  function nyHtml(L) {
+    var R = { bad: 0, warn: 1, info: 2 }, S = L.map(function (x, i) { return { x: x, i: i }; }).sort(function (a, b) { return (R[a.x.lv] - R[b.x.lv]) || (a.i - b.i); }).map(function (o) { return o.x; });
+    var real = S.filter(function (x) { return x.lv !== "info"; }).length;
+    var h = "<h2>Needs you" + (real ? " <small>" + real + "</small>" : "") + "</h2>";
+    if (!S.length) h += '<p class="nyempty">✓ You’re all set. Nothing needs you right now.</p>';
+    else h += '<ul class="nyl">' + S.map(function (x) {
+      return '<li class="nyi ' + x.lv + '"><span class="nyd" aria-hidden="true"></span><div class="nyt">' + x.t + (x.s ? "<span>" + x.s + "</span>" : "") + "</div>" + x.b + "</li>" + (x.after ? '<li style="list-style:none">' + x.after + "</li>" : "");
+    }).join("") + "</ul>";
+    return h + nyFoot;
+  }
+  function fillNeedsWarn() {
+    var n = new Date();
+    monthWarnings(n.getFullYear(), n.getMonth()).then(function (W) {
+      var box = $("needsYou"); if (!box || !W.length) return;
+      var add = W.slice(0, 4).map(function (w) { return nyItem(w.k === "wover" ? "bad" : "warn", warnLine(w), "", '<button type="button" class="linkbtn" data-go="monthly-budget" data-act="1">See it</button>'); });
+      var open = $("nyCk") && !$("nyCk").hidden;
+      box.innerHTML = nyHtml(nyBase.concat(add));
+      if (open && $("nyCk")) { $("nyCk").hidden = false; var t = box.querySelector("[data-nyck]"); if (t) { t.textContent = "Hide"; t.setAttribute("aria-expanded", "true"); } }
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-nyck]"); if (!b || !$("nyCk")) return;
+    var open = $("nyCk").hidden; $("nyCk").hidden = !open;
+    b.textContent = open ? "Hide" : "Start"; b.setAttribute("aria-expanded", String(open));
+  });
   function drawHome(v) {
     function m(x) { return v && typeof x === "number" ? money.format(x) : "—"; }
     var net = v ? v.D35 : null, h = "";
@@ -9146,11 +9222,13 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       SD.cash = false; SD.safe = Math.round((v.D35 + SD.spend - (SD.spentReal || 0) + (SD.earlyBills || 0) + cH) * 100) / 100;   // no pay marked yet: an estimate from the plan
     }
     if (SD && SD.inc > 0 && typeof SD.safe === "number" && !isNaN(SD.safe)) saveSafeSnap(SD);
-    h += deadBanner(bankData && bankData.accounts, false) + heldBanner(false);
+    var NY = newNav();   // Testing budget: every alert lives in one "Needs you" list
+    if (!NY) h += deadBanner(bankData && bankData.accounts, false) + heldBanner(false);
     if (SD && SD.inc > 0) h += safeHtml(SD); else
     h += '<div class="cards"><div class="stat"><small>Planned take-home pay</small><b>' + m(v && v.D7) + "</b>" + al(homeActV && homeActV.D7) + '</div>' +
       '<div class="stat"><small>Planned expenses</small><b>' + m(v && v.D34) + "</b>" + al(homeActV && homeActV.D34) + '</div>' +
       '<div class="stat' + (net > 0 ? " good" : net < 0 ? " bad" : "") + '"><small>Planned net income</small><b>' + m(net) + "</b>" + al(homeActV && homeActV.D35) + "</div></div>";
+    if (NY) h += needsYou();
     var steps = [
       { done: !!(setup && setup.done), t: "Choose your categories", s: "Pick the income and expenses you want to track. Takes about two minutes.", go: "setup", b: "Choose categories" },
       { done: !!(v && v.D7 > 0), t: "Enter your pay", s: "Add your paychecks for this month.", go: "monthly-budget", b: "Open Monthly budget" },
@@ -9163,10 +9241,10 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
           (x.done ? "" : '<button data-go="' + x.go + '">' + x.b + "</button>") + "</div>";
       }).join("") + "</div>";
     }
-    h += growHome(v);
+    if (NY) h += (gettingStarted(v) ? roadmap(v) : ""); else h += growHome(v);
     if (homeCmp) h += cmpPanel(homeCmp);
     var soon = dueSoon();
-    h += '<div class="panel"><h2>Bills coming up</h2>' + (soon.length ? soon.slice(0, 5).map(function (x) {
+    if (!NY) h += '<div class="panel"><h2>Bills coming up</h2>' + (soon.length ? soon.slice(0, 5).map(function (x) {
       return '<div class="step"><div class="st">' + esc(x.b.name) + "<span>" + (x.b.amount ? money.format(x.b.amount) + " · " : "") + dueText(x.n) + "</span></div></div>";
     }).join("") : '<p class="sub">Nothing due in the next few days.</p>') + '<p style="margin-top:10px"><button class="linkbtn" data-go="bills">Open Bills</button></p></div>';
     if (goals.length) {
@@ -9178,6 +9256,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     h += homeNetWorth();
     h += '<div class="panel"><h2>Your tools</h2><p style="display:flex;gap:8px;flex-wrap:wrap"><button class="linkbtn" data-go="monthly-budget">Monthly budget</button><button class="linkbtn" data-go="yearly-projection">Annual budget</button><button class="linkbtn" data-go="calendar">Calendar</button><button class="linkbtn" data-gotool="money" data-sub="paycheck">Paycheck</button><button class="linkbtn" data-gotool="money" data-sub="afford">Can I afford it?</button><button class="linkbtn" data-gotool="money" data-sub="subs">Subscriptions</button><button class="linkbtn" data-gotool="money" data-sub="reports">Reports</button><button class="linkbtn" data-go="receipts">Receipts</button><button class="linkbtn" data-go="setup">Change my categories</button></p></div>';
     $("homeBody").innerHTML = h;
+    if (NY) fillNeedsWarn();
     $("logFab").hidden = !!$("homeBody").querySelector(".safe");   // the blue card has its own Log button
   }
   $("homeBody").addEventListener("click", function (e) {
@@ -9298,8 +9377,37 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     if ((w === "test") === testWs()) return;
     flushSave(); setTimeout(function () { setWs(w); }, 400);   // let any last save finish, then reload clean
   });
+  /* Testing budget: 5 tabs, each holding related pages behind a sub-switch */
+  var NAV_GROUPS = [
+    { id: "home", name: "Home", icon: "home", tools: ["home"] },
+    { id: "budget", name: "Budget", icon: "monthly-budget", tools: ["monthly-budget", "yearly-projection", "setup"] },
+    { id: "bills", name: "Bills", icon: "bills", tools: ["bills", "calendar"] },
+    { id: "goals", name: "Goals", icon: "goals", tools: ["goals", "debt"] },
+    { id: "more", name: "More", icon: "more", tools: ["money", "bank", "account", "admin", "receipts"] }
+  ];
+  var SUB_NAMES = { "monthly-budget": "Monthly", "yearly-projection": "Annual", "bills": "List", "calendar": "Calendar", "goals": "Savings", "debt": "Debt", "money": "Tools", "bank": "Bank", "account": "Account", "admin": "Admin" };
+  function newNav() { return testWs(); }
+  function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && !(t.id === "bank" && testWs()) && !(t.adminOnly && !isAdmin()); }
+  function navGroup(id) { return NAV_GROUPS.filter(function (g) { return g.tools.indexOf(id) >= 0; })[0] || NAV_GROUPS[0]; }
+  function renderSubSeg() {
+    var el = $("subSeg"); if (!el) return;
+    var g = navGroup(tool.id), M = g.tools.filter(function (id) { return SUB_NAMES[id] && navOk(id); });
+    if (!newNav() || M.length < 2 || M.indexOf(tool.id) < 0) { el.hidden = true; el.innerHTML = ""; return; }
+    el.innerHTML = M.map(function (id) { return '<button type="button" data-t="' + id + '"' + (id === tool.id ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + ">" + SUB_NAMES[id] + "</button>"; }).join("");
+    el.hidden = false;
+  }
   function makeTabs() {
     renderWsBanner();
+    if (newNav()) {
+      var cur = navGroup(tool.id);
+      $("tabs").classList.add("nav5");
+      $("tabs").innerHTML = NAV_GROUPS.map(function (g) {
+        var first = g.tools.indexOf(tool.id) >= 0 && navOk(tool.id) ? tool.id : g.tools.filter(navOk)[0];
+        return '<button class="tab" role="tab" data-t="' + first + '" aria-selected="' + (g === cur) + '"><span class="ti" aria-hidden="true">' + (TAB_ICONS[g.icon] || "") + '</span><span class="tl">' + g.name + "</span></button>";
+      }).join("");
+      renderSubSeg(); scrollTab(); return;
+    }
+    $("tabs").classList.remove("nav5"); if ($("subSeg")) $("subSeg").hidden = true;
     $("tabs").innerHTML = TOOLS.filter(function (t) { return !t.hidden && !(t.id === "bank" && testWs()) && !(t.adminOnly && !isAdmin()); }).map(function (t) {
       return '<button class="tab" role="tab" data-t="' + t.id + '" aria-selected="' + (t.id === tool.id || (t.id === "money" && tool.id === "yearly-projection")) + '"><span class="ti" aria-hidden="true">' + (TAB_ICONS[t.id] || "") + '</span><span class="tl">' + (window.innerWidth <= 700 && TAB_SHORT[t.id] || t.name) + "</span></button>";
     }).join("");
@@ -9317,12 +9425,18 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     "debt": '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
     "bank": '<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
     "admin": '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    "more": '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
     "money": '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/>'
   });
   function scrollTab() {   // keep the current tab in view on a phone
     var sel = $("tabs").querySelector('[aria-selected="true"]');
     if (sel) $("tabs").scrollLeft = Math.max(0, sel.offsetLeft - ($("tabs").clientWidth - sel.offsetWidth) / 2);
   }
+  $("subSeg").addEventListener("click", function (e) {
+    var btn = e.target.closest && e.target.closest("[data-t]"); var id = btn && btn.getAttribute("data-t"); if (!id || id === tool.id) return;
+    flushSave(); tool = TOOLS.filter(function (t) { return t.id === id; })[0]; navPush(id);
+    makeTabs(); openTool(); window.scrollTo(0, 0);
+  });
   $("tabs").addEventListener("click", function (e) {
     var btn = e.target.closest && e.target.closest("[data-t]"); var id = btn && btn.getAttribute("data-t"); if (!id || id === tool.id) return;
     tool = TOOLS.filter(function (t) { return t.id === id; })[0]; navPush(id);
