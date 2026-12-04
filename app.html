@@ -1484,6 +1484,10 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 .nichk>span{font-size:13.5px;color:var(--muted)}.nichk .rlist{margin-top:4px}.nichk .admh4{margin:8px 0 0}
 #niDrift{display:block;margin-top:4px;line-height:1.55}
 :root[data-theme="dark"] .nichk.ok{background:rgba(21,128,61,.14);border-color:rgba(21,128,61,.4)}:root[data-theme="dark"] .nichk.bad{background:rgba(180,35,24,.14);border-color:rgba(180,35,24,.45)}
+#ckDlg{max-width:520px;position:relative}.ckstep{font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0 0 4px}
+#ckDlg .kv{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}#ckDlg .kv small{display:block;color:var(--muted);font-weight:400}
+#ckDlg .cklist{margin:10px 0 4px}#ckDlg .ckw{padding-left:18px}#ckDlg .ckw li{margin:6px 0}.ckwarn{margin:12px 0 0;color:#B45309;font-weight:600}
+#ckDlg .wizbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -9298,12 +9302,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     }
     var doneWeek = grow.checks.some(function (d) { return weekStart(parseD(d)) === weekStart(new Date()); }), st = checkStreak();
     if (!doneWeek) {
-      var b7 = bills.filter(function (b) { var d = nextDue(b); return d && daysUntil(d) >= 0 && daysUntil(d) <= 7; }).length;
-      var it = nyItem("info", "Weekly check-in", "5 minutes." + (st ? " You’re on a " + st + "-week streak." : " This habit is what makes a budget work."), '<button type="button" class="linkbtn" data-nyck="1" aria-expanded="false">Start</button>');
-      it.after = '<div class="nyck" id="nyCk" hidden><ol><li><button type="button" class="linkbtn" data-go="monthly-budget" data-act="1">Add this week’s spending</button> to Actual.</li>' +
-        "<li>Check Plan vs. actual further down. Over somewhere? Adjust next week, no guilt.</li>" +
-        "<li>" + (b7 ? b7 + (b7 === 1 ? " bill is" : " bills are") + " due in the next 7 days. Make sure the money’s there." : "No bills due in the next 7 days.") + "</li></ol>" +
-        '<button type="button" class="btn" data-grow="checkin">Done, I checked in</button></div>';
+      var it = nyItem("info", "This week’s check-in · 5 min", st ? "You’re on a " + st + "-week streak." : "This habit is what makes a budget work.", '<button type="button" class="linkbtn" data-ckgo="1">Start</button>');
       L.push(it);
     }
     nyBase = L;
@@ -9329,16 +9328,67 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       var box = $("needsYou"); if (homeLite()) W = W.filter(function (w) { return w.k === "wover" || Math.abs(w.plan - w.act) >= 0.005; });   // exactly on plan isn't a problem
       if (!box || (!W.length && !(g && Math.abs(g.gap) >= 0.005))) return;
       var add = W.slice(0, 4).map(function (w) { return nyItem(w.k === "wover" ? "bad" : "warn", warnLine(w), "", '<button type="button" class="linkbtn" data-go="monthly-budget" data-act="1">See it</button>'); });
-      var open = $("nyCk") && !$("nyCk").hidden;
       box.innerHTML = nyHtml(nyBase.concat(add));
-      if (open && $("nyCk")) { $("nyCk").hidden = false; var t = box.querySelector("[data-nyck]"); if (t) { t.textContent = "Hide"; t.setAttribute("aria-expanded", "true"); } }
     });
   }
-  document.addEventListener("click", function (e) {
-    var b = e.target.closest && e.target.closest("[data-nyck]"); if (!b || !$("nyCk")) return;
-    var open = $("nyCk").hidden; $("nyCk").hidden = !open;
-    b.textContent = open ? "Hide" : "Start"; b.setAttribute("aria-expanded", String(open));
-  });
+  /* ---------- Weekly check-in: one screen at a time, ending with this week's update ---------- */
+  var ck = { step: 0, D: null, busy: false };
+  function ckOpen() {
+    var dlg = $("ckDlg"); if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "ckDlg"; dlg.setAttribute("aria-labelledby", "ckTitle"); document.body.appendChild(dlg); dlg.addEventListener("click", ckClick); }
+    ck = { step: 0, D: null, busy: false };
+    dlg.innerHTML = '<p class="sub">Getting your week…</p>'; dlg.showModal();
+    var n = new Date();
+    Promise.all([spendLoad().catch(function () {}), loadBills(), monthWarnings(n.getFullYear(), n.getMonth())]).then(function (a) {
+      var ws = weekStart(n), mine = spend.filter(function (e) { return e.d && e.d >= ws && !(e.kind === "skip" && goneByBank(e)); });
+      var out = mine.filter(function (e) { return e.kind === "ex"; }), inn = mine.filter(function (e) { return e.kind === "in"; }), wait = spend.filter(function (e) { return e.kind === "none" || e.unsorted; });
+      var due = []; bills.forEach(function (b) { var d = nextDue(b); if (!d) return; var k = daysUntil(d); if (k >= 0 && k <= 7) due.push({ b: b, d: d, k: k }); }); due.sort(function (x, y) { return x.k - y.k; });
+      ck.D = { out: out, inn: inn, wait: wait, W: a[2] || [], due: due, sumOut: r2c(out.reduce(function (t, e) { return t + e.a; }, 0)), sumIn: r2c(inn.reduce(function (t, e) { return t + e.a; }, 0)), sumDue: r2c(due.reduce(function (t, x) { return t + (+x.b.amount || 0); }, 0)) };
+      ckDraw();
+    }).catch(function () { dlg.innerHTML = '<p class="sub">Couldn’t load your week. Try again.</p><div class="wizbtns"><button class="btn ghost" type="button" data-ck="close">Close</button></div>'; });
+  }
+  function ckDraw() {
+    var D = ck.D, n = ck.step, N = 3, h = '<button type="button" class="dlgx" data-ck="close" aria-label="Close">×</button><p class="ckstep">Step ' + (n + 1) + " of " + N + "</p>";
+    var row = function (l, r) { return '<div class="kv"><span>' + l + "</span><b>" + r + "</b></div>"; };
+    if (n === 0) {
+      h += '<h2 id="ckTitle">This week’s money</h2><p class="sub">Everything Monerem has for this week. Anything missing? Log it now so your Actual is exact.</p>';
+      h += row("Spent this week (" + D.out.length + (D.out.length === 1 ? " purchase" : " purchases") + ")", money.format(D.sumOut)) + row("Came in this week", money.format(D.sumIn));
+      if (D.out.length) h += '<div class="cklist">' + D.out.slice(0, 6).map(function (e) { return row(esc(e.s || "Purchase") + " <small>" + esc(e.cat || "") + "</small>", money.format(e.a)); }).join("") + (D.out.length > 6 ? '<p class="sub">and ' + (D.out.length - 6) + " more</p>" : "") + "</div>";
+      if (D.wait.length) h += '<p class="ckwarn">' + D.wait.length + (D.wait.length === 1 ? " transaction is" : " transactions are") + ' waiting for a category. <button type="button" class="linkbtn" data-ck="sort">Sort them</button></p>';
+      h += '<div class="wizbtns"><button type="button" class="btn ghost" data-ck="log">+ Log something</button><button type="button" class="btn" data-ck="next">Looks right</button></div>';
+    } else if (n === 1) {
+      var W = D.W.filter(function (w) { return w.k === "wover" || Math.abs(w.plan - w.act) >= 0.005; });
+      h += '<h2 id="ckTitle">Plan vs. actual</h2>';
+      h += W.length ? '<p class="sub">Over somewhere? Adjust next week, no guilt.</p><ul class="cklist ckw">' + W.slice(0, 6).map(function (w) { return '<li class="' + w.k + '">' + warnLine(w) + "</li>"; }).join("") + "</ul>"
+        : '<p class="rok">&#10003; Every category is within its plan this month.</p>';
+      h += '<div class="wizbtns"><button type="button" class="btn ghost" data-ck="back">Back</button><button type="button" class="btn" data-ck="next">Next</button></div>';
+    } else {
+      h += '<h2 id="ckTitle">Bills in the next 7 days</h2>';
+      if (D.due.length) {
+        h += D.due.map(function (x) { return row(esc(x.b.name) + " <small>" + dueText(x.k) + "</small>", x.b.amount ? money.format(+x.b.amount) : "—"); }).join("") + row("Total", money.format(D.sumDue));
+        if (lastSafe && typeof lastSafe.safe === "number") h += '<p class="sub" style="margin-top:8px">Make sure the money’s there. Safe to spend right now: <b>' + money.format(lastSafe.safe) + "</b> (bills from this pay are already set aside in it).</p>";
+      } else h += '<p class="rok">&#10003; No bills due in the next 7 days.</p>';
+      h += '<div class="wizbtns"><button type="button" class="btn ghost" data-ck="back">Back</button><button type="button" class="btn" data-ck="done"' + (ck.busy ? " disabled" : "") + ">" + (ck.busy ? "Making your weekly update…" : "Done, I checked in") + "</button></div>";
+    }
+    $("ckDlg").innerHTML = h;
+  }
+  function ckClick(e) {
+    if (e.target === $("ckDlg")) { $("ckDlg").close(); return; }
+    var b = e.target.closest && e.target.closest("[data-ck]"); if (!b) return;
+    var a = b.getAttribute("data-ck");
+    if (a === "close") $("ckDlg").close();
+    else if (a === "next") { ck.step++; ckDraw(); }
+    else if (a === "back") { ck.step = Math.max(0, ck.step - 1); ckDraw(); }
+    else if (a === "log") { $("ckDlg").close(); logOpen(); }
+    else if (a === "sort") { $("ckDlg").close(); goTool("bank"); }
+    else if (a === "done") {
+      if (ck.busy) return; ck.busy = true;
+      grow.checks.push(iso(new Date())); saveGrowth();
+      if (!weeklyOn()) { $("ckDlg").close(); renderHome(loadSeq); return; }
+      ckDraw();
+      makeWeekly().then(function (s) { $("ckDlg").close(); weeklyOpen = s ? s.wk : null; goTool("money", "weekly"); }).catch(function (err) { $("ckDlg").close(); if (err && err.message === "stop") return; renderHome(loadSeq); });
+    }
+  }
+  document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("[data-ckgo]"); if (b) ckOpen(); });
   /* Testing budget: a look-only Bank page, so the layout can be checked without touching real linked accounts */
   function renderBankPreview() {
     var row = function (t, s, b) { return '<li class="nyi"><div class="nyt">' + t + "<span>" + s + "</span></div>" + (b ? '<button type="button" class="linkbtn" disabled>' + b + "</button>" : "") + "</li>"; };
