@@ -1526,6 +1526,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   <div class="tabs" id="tabs" role="tablist"></div>
   <div class="seg subseg" id="subSeg" role="group" aria-label="Pages in this section" hidden></div>
   <div class="due" id="dueBanner" role="status" hidden></div>
+  <section id="bankprevView" hidden></section>
   <section id="homeView" hidden>
     <h1>Welcome back</h1>
     <p class="sub" id="homeSub"></p>
@@ -1711,6 +1712,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     { id: "debt", name: "Debt", type: "debt" },
     { id: "bank", name: "Bank", type: "bank" },
     { id: "money", name: "Tools", type: "money" },
+    { id: "bank-preview", name: "Bank", type: "bankprev", hidden: true },   // Testing budget only: shows where Bank sits, links nothing
     { id: "setup", name: "My categories", type: "setup", hidden: true },
     { id: "account", name: "Account", type: "account", hidden: true },
     { id: "admin", name: "Admin", type: "admin", adminOnly: true }   // back office: only shows for admin accounts
@@ -3112,6 +3114,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     show("app"); setTitle();
     scrollTab();
     var tp = tool.type;
+    $("bankprevView").hidden = tp !== "bankprev";
     $("sheetView").hidden = !!tp; $("accountView").hidden = tp !== "account"; $("billsView").hidden = tp !== "bills"; $("homeView").hidden = tp !== "home"; $("moneyView").hidden = tp !== "money"; $("goalsView").hidden = tp !== "goals"; $("setupView").hidden = tp !== "setup"; $("receiptsView").hidden = tp !== "receipts"; $("debtView").hidden = tp !== "debt"; $("bankView").hidden = tp !== "bank"; $("calendarView").hidden = tp !== "calendar"; $("adminView").hidden = tp !== "admin";
     renderBanner(); $("logFab").hidden = tp === "setup" || tp === "account" || tp === "admin";
     var vEl = $(tp ? tp + "View" : "sheetView"); if (vEl) { vEl.classList.remove("view-in"); void vEl.offsetWidth; vEl.classList.add("view-in"); }
@@ -3123,6 +3126,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     if (tp === "debt") { Promise.all([loadDebts(), loadGoals(), loadBudgetLeft()]).then(syncDebtGoals).then(function () { if (mine === loadSeq) renderDebt(); }); return; }
     if (tp === "goals") { loadGoals().then(syncDebtGoals).then(loadSavePlan).then(function () { if (mine === loadSeq) renderGoals(); return syncSaveGoals(); }).then(function (changed) { if (mine === loadSeq && changed) renderGoals(); }); return; }
     if (tp === "calendar") { calLoad().then(function () { if (mine === loadSeq) renderCal(); }); return; }
+    if (tp === "bankprev") { renderBankPreview(); return; }
     if (tp === "home") { renderHome(mine); return; }
     if (tp === "money") { renderMoney(mine); return; }
     var isBills = tp === "bills";
@@ -9205,6 +9209,16 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var open = $("nyCk").hidden; $("nyCk").hidden = !open;
     b.textContent = open ? "Hide" : "Start"; b.setAttribute("aria-expanded", String(open));
   });
+  /* Testing budget: a look-only Bank page, so the layout can be checked without touching real linked accounts */
+  function renderBankPreview() {
+    var row = function (t, s, b) { return '<li class="nyi"><div class="nyt">' + t + "<span>" + s + "</span></div>" + (b ? '<button type="button" class="linkbtn" disabled>' + b + "</button>" : "") + "</li>"; };
+    $("bankprevView").innerHTML = "<h1>Bank accounts</h1>" +
+      '<p class="sub">Preview only. In your main budget, this is where you link accounts and sort new transactions. Nothing here is real or clickable.</p>' +
+      '<div class="panel"><h2>Link a bank or credit card</h2><p class="sub">Transactions come in on their own, so you don’t have to type them.</p><button type="button" class="btn" disabled>Link an account</button></div>' +
+      '<div class="panel ny"><h2>Linked accounts</h2><ul class="nyl">' + row("Example Checking ••1234", "Updated today", "Unlink") + row("Example Credit Card ••5678", "Updated today", "Unlink") + "</ul></div>" +
+      '<div class="panel ny"><h2>Needs a category <small>2</small></h2><ul class="nyl">' + row("Corner Store · $12.40", "Yesterday", "Pick category") + row("Online order · $28.99", "2 days ago", "Pick category") + "</ul></div>" +
+      '<div class="panel"><h2>Spending record</h2><p class="sub">Every transaction from your linked accounts, by month, in the category it counts in.</p></div>';
+  }
   function drawHome(v) {
     function m(x) { return v && typeof x === "number" ? money.format(x) : "—"; }
     var net = v ? v.D35 : null, h = "";
@@ -9383,11 +9397,11 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     { id: "budget", name: "Budget", icon: "monthly-budget", tools: ["monthly-budget", "yearly-projection", "setup"] },
     { id: "bills", name: "Bills", icon: "bills", tools: ["bills", "calendar"] },
     { id: "goals", name: "Goals", icon: "goals", tools: ["goals", "debt"] },
-    { id: "more", name: "More", icon: "more", tools: ["money", "bank", "account", "admin", "receipts"] }
+    { id: "more", name: "More", icon: "more", tools: ["money", "bank", "bank-preview", "account", "admin", "receipts"] }
   ];
-  var SUB_NAMES = { "monthly-budget": "Monthly", "yearly-projection": "Annual", "bills": "List", "calendar": "Calendar", "goals": "Savings", "debt": "Debt", "money": "Tools", "bank": "Bank", "account": "Account", "admin": "Admin" };
+  var SUB_NAMES = { "monthly-budget": "Monthly", "yearly-projection": "Annual", "bills": "List", "calendar": "Calendar", "goals": "Savings", "debt": "Debt", "money": "Tools", "bank": "Bank", "bank-preview": "Bank", "account": "Account", "admin": "Admin" };
   function newNav() { return testWs(); }
-  function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && !(t.id === "bank" && testWs()) && !(t.adminOnly && !isAdmin()); }
+  function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && !(t.id === "bank" && testWs()) && !(t.id === "bank-preview" && !testWs()) && !(t.adminOnly && !isAdmin()); }
   function navGroup(id) { return NAV_GROUPS.filter(function (g) { return g.tools.indexOf(id) >= 0; })[0] || NAV_GROUPS[0]; }
   function renderSubSeg() {
     var el = $("subSeg"); if (!el) return;
