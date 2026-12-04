@@ -1478,6 +1478,12 @@ html.lite main#app .panel:hover{transform:none;box-shadow:none!important}
 html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#EEF4FF!important;border:1px solid transparent!important;color:var(--blue)!important;border-radius:10px}
 :root[data-theme="dark"].lite main#app .panel .linkbtn,:root[data-theme="dark"].lite main#app .step button{background:rgba(59,111,240,.18)!important;color:#9DB8FF!important}
 @media (prefers-color-scheme:dark){:root.lite:not([data-theme="light"]) main#app .panel .linkbtn,:root.lite:not([data-theme="light"]) main#app .step button{background:rgba(59,111,240,.18)!important;color:#9DB8FF!important}}
+.nichk{border-radius:12px;padding:14px 16px;margin:4px 0 14px;display:flex;flex-direction:column;gap:6px}
+.nichk.ok{background:#ECFDF3;border:1px solid #A7E3BE}.nichk.ok b{color:#15803D}
+.nichk.bad{background:#FFF4F2;border:1.5px solid #F0B4AE}.nichk.bad>b{color:#B42318;font-size:16px}
+.nichk>span{font-size:13.5px;color:var(--muted)}.nichk .rlist{margin-top:4px}.nichk .admh4{margin:8px 0 0}
+#niDrift{display:block;margin-top:4px;line-height:1.55}
+:root[data-theme="dark"] .nichk.ok{background:rgba(21,128,61,.14);border-color:rgba(21,128,61,.4)}:root[data-theme="dark"] .nichk.bad{background:rgba(180,35,24,.14);border-color:rgba(180,35,24,.45)}
 </style>
 </head>
 <body>
@@ -5821,6 +5827,78 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       if (tool && (tool.type === "home" || tool.id === "monthly-budget")) openTool();
     }).catch(function () { b.disabled = false; spendMsg = "Couldn’t move that one. Try again."; renderBank(); });
   });
+  /* ---------- Net Income vs. your bank ----------
+     The bank check above starts from your bank's own balance on the 1st, so on its own it can't see a difference between
+     your Monthly table's Net Income and your bank. This finds that difference and names where every cent of it comes from:
+     the carry-over versus the bank on the 1st (and the exact month it drifted), then each transaction counted differently. */
+  function r2c(x) { return Math.round(x * 100) / 100; }
+  function niOn() { return !testWs(); }   // live for every member with a linked bank (Bank doesn't run in Testing)
+  function niGap(R) {
+    var n = new Date();
+    return Promise.all([rcMonthState(n.getFullYear(), n.getMonth()), carryFor(n.getFullYear(), n.getMonth()).catch(function () { return { amt: 0 }; })]).then(function (a) {
+      var s = a[0], c = a[1] || { amt: 0 }, MA = monthActuals(s.Lm, s.doc), carry = c.amt > 0 ? c.amt : 0;
+      var ni = r2c(MA.net + carry);
+      return { ni: ni, carry: carry, net: MA.net, gap: r2c(ni - R.avail), c: c };
+    });
+  }
+  // month by month: where Monerem said each month ended, and where your bank actually was
+  function niDrift(R) {
+    var accts = (bankData.accounts || []).filter(function (a) { return a.status !== "disconnected"; }), cashIds = {}, credit = {};
+    accts.forEach(function (a) { if ((a.balance || {}).kind === "credit" || a.category === "credit") credit[a.id] = 1; else if ((a.balance || {}).kind === "cash") cashIds[a.id] = 1; });
+    var isCash = function (e) { return e.src === "bank" && (cashIds[e.acct] || (!e.acct && !Object.keys(credit).length)) && !(e.kind === "skip" && goneByBank(e)); };
+    var flowOf = function (e) { return (e.kind === "in" || (e.dir === "in" && e.kind !== "ex")) ? e.a : -e.a; };
+    var keys = spend.filter(isCash).map(bankKey).filter(Boolean).sort(); if (!keys.length) return Promise.resolve([]);
+    var n = new Date(), cur = n.getFullYear() * 12 + n.getMonth(), m0 = /(\d{4})-(\d{2})$/.exec(keys[0]), first = m0 ? +m0[1] * 12 + (+m0[2] - 1) : cur;
+    first = Math.max(first, cur - 12);
+    var startOf = {};   // the bank's balance on the 1st of each month: the 1st of this month, minus everything that moved since
+    for (var t = cur; t >= first; t--) {
+      if (t === cur) { startOf[t] = R.start; continue; }
+      var k = monthKeyOf(new Date(Math.floor(t / 12), t % 12, 1)), moved = spend.filter(function (e) { return isCash(e) && bankKey(e) === k; }).reduce(function (z, e) { return z + flowOf(e); }, 0);
+      startOf[t] = r2c(startOf[t + 1] - moved);
+    }
+    var L = [], chain = Promise.resolve();
+    for (var t2 = first; t2 < cur; t2++) (function (t) {
+      chain = chain.then(function () { return carryFor(Math.floor((t + 1) / 12), (t + 1) % 12).catch(function () { return null; }); }).then(function (c) {
+        if (!c || c.nodata || c.off || typeof c.net !== "number") return;
+        L.push({ t: t, mon: MONTHS[t % 12] + " " + Math.floor(t / 12), mEnd: c.net, carried: c.amt, bEnd: startOf[t + 1] });
+      });
+    })(t2);
+    return chain.then(function () { return L; });
+  }
+  function niFill(R, names, sgn) {
+    var box = $("niBox"); if (!box || R.start === null || !niOn()) return;
+    niGap(R).then(function (g) {
+      if (!$("niBox")) return;
+      if (Math.abs(g.gap) < 0.005) { $("niBox").innerHTML = '<div class="nichk ok"><b>&#10003; Your Net Income matches your bank exactly.</b><span>Monthly table: ' + money.format(g.ni) + " · Your bank, available: " + money.format(R.avail) + "</span></div>"; return; }
+      var L = [];   // [label, effect on Net Income vs. the bank, detail html]
+      var dc = r2c(g.carry - R.start);
+      if (Math.abs(dc) >= 0.005) L.push(["Carried over from " + MONTHS[g.c.fromMi] + " (" + money.format(g.carry) + ") vs. what your bank had on " + R.mon + " 1 (" + money.format(R.start) + ")", dc, '<small id="niDrift">Checking each month…</small>']);
+      R.items.forEach(function (x, i) {
+        if (i === 0 && x[4] === "keep") return;   // the bank's balance on the 1st, compared above
+        var eff = r2c(-x[1]); if (Math.abs(eff) < 0.005) return;
+        L.push([x[0] + (x[3] || ""), eff, x[2] === null ? "" : names(x[2])]);
+      });
+      var dn = r2c(g.net - R.net); if (Math.abs(dn) >= 0.005) L.push(["Counted in this month’s Monthly table in a way the bank check doesn’t see (bills paid early, Tithe)", dn, ""]);
+      var listed = L.reduce(function (z, x) { return z + x[1]; }, 0), left = r2c(g.gap - listed);
+      if (Math.abs(left) >= 0.005) L.push(["Not matched to any transaction yet: check the amounts typed into Actual", left, ""]);
+      var h = '<div class="nichk bad"><b>Your Net Income is ' + money.format(Math.abs(g.gap)) + (g.gap > 0 ? " more" : " less") + " than your bank has.</b><span>Monthly table: " + money.format(g.ni) + " · Your bank, available: " + money.format(R.avail) + "</span>" +
+        '<h4 class="admh4">Where the ' + money.format(Math.abs(g.gap)) + " comes from</h4><div class=\"rlist\">" +
+        L.map(function (x) { return '<div class="rrow"><span>' + x[0] + (x[2] ? "<br>" + x[2] : "") + "</span><b>" + sgn(x[1]) + "</b></div>"; }).join("") +
+        '<div class="rrow tot"><span>Difference</span><b>' + sgn(g.gap) + '</b></div></div><p class="sub" style="margin:6px 0 0">+ means it’s in your Net Income but not in your bank; − means it’s in your bank but not in your Net Income.</p></div>';
+      $("niBox").innerHTML = h;
+      if (Math.abs(dc) >= 0.005) niDrift(R).then(function (D) {
+        var el = $("niDrift"); if (!el) return;
+        if (!D.length) { el.innerHTML = "No earlier months to compare."; return; }
+        var prev = 0, hit = null;
+        var rows = D.map(function (d) {
+          var off = r2c(d.mEnd - d.bEnd), step = r2c(off - prev); prev = off;
+          if (!hit && Math.abs(step) >= 0.005) hit = d;
+          return "<span" + (Math.abs(step) >= 0.005 ? ' class="bdead"' : "") + ">" + d.mon + ": Monerem ended at " + money.format(d.mEnd) + (d.mEnd < 0 ? " (nothing carried: a shortfall is never carried)" : "") + " · your bank ended at " + money.format(d.bEnd) + (Math.abs(off) >= 0.005 ? " · off by " + sgn(off) : " · matches") + (Math.abs(step) >= 0.005 ? " ← changed here by " + sgn(step) : "") + "</span>";
+        });
+        el.innerHTML = rows.join("<br>") + (hit ? "<br><b>Start with " + hit.mon + ".</b> Open it in the Monthly budget (Actual) and compare it with that month’s spending record." : "");
+      });
+    }).catch(function () {});
+  }
   function reconFill() {
     var box = $("recon"); if (!box) return;
     reconCalc().then(function (R) {
@@ -5833,6 +5911,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       /* Monerem records what IS: what your bank shows, and how every dollar of it is accounted for. No "should be". */
       var ok = Math.abs(rest) < 0.005, record = Math.round((avail - rest) * 100) / 100;
       var h = '<h3 class="dh3">Check against my bank</h3><div class="rtop"><div><small>Your bank, available</small><b>' + money.format(avail) + "</b></div><div><small>Monerem’s record adds up to</small><b>" + money.format(record) + "</b></div><div><small>Not accounted for</small><b>" + (ok ? '<span class="stgood">None ✓</span>' : money.format(Math.abs(rest))) + "</b></div></div>";
+      h += '<div id="niBox"></div>';   // Net Income vs. your bank: filled right after, with every dollar of any difference named
       h += ok ? '<p class="rok">&#10003; Every dollar in your bank is accounted for.</p>' : "";
       if (!ok) h += reconWhyHtml(R);   // name the exact transaction or change behind the difference
       else h += reconLookout(R);
@@ -5851,6 +5930,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       h += suggHtml(R);
       h += reconHistHtml(R);
       box.innerHTML = h;
+      niFill(R, names, sgn);
     }).catch(function () { box.innerHTML = ""; });
   }
   /* ---------- Actual: reconcile with your bank. Each step is real, and the result is what's in your account ---------- */
@@ -9242,9 +9322,12 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   }
   function fillNeedsWarn() {
     var n = new Date();
-    monthWarnings(n.getFullYear(), n.getMonth()).then(function (W) {
+    var niP = niOn() && bankData && (bankData.accounts || []).length ? reconCalc().then(function (R) { return R && R.start !== null ? niGap(R).then(function (g) { g.avail = R.avail; return g; }) : null; }).catch(function () { return null; }) : Promise.resolve(null);
+    Promise.all([monthWarnings(n.getFullYear(), n.getMonth()), niP]).then(function (A) {
+      var W = A[0], g = A[1];
+      if (g && Math.abs(g.gap) >= 0.005) nyBase = nyBase.filter(function (x) { return !x.ni; }).concat([Object.assign(nyItem("bad", "Net Income is " + money.format(Math.abs(g.gap)) + " off from your bank", "Your budget says " + money.format(g.ni) + "; your bank has " + money.format(g.avail) + ".", '<button type="button" class="linkbtn" data-gotool="bank">Find it</button>'), { ni: 1 })]);
       var box = $("needsYou"); if (homeLite()) W = W.filter(function (w) { return w.k === "wover" || Math.abs(w.plan - w.act) >= 0.005; });   // exactly on plan isn't a problem
-      if (!box || !W.length) return;
+      if (!box || (!W.length && !(g && Math.abs(g.gap) >= 0.005))) return;
       var add = W.slice(0, 4).map(function (w) { return nyItem(w.k === "wover" ? "bad" : "warn", warnLine(w), "", '<button type="button" class="linkbtn" data-go="monthly-budget" data-act="1">See it</button>'); });
       var open = $("nyCk") && !$("nyCk").hidden;
       box.innerHTML = nyHtml(nyBase.concat(add));
