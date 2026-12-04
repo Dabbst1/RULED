@@ -9583,7 +9583,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   ];
   var SUB_NAMES = { "monthly-budget": "Monthly", "yearly-projection": "Annual", "bills": "List", "calendar": "Calendar", "goals": "Savings", "debt": "Debt", "money": "Tools", "bank": "Bank", "bank-preview": "Bank", "account": "Account", "admin": "Admin" };
   function newNav() { return true; }
-  function homeLite() { return testWs(); }
+  function homeLite() { return true; }   // Home shows only "Am I okay?"; the rest lives in its own tab: live for every member
   function exactOn() { return true; }   // every amount shows its exact cents, never rounded or cut off: live for every member   // Testing budget: Home shows only "Am I okay?"; the rest lives in its own tab   // 5-tab nav and Home "Needs you": live for every member
   function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && !(t.id === "bank" && testWs()) && !(t.id === "bank-preview" && !testWs()) && !(t.adminOnly && !isAdmin()); }
   function navGroup(id) { return NAV_GROUPS.filter(function (g) { return g.tools.indexOf(id) >= 0; })[0] || NAV_GROUPS[0]; }
