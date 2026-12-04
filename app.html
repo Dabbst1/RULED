@@ -1471,6 +1471,13 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 #pvaBox{margin-top:18px}
 .logseg button{white-space:nowrap}
 .logask{min-height:44px;margin-top:12px;font-size:15px;line-height:1.4}
+/* Testing budget: sections separated by space and a thin line instead of a box around everything; one button style */
+html.lite main#app .panel{border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;padding:8px 2px 24px;margin:0 0 10px}
+html.lite main#app .panel:last-child{border-bottom:0!important}
+html.lite main#app .panel:hover{transform:none;box-shadow:none!important}
+html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#EEF4FF!important;border:1px solid transparent!important;color:var(--blue)!important;border-radius:10px}
+:root[data-theme="dark"].lite main#app .panel .linkbtn,:root[data-theme="dark"].lite main#app .step button{background:rgba(59,111,240,.18)!important;color:#9DB8FF!important}
+@media (prefers-color-scheme:dark){:root.lite:not([data-theme="light"]) main#app .panel .linkbtn,:root.lite:not([data-theme="light"]) main#app .step button{background:rgba(59,111,240,.18)!important;color:#9DB8FF!important}}
 </style>
 </head>
 <body>
@@ -3106,10 +3113,10 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         lab.appendChild(ep);
       }
       var nm = tr.querySelector("input.nm"), offs = nm ? spendFor(storageKey(), nm.value, false).filter(function (e) { return e.off; }) : [], offAmt = offs.reduce(function (t, e) { return t + e.a; }, 0);
-      if (!lv && offs.length && b.plan > 0) lv = { k: "woff", t: money.format(offAmt).replace(".00", "") + " unplanned" };
+      if (!lv && offs.length && b.plan > 0) lv = { k: "woff", t: money.format(offAmt).replace(".00", exactOn() ? ".00" : "") + " unplanned" };
       if (!lv || !lab) return;
       tr.classList.add(lv.k);
-      var sp = document.createElement("span"); sp.className = "budwarn"; sp.textContent = lv.t + (ea > 0 ? " · " + money.format(ea).replace(".00", "") + " paid early" : "");
+      var sp = document.createElement("span"); sp.className = "budwarn"; sp.textContent = lv.t + (ea > 0 ? " · " + money.format(ea).replace(".00", exactOn() ? ".00" : "") + " paid early" : "");
       sp.title = lv.k === "wnone" ? "You’ve spent " + money.format(b.act) + " here, but nothing was planned." : lv.k === "woff" ? offs.map(function (e) { return e.s + " " + money.format(e.a) + (e.want ? " (really " + e.want + ")" : ""); }).join(", ") + " wasn’t part of your plan." : "Spent " + money.format(b.act) + " of " + money.format(b.plan) + " planned." + (offs.length ? " Includes " + money.format(offAmt) + " not in your plan." : "");
       lab.appendChild(sp);
     });
@@ -3355,12 +3362,12 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       var cls = "calday" + (inMonth(d) ? "" : " out") + (+d === +now ? " today" : "");
       var lab = d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (items.length ? ", " + items.length + (items.length === 1 ? " item" : " items") : "") + (sp && sp.out ? ", " + money.format(sp.out) + " spent" : "");
       h += '<button type="button" role="gridcell" class="' + cls + '" data-day="' + k + '" aria-pressed="' + (k === calSel) + '" aria-label="' + esc(lab) + '"><span class="dn">' + d.getDate() + "</span>";
-      h += items.slice(0, 3).map(function (it) { return '<span class="cpill ' + calPillCls(it) + '">' + esc(it.name) + (it.t === "bill" && it.amt ? " " + money.format(it.amt).replace(".00", "") : "") + "</span>"; }).join("");
+      h += items.slice(0, 3).map(function (it) { return '<span class="cpill ' + calPillCls(it) + '">' + esc(it.name) + (it.t === "bill" && it.amt ? " " + money.format(it.amt).replace(".00", exactOn() ? ".00" : "") : "") + "</span>"; }).join("");
       if (items.length > 3) h += '<span class="cmore">+' + (items.length - 3) + " more</span>";
       var dots = items.slice(0, 4).map(function (it) { return '<i class="' + calDot(it) + '"></i>'; });
       if (sp && sp.out) dots.push('<i class="cd-spend"></i>'); if (sp && sp.inc) dots.push('<i class="cd-in"></i>');
       if (dots.length) h += '<span class="cdots" aria-hidden="true">' + dots.slice(0, 5).join("") + "</span>";
-      if (sp && (sp.out || sp.inc)) h += '<span class="cspend">' + (sp.out ? money.format(sp.out).replace(".00", "") + " spent" : "") + (sp.inc ? (sp.out ? " · " : "") + '<span class="ci">+' + money.format(sp.inc).replace(".00", "") + "</span>" : "") + "</span>";
+      if (sp && (sp.out || sp.inc)) h += '<span class="cspend">' + (sp.out ? money.format(sp.out).replace(".00", exactOn() ? ".00" : "") + " spent" : "") + (sp.inc ? (sp.out ? " · " : "") + '<span class="ci">+' + money.format(sp.inc).replace(".00", exactOn() ? ".00" : "") + "</span>" : "") + "</span>";
       h += "</button>";
     }
     h += "</div>";
@@ -6346,7 +6353,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   function goalMonthly(g) { return SP ? SP.lines[nk(g.name)] || 0 : 0; }
   function monthsTill(due) { var d = parseD(due), n = new Date(); return (d.getFullYear() - n.getFullYear()) * 12 + d.getMonth() - n.getMonth(); }
   function etaMonths(left, m) { return left <= 0 ? 0 : m > 0 ? Math.ceil(left / m - 1e-9) : null; }
-  function f0(x) { return money.format(Math.round(x)).replace(/\.00$/, ""); }
+  function f0(x) { return exactOn() ? money.format(x) : money.format(Math.round(x)).replace(/\.00$/, ""); }
   // the advice under "Realistic to save this month" (Goals, and the Savings line in the Monthly budget)
   function realNote(M) {
     var nd = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(M.payday);
@@ -8178,7 +8185,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     mBody('<div class="panel"><h2>What will my paycheck actually be?</h2><p class="sub">Enter your offer or current pay. You’ll see your ' + term("takehome") + ", where the rest goes, and you can drop it straight into your budget.</p>" +
       '<form id="payForm" class="dfields">' +
       fld("I’m paid", '<select name="mode">' + opt("salary", "A yearly salary", p.mode) + opt("hourly", "By the hour", p.mode) + "</select>") +
-      fld("Yearly salary", '<input name="gross" inputmode="decimal" placeholder="$52,000" value="' + (p.gross ? money.format(p.gross).replace(".00", "") : "") + '">', "", "") +
+      fld("Yearly salary", '<input name="gross" inputmode="decimal" placeholder="$52,000" value="' + (p.gross ? money.format(p.gross).replace(".00", exactOn() ? ".00" : "") : "") + '">', "", "") +
       fld("Hourly pay", '<input name="hourly" inputmode="decimal" placeholder="$20.00" value="' + (p.hourly ? money.format(p.hourly) : "") + '">') +
       fld("Hours a week", '<input name="hours" inputmode="decimal" value="' + p.hours + '">') +
       fld("How often you’re paid", '<select name="freq">' + opt("weekly", "Every week", p.freq) + opt("biweekly", "Every 2 weeks", p.freq) + opt("semimonthly", "Twice a month", p.freq) + opt("monthly", "Once a month", p.freq) + "</select>") +
@@ -8205,7 +8212,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         '<p class="sub">That’s about <b>' + money.format(r.month.take) + "</b> a month to budget with, out of " + money.format(C.gross) + " " + term("gross", "gross pay") + " per check.</p>" + bar +
         '<div class="kv"><span><i style="background:#1D4ED8"></i>Take-home pay</span><b>' + money.format(C.take) + "</b></div>" +
         rows.map(function (x) { return '<div class="kv"><span><i style="background:' + x[2] + '"></i>' + x[0] + "</span><b>" + money.format(x[1]) + "</b></div>"; }).join("") +
-        '<p class="sub" style="margin-top:10px">Your ' + term("bracket", "tax bracket") + " is " + pct(r.bracket) + ", but only " + pct(r.effective) + " of your pay goes to taxes overall. The first " + money.format(r.taxYear === 2026 ? (grow.pay.status === "married" ? 32200 : 16100) : 0).replace(".00", "") + " isn’t taxed at all (the " + term("stddeduction", "standard deduction") + ").</p>" +
+        '<p class="sub" style="margin-top:10px">Your ' + term("bracket", "tax bracket") + " is " + pct(r.bracket) + ", but only " + pct(r.effective) + " of your pay goes to taxes overall. The first " + money.format(r.taxYear === 2026 ? (grow.pay.status === "married" ? 32200 : 16100) : 0).replace(".00", exactOn() ? ".00" : "") + " isn’t taxed at all (the " + term("stddeduction", "standard deduction") + ").</p>" +
         '<div class="admrow" style="margin-top:12px"><button type="button" class="btn" id="payUse">Use this in my ' + MONTHS[new Date().getMonth()] + ' budget</button></div><p class="pickmsg" id="payMsg" role="status"></p>' +
         '<p class="sub fine">An estimate for ' + r.taxYear + ', not tax advice. Your real paycheck can differ by a little because of your W-4 choices, local taxes and other benefits.</p></div>' +
         rule503020(r.month.take);
@@ -8214,11 +8221,11 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     $("payOut").addEventListener("click", function (e) { if (e.target.id === "payUse") usePay(); });
   }
   function rule503020(m) {
-    return '<div class="panel"><h2>A starting budget for ' + money.format(m).replace(".00", "") + " a month</h2><p class=\"sub\">The " + term("rule503020") + " splits it like this:</p>" +
+    return '<div class="panel"><h2>A starting budget for ' + money.format(m).replace(".00", exactOn() ? ".00" : "") + " a month</h2><p class=\"sub\">The " + term("rule503020") + " splits it like this:</p>" +
       '<div class="kv"><span><i style="background:#2a78d6"></i>Needs: rent, food, bills (50%)</span><b>' + money.format(m * 0.5) + "</b></div>" +
       '<div class="kv"><span><i style="background:#eb6834"></i>Wants: fun, eating out (30%)</span><b>' + money.format(m * 0.3) + "</b></div>" +
       '<div class="kv"><span><i style="background:#1baf7a"></i>Savings & extra debt payments (20%)</span><b>' + money.format(m * 0.2) + "</b></div>" +
-      '<p class="sub" style="margin-top:8px">So rent around <b>' + money.format(m * 0.3).replace(".00", "") + "</b> or less keeps you comfortable.</p></div>";
+      '<p class="sub" style="margin-top:8px">So rent around <b>' + money.format(m * 0.3).replace(".00", exactOn() ? ".00" : "") + "</b> or less keeps you comfortable.</p></div>";
   }
   function usePay() {
     var m = grow.pay.monthly; if (!(m > 0)) return;
@@ -8255,15 +8262,15 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         if (affordKind === "rent") {
           var b = num(form.b.value), tot = a + b, sh = tot / T, g = sh <= 0.3 ? "good" : sh <= 0.4 ? "warn" : "bad";
           out = verdict(g, g === "good" ? "Yes, this fits." : g === "warn" ? "Tight, but doable." : "This would stretch you too thin.",
-            "Housing would take <b>" + pct(sh) + "</b> of your take-home pay. Aim for 30% or less, which for you is <b>" + money.format(T * 0.3).replace(".00", "") + "</b> a month including utilities." +
+            "Housing would take <b>" + pct(sh) + "</b> of your take-home pay. Aim for 30% or less, which for you is <b>" + money.format(T * 0.3).replace(".00", exactOn() ? ".00" : "") + "</b> a month including utilities." +
             (g !== "good" ? " Ideas: a roommate, a place a little farther out, or waiting until a raise." : "")) +
             moveIn(a);
         } else if (affordKind === "car") {
           var price = a, down = num(form.b.value), apr = num(form.c.value), n = +form.d.value, run2 = num(form.e.value), loan = Math.max(0, price - down), r = apr / 1200;
           var pay = loan <= 0 ? 0 : r ? loan * r / (1 - Math.pow(1 + r, -n)) : loan / n, interest = pay * n - loan, all = pay + run2, sh2 = all / T, g2 = sh2 <= 0.1 ? "good" : sh2 <= 0.15 ? "warn" : "bad";
           out = verdict(g2, g2 === "good" ? "Yes, this fits." : g2 === "warn" ? "Possible, but it will squeeze other goals." : "Too much car for your pay right now.",
-            "Payment of <b>" + money.format(pay) + "</b> plus " + money.format(run2) + " to run it is <b>" + pct(sh2) + "</b> of your take-home pay. Keep all car costs around 10–15% (" + money.format(T * 0.15).replace(".00", "") + " a month for you). " +
-            "Over " + n / 12 + " years you’d pay <b>" + money.format(interest) + "</b> in interest." + (down < price * 0.2 ? " A down payment of 20% (" + money.format(price * 0.2).replace(".00", "") + ") keeps you from owing more than the car is worth." : "") +
+            "Payment of <b>" + money.format(pay) + "</b> plus " + money.format(run2) + " to run it is <b>" + pct(sh2) + "</b> of your take-home pay. Keep all car costs around 10–15% (" + money.format(T * 0.15).replace(".00", exactOn() ? ".00" : "") + " a month for you). " +
+            "Over " + n / 12 + " years you’d pay <b>" + money.format(interest) + "</b> in interest." + (down < price * 0.2 ? " A down payment of 20% (" + money.format(price * 0.2).replace(".00", exactOn() ? ".00" : "") + ") keeps you from owing more than the car is worth." : "") +
             (n > 48 ? " Loans longer than 4 years cost more and outlast many warranties." : ""));
         } else {
           var how = form.b.value, ef = goals.filter(function (g0) { return g0.kind === "save" && /emergenc/i.test(g0.name); })[0], efAmt = ef ? +ef.current || 0 : null;
@@ -8327,10 +8334,10 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         h += linked ? '<p class="sub">Nothing repeating found yet. Monerem looks at your bank transactions as they come in, so it gets better after a month or two.</p>'
           : '<p class="sub">Link your bank and Monerem will spot charges that repeat, like streaming, apps and gyms, and add up what they cost you each year.</p><button type="button" class="btn" data-gotool="bank">Link a bank</button>';
       } else {
-        h += '<p class="sub">We found <b>' + list.length + "</b> charges that repeat. Together they cost about <b>" + money.format(tot).replace(".00", "") + " a year</b>. Cancel anything you don’t use and that money goes back into your budget.</p>";
+        h += '<p class="sub">We found <b>' + list.length + "</b> charges that repeat. Together they cost about <b>" + money.format(tot).replace(".00", exactOn() ? ".00" : "") + " a year</b>. Cancel anything you don’t use and that money goes back into your budget.</p>";
         h += list.map(function (s) {
           var isBill = bills.some(function (b) { return nk(b.name) === nk(s.name) || merchantKey(b.name) === s.k; });
-          return '<div class="subrow"><div><b>' + esc(s.name) + "</b><small>" + money.format(s.amt) + " " + { monthly: "a month", yearly: "a year", weekly: "a week", quarterly: "every 3 months" }[s.freq] + " · last charged " + parseD(s.last).toLocaleDateString("en-US", { month: "short", day: "numeric" }) + (s.sure ? "" : " · possible") + '</small></div><div class="subr"><b>' + money.format(s.yearly).replace(".00", "") + "<small>/yr</small></b>" +
+          return '<div class="subrow"><div><b>' + esc(s.name) + "</b><small>" + money.format(s.amt) + " " + { monthly: "a month", yearly: "a year", weekly: "a week", quarterly: "every 3 months" }[s.freq] + " · last charged " + parseD(s.last).toLocaleDateString("en-US", { month: "short", day: "numeric" }) + (s.sure ? "" : " · possible") + '</small></div><div class="subr"><b>' + money.format(s.yearly).replace(".00", exactOn() ? ".00" : "") + "<small>/yr</small></b>" +
             '<span>' + (isBill ? '<em class="okay">In Bills</em>' : '<button type="button" class="sm" data-sub="bill" data-k="' + esc(s.k) + '">Add to Bills</button>') + '<button type="button" class="sm" data-sub="no" data-k="' + esc(s.k) + '">Not a subscription</button></span></div></div>';
         }).join("");
       }
@@ -8401,7 +8408,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
         (prev ? " " + (cur.tot >= prev.tot ? "Up " : "Down ") + money.format(Math.abs(cur.tot - prev.tot)) + " from " + MONTHS[months[4][1]] + "." : "") + "</p>";
       h += '<div class="hbars">' + cats.slice(0, 12).map(function (c) {
         var v = cur.by[c], pv = prev ? prev.by[c] || 0 : null, df = pv === null ? null : v - pv;
-        return '<div class="hb"><span>' + esc(c) + '</span><div><i style="width:' + Math.max(2, v / mx * 100) + '%"></i></div><b>' + money.format(v).replace(".00", "") + (df !== null && Math.abs(df) >= 1 ? '<small class="' + (df > 0 ? "up" : "dn") + '">' + (df > 0 ? "▲" : "▼") + money.format(Math.abs(df)).replace(".00", "") + "</small>" : "") + "</b></div>";
+        return '<div class="hb"><span>' + esc(c) + '</span><div><i style="width:' + Math.max(2, v / mx * 100) + '%"></i></div><b>' + money.format(v).replace(".00", exactOn() ? ".00" : "") + (df !== null && Math.abs(df) >= 1 ? '<small class="' + (df > 0 ? "up" : "dn") + '">' + (df > 0 ? "▲" : "▼") + money.format(Math.abs(df)).replace(".00", exactOn() ? ".00" : "") + "</small>" : "") + "</b></div>";
       }).join("") + "</div>";
       if (cats.length > 12) h += '<p class="sub">And ' + (cats.length - 12) + " smaller categories.</p>";
       var big = prev ? cats.map(function (c) { return [c, cur.by[c] - (prev.by[c] || 0)]; }).sort(function (a, b) { return b[1] - a[1]; })[0] : null;
@@ -8473,7 +8480,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
       { k: "ef1", t: "Save a $1,000 starter " + term("efund", "emergency fund"), s: ef ? money.format(efAmt) + " of $1,000 saved." : "So a surprise doesn’t become credit card debt.", done: efAmt >= 1000, act: ef ? '<button type="button" data-gotool="goals">Goals</button>' : '<button type="button" data-grow="efgoal">Start this goal</button>' },
       { k: "match", t: "Get your full 401(k) " + term("match", "match"), s: "Free money from your employer. Skip if your job doesn’t offer one.", manual: true },
       { k: "hidebt", t: "Pay off high-interest debt", s: hi.length ? hi.length + (hi.length === 1 ? " debt" : " debts") + " over 8% " + term("apr", "APR") + ": " + money.format(totalDebt(hi)) + " left." : "Credit cards and loans over 8% APR. Student loans under that can wait.", done: debtLoaded && debtState.debts.length > 0 && !hi.length, act: '<button type="button" data-gotool="debt">Debt</button>' },
-      { k: "ef3", t: "Grow your emergency fund to 3 months", s: exp ? "About " + money.format(exp * 3).replace(".00", "") + " for you (3 × your monthly expenses)." : "3 months of expenses.", done: exp > 0 && efAmt >= exp * 3, act: '<button type="button" data-gotool="goals">Goals</button>' },
+      { k: "ef3", t: "Grow your emergency fund to 3 months", s: exp ? "About " + money.format(exp * 3).replace(".00", exactOn() ? ".00" : "") + " for you (3 × your monthly expenses)." : "3 months of expenses.", done: exp > 0 && efAmt >= exp * 3, act: '<button type="button" data-gotool="goals">Goals</button>' },
       { k: "invest", t: "Save 15% for retirement and big goals", s: "Raise your 401(k), open a Roth IRA, save for a car or home.", manual: true }
     ];
     steps.forEach(function (x) { if (P[x.k]) x.done = true; });
@@ -9125,11 +9132,11 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   // the line under Savings on Home: a finish date for your main goal, or a warning if saving doesn't fit
   function homeSaveNote(R) {
     var free = typeof R.net === "number" ? R.net : R.inc - R.bills - R.spend - R.save;
-    if (R.save > 0 && free < -0.5) return { w: 1, t: "Not realistic: your plan is " + money.format(Math.round(-free)).replace(/\.00$/, "") + " over your pay" };
+    if (R.save > 0 && free < -0.5) return { w: 1, t: "Not realistic: your plan is " + (exactOn() ? money.format(-free) : money.format(Math.round(-free)).replace(/\.00$/, "")) + " over your pay" };
     var lines = R.lines || {}, list = (goals || []).filter(function (g) { return g.kind === "save" && g.target > g.current && lines[nk(g.name)] > 0; });
     var g = list.filter(isEF)[0] || list[0];
     if (g) { var n = etaMonths(g.target - g.current, lines[nk(g.name)]); if (n !== null) return { t: esc(g.name) + " reached by " + monYr(n) }; }
-    return { t: !R.save ? "No savings planned yet" : R.saved >= R.save ? "Goal met this month" : money.format(R.save - R.saved).replace(/\.00$/, "") + " to go this month" };
+    return { t: !R.save ? "No savings planned yet" : R.saved >= R.save ? "Goal met this month" : money.format(R.save - R.saved).replace(/\.00$/, exactOn() ? ".00" : "") + " to go this month" };
   }
   // the bill email says what's safe to spend; keep the latest number on the account (only when it changes)
   var lastSnap = null;
@@ -9141,7 +9148,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   var lastSafe = null;
   function affordAnswer(price) {
     var R = lastSafe; if (!R || !(price > 0)) return "";
-    var f0 = function (x) { return money.format(x).replace(/\.\d\d$/, ""); }, f2 = function (x) { return money.format(x); };
+    var f0 = function (x) { return exactOn() ? money.format(x) : money.format(x).replace(/\.\d\d$/, ""); }, f2 = function (x) { return money.format(x); };
     var nd = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" }).format(R.next), until = R.full ? "the new month" : "payday";
     if (R.safe <= 0) return '<b class="no">Not right now.</b> This pay is already used up. If it’s a need, plan it for ' + nd + "; if it can wait, let it wait.";
     var left = R.safe - price, day = R.safe / R.days, dayAfter = left / R.days;
@@ -9159,7 +9166,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
     var p = num($("safeAskIn").value); $("safeAns").innerHTML = p > 0 ? affordAnswer(p) : "Type a price, like 45.";
   });
   function safeHtml(R) {
-    var f0 = function (x) { return money.format(x).replace(/\.\d\d$/, ""); };
+    var f0 = function (x) { return exactOn() ? money.format(x) : money.format(x).replace(/\.\d\d$/, ""); };
     var bar = function (a, b, k) { var w = b > 0 ? Math.min(100, a / b * 100) : 0; return '<div class="ovbar"><i class="' + k + '" style="width:' + w.toFixed(1) + '%"></i></div>'; };
     var nd = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" }).format(R.next), neg = R.safe < 0;
     var h = '<div class="safe' + (neg ? " neg" : "") + '"><div class="safetop"><div><small>' + (R.full ? "Safe to spend for the rest of the month" : "Safe to spend until payday") + "</small>" +
@@ -9424,6 +9431,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   function renderWsBanner() {
     var b = $("wsBanner"); if (!b) return;
     b.hidden = !testWs();
+    document.documentElement.classList.toggle("lite", testWs());   // Testing budget: calmer look (sections instead of boxes)
   }
   function setWs(w) { try { if (w === "test") localStorage.setItem("monerem-ws", "test"); else localStorage.removeItem("monerem-ws"); } catch (e) {} try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} location.reload(); }   // land on the start page, so a fresh budget opens its first-time setup
   document.addEventListener("click", function (e) {
@@ -9442,7 +9450,8 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
   ];
   var SUB_NAMES = { "monthly-budget": "Monthly", "yearly-projection": "Annual", "bills": "List", "calendar": "Calendar", "goals": "Savings", "debt": "Debt", "money": "Tools", "bank": "Bank", "bank-preview": "Bank", "account": "Account", "admin": "Admin" };
   function newNav() { return true; }
-  function homeLite() { return testWs(); }   // Testing budget: Home shows only "Am I okay?"; the rest lives in its own tab   // 5-tab nav and Home "Needs you": live for every member
+  function homeLite() { return testWs(); }
+  function exactOn() { return testWs(); }   // Testing budget: every amount shows its exact cents, never rounded or cut off   // Testing budget: Home shows only "Am I okay?"; the rest lives in its own tab   // 5-tab nav and Home "Needs you": live for every member
   function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && !(t.id === "bank" && testWs()) && !(t.id === "bank-preview" && !testWs()) && !(t.adminOnly && !isAdmin()); }
   function navGroup(id) { return NAV_GROUPS.filter(function (g) { return g.tools.indexOf(id) >= 0; })[0] || NAV_GROUPS[0]; }
   function renderSubSeg() {
