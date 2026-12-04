@@ -9407,7 +9407,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       '<div class="panel"><h2>Spending record</h2><p class="sub">Every transaction from your linked accounts, by month, in the category it counts in.</p></div>';
   }
   /* ---------- "Add Monerem to your phone": only in a phone's browser, never once it's installed ---------- */
-  function instOn() { return testWs(); }   // being tried in the Testing budget first
+  function instOn() { return true; }   // live for every member (it only ever shows in a phone's browser)
   function instMode() {
     var ua = navigator.userAgent || "", standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
     if (standalone) return null;
