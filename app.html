@@ -6936,7 +6936,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   }
   function goalCardLite(g) {   // Goals page (Testing): progress and where it lives, no checklist
     if (g.id === editingGoal) return editGoalHtml(g);
-    var custom = g.kind === "custom", pc = custom ? (g.done ? 100 : 0) : Math.round(goalPct(g) * 100), due = "";
+    var custom = g.kind === "custom", pc = custom ? (g.done ? 100 : Math.round(stepsRatio(g) * 100)) : Math.round(goalPct(g) * 100), due = "";
     if (g.due) { var n = daysUntil(parseD(g.due)); due = n < 0 ? "Target date passed" : n === 0 ? "Target date is today" : n + " days to go"; }
     var where = g.kind === "save" ? '<button type="button" class="btn sm" data-gotool="savings">Open in Savings</button>' : g.kind === "debt" ? '<button type="button" class="btn sm" data-gotool="debt">Open in Debt</button>' : "";
     var upd = g.kind === "credit" ? '<div class="row"><label for="cur' + g.id + '" class="meta">Current score</label><input type="text" id="cur' + g.id + '" inputmode="numeric" data-cur="' + g.id + '" value="' + esc(g.current) + '"></div>' : "";
@@ -9987,7 +9987,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   var SUB_NAMES = { "monthly-budget": "Monthly", "yearly-projection": "Annual", "bills": "List", "calendar": "Calendar", "goals": "Savings", "savings": "Savings", "debt": "Debt", "money": "Tools", "bank": "Bank", "bank-preview": "Bank", "account": "Account", "admin": "Admin" };
   function newNav() { return true; }
   function homeLite() { return true; }
-  function sdOn() { return testWs(); }   // Testing budget: Goals → Savings and Debt as separate pages, no step templates   // Home shows only "Am I okay?"; the rest lives in its own tab: live for every member
+  function sdOn() { return true; }   // Goals → Savings and Debt as separate pages, no step templates: live for every member   // Home shows only "Am I okay?"; the rest lives in its own tab: live for every member
   function exactOn() { return true; }   // every amount shows its exact cents, never rounded or cut off: live for every member   // Testing budget: Home shows only "Am I okay?"; the rest lives in its own tab   // 5-tab nav and Home "Needs you": live for every member
   function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && !(t.id === "bank" && testWs()) && !(t.id === "bank-preview" && !testWs()) && !(t.id === "savings" && !sdOn()) && !(t.adminOnly && !isAdmin()); }
   function navGroup(id) { return NAV_GROUPS.filter(function (g) { return g.tools.indexOf(id) >= 0; })[0] || NAV_GROUPS[0]; }
