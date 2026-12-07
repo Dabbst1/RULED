@@ -4007,7 +4007,8 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   function dpPays() { return debtState.pays || (debtState.pays = {}); }
   function dpLearn() { return debtState.learn || (debtState.learn = {}); }
   function dpLearnKey(e) { return payeeKey(e.s || e.raw || "") + "|" + (+e.a).toFixed(2); }
-  function dpCounts(d, e) { return !!d.baseAt && e.d > d.baseAt; }   // payments made after the "Balance as of" date
+  // counts: payments made after the "Balance as of" date, and payments ON that date that weren't there yet when you saved the balance
+  function dpCounts(d, e) { return !!d.baseAt && (e.d > d.baseAt || (e.d === d.baseAt && (d.baseSeen || []).indexOf(e.id) < 0)); }
   function dpIsPay(e) { return e && e.kind === "ex" && +e.a > 0 && e.cat && !(e.kind === "skip"); }
   function dpCands(e) { return debtState.debts.filter(function (d) { return d.payCat && !d.bankId && nk(d.payCat) === nk(e.cat) && dpCounts(d, e); }); }
   function dpWhich(e) {
@@ -4023,7 +4024,9 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   function dpPaidTo(d) { return spend.filter(function (e) { return dpWhich(e) === d.id; }).sort(function (a, b) { return a.d < b.d ? 1 : -1; }); }
   function dpAsks() { return spend.filter(function (e) { return dpWhich(e) === "ask"; }); }
   function dpSetBase(d, bal, asOf) {   // the balance you entered and the date it's from: payments made after that date lower it
-    d.base = Math.round((+bal || 0) * 100) / 100; d.baseAt = asOf && /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? asOf : iso(new Date()); delete d.baseSeen;
+    d.base = Math.round((+bal || 0) * 100) / 100; d.baseAt = asOf && /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? asOf : iso(new Date());
+    // payments already there on that date are taken to be in the balance you typed; any logged after this count
+    d.baseSeen = d.payCat ? spend.filter(function (e) { return dpIsPay(e) && e.d === d.baseAt && nk(e.cat) === nk(d.payCat); }).map(function (e) { return e.id; }) : [];
   }
   function dpApply() {
     var ch = false;
@@ -5482,7 +5485,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     spendPut({ id: "m-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d: iso(d), s: logS.note || cat, raw: "", dir: isIn ? "in" : "out", a: amt, key: s.key, col: col, src: "manual", kind: isIn ? "in" : "ex", cat: cat });
     Promise.all([doSave(s.key, s.doc), spendSave()]).then(function () {
       $("logDlg").close();
-      if (tool && (tool.type === "home" || (tool.id === "monthly-budget" && storageKey() === s.key))) openTool();
+      if (tool && (tool.type === "home" || tool.type === "debt" || (tool.id === "monthly-budget" && storageKey() === s.key))) openTool();
       toast("<b>Logged " + money.format(amt) + "</b><br>" + (isIn ? "Added to " : "Spent on ") + esc(cat) + ", " + MONTHS[d.getMonth()] + " " + d.getDate() + ".", "logged");
       if (!isIn) setTimeout(budgetAlert, 800);
     }, function () { logS.busy = false; });
