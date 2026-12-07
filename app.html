@@ -1509,6 +1509,8 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 .dpsrc label{flex-direction:row!important;align-items:center;gap:8px!important;font-weight:500!important}.dpsrc small{color:var(--muted);font-weight:400}
 .dtable.sav td small{display:block;color:var(--muted);font-size:12px;font-weight:400}.glite{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .savform{padding:10px 0}
+.pvapre{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:repeating-linear-gradient(45deg,#7fd3b2 0 6px,#a9e4cd 6px 12px)}.pvakey .k-pre{background:repeating-linear-gradient(45deg,#7fd3b2 0 4px,#a9e4cd 4px 8px)}
+.cmpearly{color:#15803D;font-weight:600}
 </style>
 </head>
 <body>
@@ -6504,8 +6506,8 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     }).catch(function () { goalsLoaded = true; });
   }
   /* Savings goals pick up money from a budget line with the same name (e.g. goal "Emergency Fund" +
-     a Savings line "Emergency Fund"). Each month from when the goal was set counts once: what was
-     actually put in if the member filled in Actual, otherwise the planned amount, never future months. */
+     a Savings line "Emergency Fund"). Each month from when the goal was set counts once: only what was
+     actually put in (Actual). A plan is not money saved, so it never counts; never future months. */
   function thisMonthKey() { var n = new Date(); return n.getFullYear() + "-" + pad(n.getMonth() + 1); }
   function goalMonths(from) {
     var p = String(from || thisMonthKey()).split("-"), y = +p[0], m = +p[1] - 1, now = new Date(), out = [];
@@ -6514,9 +6516,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     return out;
   }
   function lineAmount(doc, e) {
-    var act = 0, plan = 0, hasAct = false;
-    e.addrs.forEach(function (a) { var x = doc["a:" + a]; if (typeof x === "number" && x) { hasAct = true; act += x; } plan += typeof doc[a] === "number" ? doc[a] : 0; });
-    return hasAct ? act : plan;
+    return e.addrs.reduce(function (t, a) { var x = doc["a:" + a]; return t + (typeof x === "number" ? x : 0); }, 0);
   }
   var goalSyncBusy = null;
   function syncSaveGoals() {
@@ -9494,22 +9494,28 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
         return calcMonthly(ai).then(function (va) { var hidH = ((srcDoc.__meta || {}).hidden || []).map(Number); homeActV = actualAdjust(va, function (a) { return hidH.indexOf(+a.replace(/^[A-Z]+/, "")) >= 0 ? 0 : srcDoc["a:" + a] || 0; }, Lref, function (t) { return !!srcDoc[t]; }); return v; }).catch(function (e) { if (e.message === "stop") throw e; return v; });
       });
     }).then(function (v) {
-      try { if (Lref && srcDoc) homeCmp = buildCompare(Lref, srcDoc); } catch (e) { homeCmp = null; }
+      try { if (Lref && srcDoc) homeCmp = buildCompare(Lref, srcDoc, monthKeyOf(new Date())); } catch (e) { homeCmp = null; }
       homeRef = Lref; homeDoc = srcDoc;
       if (mine === loadSeq) drawHome(v || {});
     }).catch(function (err) { if (err.message !== "stop" && mine === loadSeq) drawHome(null); });
   }
   // Plan vs actual, category by category
-  function buildCompare(Lm, saved) {
-    var dm = saved.__meta || {}, st = { labels: dm.labels || {}, custom: dm.custom || [], removed: dm.removed || [] }, ent = activeEntries(Lm, st), rows = [], tp = 0, ta = 0, tr = 0, hasAct = false;
+  // key: the month ("monthly-budget:YYYY-MM"). Next month's bill paid early this month is shown on its own, not as overspending here;
+  // a bill already paid early last month counts toward this month's plan as paid, without being spent again.
+  function buildCompare(Lm, saved, key) {
+    var dm = saved.__meta || {}, st = { labels: dm.labels || {}, custom: dm.custom || [], removed: dm.removed || [] }, ent = activeEntries(Lm, st), rows = [], tp = 0, ta = 0, tr = 0, hasAct = false, tEarly = 0;
     function sum(addrs, pre) { return addrs.reduce(function (t, a) { var x = saved[pre + a]; return t + (typeof x === "number" ? x : 0); }, 0); }
+    var r2 = function (x) { return Math.round(x * 100) / 100; };
+    var earlyOut = function (name) { if (!key || !Array.isArray(spend)) return { a: 0, to: "" }; var to = ""; var a = spend.reduce(function (t, e) { if (e.key === key && e.early && e.kind === "ex" && e.a > 0 && nk(e.cat) === nk(name)) { to = e.early; return t + e.a; } return t; }, 0); return { a: r2(a), to: to }; };
     ent.expense.forEach(function (e) {
-      var plan = sum(e.addrs, ""), act = sum(e.addrs, "a:"); if (!plan && !act) return;
-      if (isUns(e.name)) { if (act) { hasAct = true; ta += act; } return; }   /* counted in the total, but it isn't a category you planned, so no bar */
-      var has = !!act; if (has) { hasAct = true; ta += act; tr += plan; }
-      tp += plan; rows.push({ name: e.name, plan: plan, act: has ? act : null, diff: has ? act - plan : 0 });
+      var plan = sum(e.addrs, ""), raw = sum(e.addrs, "a:"), eo = earlyOut(e.name), pre = key ? earlyFor(key, e.name) : 0, act = r2(raw - eo.a);
+      if (!plan && !raw && !pre) return;
+      if (isUns(e.name)) { if (raw) { hasAct = true; ta += act; } return; }   /* counted in the total, but it isn't a category you planned, so no bar */
+      var has = !!(act || pre); if (has) { hasAct = true; ta += act; tr += plan; }
+      tEarly += eo.a; tp += plan;
+      rows.push({ name: e.name, plan: plan, act: has ? act : null, pre: pre, early: eo.a, earlyTo: eo.to, diff: has ? r2(act + pre - plan) : 0 });
     });
-    return rows.length ? { rows: rows, tp: tp, ta: ta, tr: tr, hasAct: hasAct } : null;
+    return rows.length ? { rows: rows, tp: tp, ta: r2(ta), tr: tr, hasAct: hasAct, early: r2(tEarly) } : null;
   }
   // Plan vs. actual: one bar per category. The plan is the line in the middle; spending fills toward it in green,
   // meets it when you're right on plan, and runs past it in red when you go over.
@@ -9519,22 +9525,25 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   function pvaDraw() {
     var box = $("pvaBox"); if (!box) return;
     var on = homeLite() && tool && tool.id === "monthly-budget" && layout && layout.id === "monthly-budget";
-    var c = null; if (on) { try { c = buildCompare(layout, payload()); } catch (e) { c = null; } }
+    var c = null; if (on) { try { c = buildCompare(layout, payload(), storageKey()); } catch (e) { c = null; } }
     if (!c) { box.hidden = true; box.innerHTML = ""; return; }
     box.innerHTML = cmpPanel(c, true); box.hidden = false;
   }
   function cmpPanel(c, here) {
     var rows = c.rows.slice().sort(function (a, b) { return b.plan - a.plan; }), hidden = Math.max(0, rows.length - 12); rows = rows.slice(0, 12);
     var over = c.rows.filter(function (r) { return r.act !== null && r.diff > 0.005; }).sort(function (a, b) { return b.diff - a.diff; });
-    var d = c.ta - c.tr, LINE = 62;   // where the plan line sits, % of the bar
+    var pre0 = c.rows.reduce(function (t, r) { return t + (r.act !== null ? r.pre || 0 : 0); }, 0), d = Math.round((c.ta + pre0 - c.tr) * 100) / 100, LINE = 62;   // where the plan line sits, % of the bar
     var h = '<div class="panel pva"><h2>Plan vs. actual</h2>';
-    h += '<p class="sub">' + (c.hasAct ? "You planned " + money.format(c.tr) + " and spent " + money.format(c.ta) + " so far" + (Math.abs(d) < 0.005 ? ", right on plan." : d > 0 ? ", <b class=\"cmpbad\">" + money.format(d) + " over</b>." : ", <b class=\"cmpgood\">" + money.format(-d) + " still to go</b>.") : "Add what you spend as you go and each bar fills toward its plan line.") + "</p>";
-    h += '<div class="pvakey"><span><i class="k-ok"></i>Under plan</span><span><i class="k-line"></i>Your plan</span><span><i class="k-bad"></i>Over plan</span></div>';
+    h += '<p class="sub">' + (c.hasAct ? "You planned " + money.format(c.tr) + " and spent " + money.format(c.ta) + " so far" + (pre0 > 0.005 ? " (plus " + money.format(pre0) + " paid early last month)" : "") + (c.early > 0.005 ? ", not counting " + money.format(c.early) + " paid early for next month" : "") + (Math.abs(d) < 0.005 ? ", right on plan." : d > 0 ? ", <b class=\"cmpbad\">" + money.format(d) + " over</b>." : ", <b class=\"cmpgood\">" + money.format(-d) + " still to go</b>.") : "Add what you spend as you go and each bar fills toward its plan line.") + "</p>";
+    var anyPre = c.rows.some(function (r) { return r.pre > 0; });
+    h += '<div class="pvakey"><span><i class="k-ok"></i>Under plan</span>' + (anyPre ? '<span><i class="k-pre"></i>Paid early last month</span>' : "") + '<span><i class="k-line"></i>Your plan</span><span><i class="k-bad"></i>Over plan</span></div>';
     h += rows.map(function (r) {
-      var act = r.act === null ? 0 : r.act, ratio = r.plan > 0 ? act / r.plan : (act > 0 ? 2 : 0), w = Math.min(100, ratio * LINE), isOver = r.act !== null && r.diff > 0.005;
+      var act = r.act === null ? 0 : r.act, pre = r.pre || 0, ratio = r.plan > 0 ? (act + pre) / r.plan : (act + pre > 0 ? 2 : 0), w = Math.min(100, ratio * LINE), isOver = r.act !== null && r.diff > 0.005;
+      var pw = r.plan > 0 ? Math.min(w, pre / r.plan * LINE) : 0;
       var right = r.act === null ? '<span class="cmpna">not entered</span>' : isOver ? '<b class="cmpbad">' + money.format(r.diff) + " over</b>" : Math.abs(r.diff) < 0.005 ? '<b class="cmpgood">On plan</b>' : '<b class="cmpgood">' + money.format(-r.diff) + " left</b>";
-      return '<div class="pvarow"><div class="pvan">' + esc(r.name) + "<span>" + (r.act === null ? "" : money.format(act) + " of ") + money.format(r.plan) + "</span></div>" +
-        '<div class="pvatrack" title="' + esc(r.name) + ": " + (r.act === null ? "not entered" : money.format(act)) + " of " + money.format(r.plan) + '"><i class="pvafill' + (isOver ? " bad" : "") + (ratio > 100 / LINE ? " off" : "") + '" style="width:' + w.toFixed(1) + '%"></i><b class="pvaline" style="left:' + LINE + '%"></b></div>' +
+      var subl = (r.act === null ? "" : money.format(act + pre) + " of ") + money.format(r.plan) + (pre > 0 ? " · " + money.format(pre) + " paid early last month" : "") + (r.early > 0 ? ' · <b class="cmpearly">+ ' + money.format(r.early) + " paid early for " + (r.earlyTo ? keyMonth(r.earlyTo) : "next month") + "</b>" : "");
+      return '<div class="pvarow"><div class="pvan">' + esc(r.name) + "<span>" + subl + "</span></div>" +
+        '<div class="pvatrack" title="' + esc(r.name) + ": " + (r.act === null ? "not entered" : money.format(act)) + " of " + money.format(r.plan) + '"><i class="pvafill' + (isOver ? " bad" : "") + (ratio > 100 / LINE ? " off" : "") + '" style="width:' + w.toFixed(1) + '%"></i>' + (pw > 0 ? '<i class="pvapre" style="width:' + pw.toFixed(1) + '%"></i>' : "") + '<b class="pvaline" style="left:' + LINE + '%"></b></div>' +
         '<div class="pvar">' + right + "</div></div>";
     }).join("");
     if (hidden) h += '<p class="sub" style="margin-top:6px">And ' + hidden + " more categories in your Monthly budget.</p>";
