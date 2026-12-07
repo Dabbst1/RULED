@@ -1504,6 +1504,9 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 .dpearly{position:sticky;left:8px;max-width:min(640px,calc(100vw - 72px));margin:8px 0 2px;padding:10px 12px;border-radius:10px;background:#FFF8E6;border:1px solid #F5D78E}
 .dpearly p{margin:0 0 8px;font-size:13px;line-height:1.45;white-space:normal}.dpearly p:last-child{margin:0}.dpearly span{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 :root[data-theme="dark"] .dpearly{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.4)}
+.dpwho{flex-basis:100%}.dpwho input{width:100%!important;max-width:260px}
+.dpsrc{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;flex-basis:100%}.dpsrc legend{font-size:12.5px;font-weight:700;margin-bottom:4px}
+.dpsrc label{flex-direction:row!important;align-items:center;gap:8px!important;font-weight:500!important}.dpsrc small{color:var(--muted);font-weight:400}
 </style>
 </head>
 <body>
@@ -4054,11 +4057,14 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     // payments already there on that date are taken to be in the balance you typed; any logged after this count
     d.baseSeen = d.payCat ? spend.filter(function (e) { return dpIsPay(e) && e.d === d.baseAt && nk(e.cat) === nk(d.payCat); }).map(function (e) { return e.id; }) : [];
   }
+  // payments made from an account that isn't in this budget (someone else's money): they lower the debt and count as payoff
+  // progress, but never touch the budget, Actual, income or the bank check
+  function dpExt(d) { return (d.ext || []).filter(function (x) { return !x.direct && (!d.baseAt || d.baseKind !== "statement" || x.d > d.baseAt); }); }
   function dpApply() {
     var ch = false;
     debtState.debts.forEach(function (d) {
       if (!d.payCat || d.bankId || !d.baseAt) return;
-      var paid = dpPaidTo(d).reduce(function (t, e) { return t + e.a; }, 0), nb = Math.max(0, Math.round((d.base - paid) * 100) / 100);
+      var paid = dpPaidTo(d).reduce(function (t, e) { return t + e.a; }, 0) + dpExt(d).reduce(function (t, x) { return t + x.a; }, 0), nb = Math.max(0, Math.round((d.base - paid) * 100) / 100);
       if (Math.abs(nb - (+d.balance || 0)) >= 0.005) { d.balance = nb; ch = true; }
     });
     return ch;
@@ -4285,7 +4291,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       all.map(function (d) {
         var po = sim.paidOff[d.id], it = monthInterest(d), inc = !debtComplete(d), bad = !inc && +d.balance > 0 && +d.min <= it + 0.005;
         return "<tr" + (d.id === debtEditing ? ' class="dediting"' : inc ? ' class="dinc"' : "") + "><td><b>" + esc(d.name) + "</b>" + (d.goalId ? ' <span class="dgoal">Goal</span>' : "") + (d.bankId ? ' <span class="dgoal dbank">Linked bank</span>' : "") + '<small>' + esc(DEBT_TYPES[d.type] || "Other") + (inc ? " · needs rate &amp; minimum" : "") + "</small></td><td>" + money.format(+d.balance || 0) + "</td><td>" + (+d.apr || 0) + "%</td><td>" + money.format(+d.min || 0) + "</td><td" + (bad ? ' class="neg"' : "") + ">" + money.format(it) + "</td><td>" + (+d.balance <= 0 ? "Paid off" : po ? monYr(po) : "—") +
-          '</td><td class="act"><button type="button" class="sm" data-debt="edit" data-id="' + d.id + '">Update</button>' + (d.payCat && !d.bankId ? '<button type="button" class="sm" data-dplog="' + d.id + '">Log a payment</button>' : "") + "</td></tr>" + dpRowNote(d);
+          '</td><td class="act"><button type="button" class="sm" data-debt="edit" data-id="' + d.id + '">Update</button>' + (!d.bankId ? '<button type="button" class="sm" data-dplog="' + d.id + '">Log a payment</button>' : "") + "</td></tr>" + dpRowNote(d);
       }).join("") + "</tbody></table></div></div>";
     var editing = debtEditing ? all.filter(function (x) { return x.id === debtEditing; })[0] : null;
     if (debtEditing && !editing) debtEditing = null;
@@ -4329,19 +4335,41 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     }
   }
   function dpRowNote(d) {
-    if (!d.payCat || d.bankId) return "";
+    if (d.bankId || (!d.payCat && !(d.ext || []).length && dpOpen !== d.id)) return "";
+    var X = (d.ext || []).filter(function (x) { return x.direct || dpExt(d).indexOf(x) >= 0; });
+    var xs = X.length ? ' · <b>' + money.format(X.reduce(function (t, x) { return t + x.a; }, 0)) + " paid from another account</b>: " + X.slice().sort(function (p, q) { return p.d < q.d ? 1 : -1; }).slice(0, 8).map(function (x) { return money.format(x.a) + " on " + dayLbl(x.d) + (x.who ? " by " + esc(x.who) : "") + ' <button type="button" class="linkbtn dpundo" data-dpxundo="' + d.id + '" data-x="' + esc(x.id) + '">Undo</button>'; }).join(", ") + " (not in your budget)" : "";
+    if (!d.payCat) {
+      var hu = '<tr class="dpnote"><td colspan="7"><span>' + (xs ? xs.slice(3) + "." : "Not connected to a budget category, so payments are only logged here.") + "</span>";
+      return hu + (dpOpen === d.id ? dpForm(d) : "") + "</td></tr>";
+    }
     var P = d.baseAt ? dpPaidTo(d) : [], tot = P.reduce(function (t, e) { return t + e.a; }, 0), since = d.baseAt ? dayLbl(d.baseAt) : "", Q = dpEarlier(d);
     var h = '<tr class="dpnote"><td colspan="7"><span>Payments from <b>' + esc(d.payCat) + "</b>" + (P.length ? " · <b>" + money.format(tot) + " paid toward payoff</b>: " + P.slice(0, 6).map(function (e) { return money.format(e.a) + " on " + dayLbl(e.d) + (e.src === "bank" ? " (bank)" : "") + ' <button type="button" class="linkbtn dpundo" data-dpkeep="' + d.id + '" data-tx="' + esc(e.id) + '">Undo</button>'; }).join(", ") + (P.length > 6 ? ", and " + (P.length - 6) + " more" : "") : " · new payments here come off this debt as soon as they’re in") +
-      ". The balance is the " + money.format(d.base || 0) + " you entered minus these payments; your lender puts part of each payment toward interest, so <button type=\"button\" class=\"linkbtn\" data-debt=\"edit\" data-id=\"" + d.id + "\">enter your statement balance</button> when it comes.</span>";
+      xs + ". The balance is the " + money.format(d.base || 0) + " you entered minus these payments; your lender puts part of each payment toward interest, so <button type=\"button\" class=\"linkbtn\" data-debt=\"edit\" data-id=\"" + d.id + "\">enter your statement balance</button> when it comes.</span>";
     if (Q.length) h += '<div class="dpearly">' + Q.slice(0, 4).map(function (e) {
       return '<p><b>' + money.format(e.a) + " on " + dayLbl(e.d) + "</b> " + esc(e.s || "") + (e.src === "bank" ? " (bank)" : "") + ' isn’t taken off yet.<span><button type="button" class="btn sm" data-dpadd="' + d.id + '" data-tx="' + esc(e.id) + '">Take it off</button><button type="button" class="linkbtn" data-dpkeep="' + d.id + '" data-tx="' + esc(e.id) + '">Already in the balance</button></span></p>';
     }).join("") + "</div>";
-    if (dpOpen === d.id) h += '<form class="dplog" data-dplogf="' + d.id + '"><label>Amount<input name="a" inputmode="decimal" required value="' + (+d.min ? money.format(+d.min) : "") + '" placeholder="$0.00"></label><label>Date<input name="d" type="date" required value="' + iso(new Date()) + '"></label><button class="btn" type="submit">Save payment</button><button class="btn ghost" type="button" data-dplog="close">Cancel</button><small>Counts once: in ' + esc(d.payCat) + " in your budget, and on this debt.</small></form>";
+    if (dpOpen === d.id) h += dpForm(d);
     return h + "</td></tr>";
+  }
+  function dpForm(d) {
+    return '<form class="dplog" data-dplogf="' + d.id + '"><label>Amount<input name="a" inputmode="decimal" required value="' + (+d.min ? money.format(+d.min) : "") + '" placeholder="$0.00"></label><label>Date<input name="d" type="date" required value="' + iso(new Date()) + '"></label>' +
+      '<fieldset class="dpsrc"><legend>Paid from?</legend>' +
+      '<label><input type="radio" name="src" value="budget" required' + (d.payCat ? "" : " disabled") + "> This budget" + (d.payCat ? " <small>counts in " + esc(d.payCat) + "</small>" : " <small>connect this debt to a budget category first</small>") + "</label>" +
+      '<label><input type="radio" name="src" value="other" required> Another account <small>not in this budget; only lowers the debt</small></label></fieldset>' +
+      '<label class="dpwho">Who paid (optional)<input name="who" maxlength="40" placeholder="e.g. my wife"></label>' +
+      '<button class="btn" type="submit">Save payment</button><button class="btn ghost" type="button" data-dplog="close">Cancel</button></form>';
   }
   var dpOpen = null;
   $("debtView").addEventListener("click", function (e) {
-    var b = e.target.closest && e.target.closest("[data-dplog],[data-dppick],[data-dpadd],[data-dpkeep]"); if (!b) return;
+    var b = e.target.closest && e.target.closest("[data-dplog],[data-dppick],[data-dpadd],[data-dpkeep],[data-dpxundo]"); if (!b) return;
+    var xu = b.getAttribute("data-dpxundo");
+    if (xu) {
+      var dx = debtState.debts.filter(function (z) { return z.id === xu; })[0], xid = b.getAttribute("data-x"); if (!dx) return;
+      var it = (dx.ext || []).filter(function (z) { return z.id === xid; })[0]; if (!it) return;
+      dx.ext = dx.ext.filter(function (z) { return z !== it; });
+      if (it.direct) dx.balance = Math.round(((+dx.balance || 0) + it.a) * 100) / 100; else dpApply();
+      saveDebts(); if (dx.goalId) pushDebtToGoal(dx); renderDebt(); return;
+    }
     var ad = b.getAttribute("data-dpadd"), kp = b.getAttribute("data-dpkeep");
     if (ad || kp) {
       var dd = debtState.debts.filter(function (x) { return x.id === (ad || kp); })[0], tid = b.getAttribute("data-tx"), te = spendFind(tid); if (!dd) return;
@@ -4362,8 +4390,17 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   });
   $("debtView").addEventListener("submit", function (e) {
     var f = e.target, id = f.getAttribute("data-dplogf"); if (!id) return; e.preventDefault(); e.stopImmediatePropagation();
-    var d = debtState.debts.filter(function (x) { return x.id === id; })[0], amt = Math.round(parseMoney(f.elements.a.value) * 100) / 100, day = f.elements.d.value;
-    if (!d || !(amt > 0) || !day) return;
+    var d = debtState.debts.filter(function (x) { return x.id === id; })[0], amt = Math.round(parseMoney(f.elements.a.value) * 100) / 100, day = f.elements.d.value, src = (f.querySelector("input[name=src]:checked") || {}).value;
+    if (!d || !(amt > 0) || !day || !src) return;
+    if (src === "other") {   // someone else's money: lower the debt, count as progress, never touch the budget
+      var who = (f.elements.who && f.elements.who.value || "").trim().slice(0, 40);
+      var x = { id: "x-" + Date.now().toString(36), a: amt, d: day, direct: !d.payCat }; if (who) x.who = who;
+      (d.ext = d.ext || []).push(x);
+      if (x.direct) d.balance = Math.max(0, Math.round(((+d.balance || 0) - amt) * 100) / 100); else dpApply();
+      dpOpen = null; saveDebts(); if (d.goalId) pushDebtToGoal(d); renderDebt();
+      toast("<b>" + money.format(amt) + " taken off " + esc(d.name) + ".</b><br>Paid from another account, so nothing was added to your budget.", "logged");
+      return;
+    }
     f.querySelector("button[type=submit]").disabled = true;
     dpLog(d, amt, day).then(function (r) {
       dpOpen = null; dpApply(); saveDebts(); if (d.goalId) pushDebtToGoal(d); renderDebt();
