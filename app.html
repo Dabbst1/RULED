@@ -3991,7 +3991,8 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     return loadSaved("debts").then(function (sv) {
       debtState = { debts: sv && Array.isArray(sv.__debts) ? sv.__debts : [], extra: sv && typeof sv.__extra === "number" ? sv.__extra : 0,
         plan: sv && sv.__plan === "snowball" ? "snowball" : "avalanche", hist: sv && Array.isArray(sv.__hist) ? sv.__hist : [],
-        pays: sv && sv.__pays && typeof sv.__pays === "object" ? sv.__pays : {}, learn: sv && sv.__learn && typeof sv.__learn === "object" ? sv.__learn : {} };
+        pays: sv && sv.__pays && typeof sv.__pays === "object" ? sv.__pays : {}, learn: sv && sv.__learn && typeof sv.__learn === "object" ? sv.__learn : {},
+        linkWait: sv && sv.__linkWait && typeof sv.__linkWait === "object" ? sv.__linkWait : {}, linkNew: sv && sv.__linkNew && typeof sv.__linkNew === "object" ? sv.__linkNew : {} };
       debtLoaded = true;
     }).catch(function () { debtLoaded = true; });
   }
@@ -4002,7 +4003,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     if (h.length && h[h.length - 1].d === today) h[h.length - 1].t = tot; else h.push({ d: today, t: tot });
     if (h.length > 400) h.splice(0, h.length - 400);
     clearTimeout(debtTimer);
-    debtTimer = setTimeout(function () { minPlanPush(); doSave("debts", { __debts: debtState.debts, __extra: debtState.extra, __plan: debtState.plan, __hist: debtState.hist, __pays: debtState.pays || {}, __learn: debtState.learn || {} }); }, 400);
+    debtTimer = setTimeout(function () { minPlanPush(); doSave("debts", { __debts: debtState.debts, __extra: debtState.extra, __plan: debtState.plan, __hist: debtState.hist, __pays: debtState.pays || {}, __learn: debtState.learn || {}, __linkWait: debtState.linkWait || {}, __linkNew: debtState.linkNew || {} }); }, 400);
   }
   /* ---------- Debt payments: one payment counts in the budget AND lowers the debt ----------
      A debt can be connected to a budget category (Credit Cards, Student Loan Payment…). Every payment in that category
@@ -4304,6 +4305,15 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     var mins = ds.reduce(function (a, d) { return a + (+d.min || 0); }, 0), intNow = ds.reduce(function (a, d) { return a + monthInterest(d); }, 0);
     var start = debtState.hist.length ? Math.max.apply(null, debtState.hist.map(function (x) { return x.t; })) : tot, paid = Math.max(0, start - tot);
     var h = '<h1>Debt</h1><p class="sub">Track what you owe, choose a payoff plan, and see the date you’ll be debt-free.</p>';
+    var LWk = Object.keys(debtState.linkWait || {}), manual = debtState.debts.filter(function (x) { return !x.bankId; });
+    if (LWk.length) h += '<div class="panel dpask lnk"><h2>Is this a debt you already have?</h2>' + LWk.map(function (aid) {
+      var w = debtState.linkWait[aid], words = (w.name + " " + w.inst).toLowerCase().split(/[^a-z0-9]+/).filter(function (t) { return t.length > 2; });
+      var sc = function (x) { var n = x.name.toLowerCase(); return words.filter(function (t) { return n.indexOf(t) >= 0; }).length; };
+      var L = manual.slice().sort(function (p, q) { return sc(q) - sc(p); });
+      return '<div class="dpq"><p><b>' + esc(w.name) + "</b><span>" + (w.inst ? esc(w.inst) + " · " : "") + "owes " + money.format(w.owed) + " · just linked</span></p><div>" +
+        L.map(function (x) { return '<button type="button" class="linkbtn" data-lnk="' + esc(aid) + '" data-to="' + x.id + '">' + esc(x.name) + (sc(x) ? " ✓" : "") + "</button>"; }).join("") +
+        '<button type="button" class="linkbtn" data-lnk="' + esc(aid) + '" data-to="new">It’s a new debt</button></div></div>';
+    }).join("") + '<p class="sub" style="margin:6px 0 0">Pick the debt it is, and it keeps its name, minimum payment, rate and goal, with the balance coming straight from your card company from now on. ✓ means the names match.</p></div>';
     var MPT = minPlanTotals(), mpk = Object.keys(MPT);
     if (mpk.length) h += '<p class="sub mpnote">Your minimum payments set your budget’s plan automatically: ' + mpk.map(function (k) { return "<b>" + esc(MPT[k].name) + " " + money.format(MPT[k].t) + "</b> a month"; }).join(", ") + ". Add a debt or change a minimum and the plan follows.</p>";
     var asks = dpAsks();
@@ -4411,6 +4421,19 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   }
   var dpOpen = null;
   $("debtView").addEventListener("click", function (e) {
+    var lb = e.target.closest && e.target.closest("[data-lnk]");
+    if (lb) {
+      var aid = lb.getAttribute("data-lnk"), to = lb.getAttribute("data-to"), w = (debtState.linkWait || {})[aid]; if (!w) return;
+      delete debtState.linkWait[aid];
+      if (to === "new") { debtState.linkNew[aid] = true; syncCardsToDebt(bankData && bankData.accounts); }
+      else {
+        var dl = debtState.debts.filter(function (z) { return z.id === to; })[0]; if (!dl) return;
+        dl.bankId = aid; dl.balance = w.owed; delete dl.base; delete dl.baseAt; delete dl.baseKind; delete dl.baseSeen;
+        if (dl.goalId) pushDebtToGoal(dl);
+        toast("<b>" + esc(dl.name) + " is now linked.</b><br>Its balance (" + money.format(w.owed) + ") comes straight from your card company from now on.", "logged");
+      }
+      saveDebts(); renderDebt(); return;
+    }
     var b = e.target.closest && e.target.closest("[data-dplog],[data-dppick],[data-dpadd],[data-dpkeep],[data-dpxundo]"); if (!b) return;
     var xu = b.getAttribute("data-dpxundo");
     if (xu) {
@@ -4762,11 +4785,20 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     (accts || []).forEach(function (a) {
       var b = a.balance || {}; if (a.category !== "credit" || a.status === "disconnected" || b.owed === null || b.owed === undefined) return;
       var d = debtState.debts.filter(function (x) { return x.bankId === a.id; })[0];
+      var LW = debtState.linkWait || (debtState.linkWait = {}), LN = debtState.linkNew || (debtState.linkNew = {});
+      if (!d && !LN[a.id] && debtState.debts.some(function (x) { return !x.bankId; })) {   // you may have typed this card in already: ask before adding it
+        var w = { name: (a.name || "Card") + (a.last4 ? " ••" + a.last4 : ""), inst: a.institution || "", owed: +b.owed || 0, sub: a.subcategory || "" };
+        if (!LW[a.id] || LW[a.id].owed !== w.owed || LW[a.id].name !== w.name) { LW[a.id] = w; changed = true; }
+        return;
+      }
       if (!d) {
+        delete LW[a.id];
         d = { id: newId(), name: (a.name || "Card") + (a.last4 ? " ••" + a.last4 : ""), type: a.subcategory === "mortgage" ? "mortgage" : a.subcategory === "line_of_credit" ? "personal" : "card", balance: +b.owed || 0, apr: 0, min: 0, limit: 0, bankId: a.id };
         debtState.debts.push(d); changed = true;
       } else if (Math.abs((+d.balance || 0) - (+b.owed || 0)) > 0.004) { d.balance = +b.owed || 0; pushDebtToGoal(d); changed = true; }
     });
+    var live = {}; (accts || []).forEach(function (a) { if (a.category === "credit" && a.status !== "disconnected") live[a.id] = 1; });
+    Object.keys(debtState.linkWait || {}).forEach(function (id) { if (!live[id]) { delete debtState.linkWait[id]; changed = true; } });   // unlinked before it was matched
     if (changed) saveDebts();
   }
   function bankMonthCats() {   // this month's categories, for the dropdowns
@@ -8687,7 +8719,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       var mineA = grow.nw.filter(function (x) { return x.kind === "asset"; }), mineO = grow.nw.filter(function (x) { return x.kind === "owe"; });
       var debts = debtState.debts.filter(function (d) { return +d.balance > 0; }).map(function (d) { return { name: d.name, balance: +d.balance }; });
       // linked cards the Debt tab hasn't picked up yet
-      (bank && bank.accounts || []).forEach(function (x) { var bo = x.balance || {}; if (x.category === "credit" && x.status !== "disconnected" && +bo.owed > 0 && !debtState.debts.some(function (d) { return d.bankId === x.id; })) debts.push({ name: (x.name || "Card") + (x.last4 ? " ••" + x.last4 : ""), balance: +bo.owed }); });
+      (bank && bank.accounts || []).forEach(function (x) { var bo = x.balance || {}; if (x.category === "credit" && x.status !== "disconnected" && +bo.owed > 0 && !(debtState.linkWait || {})[x.id] && !debtState.debts.some(function (d) { return d.bankId === x.id; })) debts.push({ name: (x.name || "Card") + (x.last4 ? " ••" + x.last4 : ""), balance: +bo.owed }); });
       var A = bankAssets.reduce(function (t, x) { return t + x.v; }, 0) + mineA.reduce(function (t, x) { return t + (+x.value || 0); }, 0);
       var O = debts.reduce(function (t, d) { return t + (+d.balance || 0); }, 0) + mineO.reduce(function (t, x) { return t + (+x.value || 0); }, 0);
       var nw = Math.round((A - O) * 100) / 100, today = iso(new Date()), H = grow.nwHist;
@@ -9534,6 +9566,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       L.push(nyItem(x.n < 0 ? "bad" : "warn", esc(x.b.name) + (x.b.amount ? " · " + money.format(x.b.amount) : ""), dueText(x.n), '<button type="button" class="linkbtn" data-gotool="bills">Bills</button>'));
     });
     if (soon.length > show.length) L.push(nyItem("warn", (soon.length - show.length) + " more bills due soon", "", '<button type="button" class="linkbtn" data-gotool="bills">See all</button>'));
+    if (debtLoaded && Object.keys(debtState.linkWait || {}).length) L.push(nyItem("warn", "A linked card needs matching", "Tell Monerem which of your debts it is, so it isn’t counted twice.", '<button type="button" class="linkbtn" data-gotool="debt">Match</button>'));
     if (debtLoaded) { var dq = dpAsks().length; if (dq) L.push(nyItem("warn", dq + (dq === 1 ? " payment needs" : " payments need") + " a debt", "Pick which debt it paid, and Monerem remembers next time.", '<button type="button" class="linkbtn" data-gotool="debt">Pick</button>')); }
     if (navOk("bank")) {
       var wait = spend.filter(function (e) { return e.kind === "none" || e.unsorted; }).length;
