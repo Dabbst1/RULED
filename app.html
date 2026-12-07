@@ -1532,6 +1532,9 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 :root[data-theme="dark"] .dplog .dpsrc label:has(input:checked){background:rgba(59,111,240,.16)}
 .dpnote .dplog{position:sticky;left:8px;max-width:min(720px,calc(100vw - 48px))}
 @media (max-width:640px){#savingsView .dplan .seg{display:grid;grid-template-columns:1fr 1fr;width:100%;border-radius:14px}#savingsView .dplan .seg button{border-radius:10px;text-align:left}}
+.s20{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0 0;padding:12px 14px;border-radius:12px;background:#EEF4FF;border:1px solid #CFDDFB;font-size:14px;line-height:1.45}
+:root[data-theme="dark"] .s20{background:rgba(59,111,240,.14);border-color:rgba(59,111,240,.35)}
+.dtable.sav td b+small{display:block}.fhint{font-weight:400;color:var(--muted);font-size:12px}
 </style>
 </head>
 <body>
@@ -1732,7 +1735,8 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       <label id="gl1">Starting balance<input id="g1" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
       <label id="gl2">Balance now<input id="g2" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
       <label id="gl3" hidden>Target score<input id="g3" inputmode="numeric" autocomplete="off" placeholder="740"></label>
-      <label>Target date (optional)<input id="gDate" type="date"></label>
+      <label id="glMon" hidden>Put aside each month<input id="gMon" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
+      <label id="glDate">Target date (optional)<input id="gDate" type="date"></label>
       <label id="glLink" class="chk" hidden style="grid-column:1/-1"><input type="checkbox" id="gLink" checked> <span>Also add it to my budget&rsquo;s Savings section, so money I put there counts toward this goal</span></label>
       <div><button class="btn" type="submit">Add goal</button></div>
     </form>
@@ -4141,6 +4145,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   function minPlanOk(key) { var n = new Date(); return /^monthly-budget:\d{4}-\d{2}$/.test(key || "") && key >= monthKeyOf(new Date(n.getFullYear(), n.getMonth(), 1)); }
   function minPlanDoc(cats, doc) {   // cats: [{name, addrs:[B,C]}]; doc: plan values by address. Returns true if it changed.
     var T = minPlanTotals(), ch = false, seen = {};
+    if (goalsLoaded) goals.forEach(function (g) { if (g.kind === "save" && +g.monthly > 0) T[nk(g.name)] = { name: g.name, t: Math.round(+g.monthly * 100) / 100 }; });   // savings: "Put aside each month" sets the fund's plan
     cats.forEach(function (c) {
       var k = nk(c.name); if (seen[k] || !c.addrs || c.addrs.length < 2) return; seen[k] = 1;
       var want = T[k] ? T[k].t : null; if (want === null) return;   // a category no debt points to is left alone
@@ -4149,8 +4154,8 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     });
     return ch;
   }
-  function minPlanPush() {   // the debts changed: update this month's plan (later months update when they're opened)
-    if (!debtLoaded) return Promise.resolve();
+  function minPlanPush() {   // the debts or savings amounts changed: update this month's plan (later months update when they're opened)
+    if (!debtLoaded && !goalsLoaded) return Promise.resolve();
     var n = new Date();
     return rcMonthState(n.getFullYear(), n.getMonth()).then(function (st) {
       if (!minPlanDoc(st.cats, st.doc)) return;
@@ -4160,7 +4165,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   }
   function minPlanSheet(mine) {   // the Monthly table opened on this month or a later one: bring its plan in line
     if (!layout || layout.id !== "monthly-budget" || !minPlanOk(storageKey())) return;
-    loadDebts().then(function () {
+    Promise.all([loadDebts(), loadGoals()]).then(function () {
       if (mine !== loadSeq || !minPlanOk(storageKey())) return;
       var cats = [];
       (layout.rows || []).forEach(function (r) { if (r && r.cells && r.cells.B && r.cells.C && r.cells.B.k === "input" && r.cells.C.k === "input") cats.push({ name: meta.labels[r.row] || r.label, addrs: [r.cells.B.a, r.cells.C.a] }); });
@@ -6622,6 +6627,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     if (L) { $("gl1").firstChild.textContent = L[0]; $("gl2").firstChild.textContent = L[1]; }
     var money_ = k === "debt" || k === "save"; ["g1", "g2"].forEach(function (id) { $(id).placeholder = money_ ? "$0.00" : "600"; });
     $("gName").placeholder = { debt: "Pay off Visa", save: "Boat money", credit: "Reach a 700 score", custom: "My goal" }[k];
+    $("glMon").hidden = k !== "save"; $("glDate").hidden = k === "save";
     if (k === "save") { fillGoalPick(); loadBudgetSavings().then(function () { if ($("gKind").value === "save") fillGoalPick(); }); }
     else { $("glPick").hidden = true; $("glName").hidden = false; $("gName").required = true; }
     if (k === "debt") { fillDebtPick(); loadDebts().then(function () { if ($("gKind").value === "debt") fillDebtPick(); }); }
@@ -6654,7 +6660,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     var name = pickD ? ("Pay off " + pickD.name).slice(0, 50) : $("gName").value.trim().slice(0, 50); if (!name || goals.length >= 30) return;
     var g = { id: newId(), kind: k, name: name, start: 0, current: 0, target: 0, due: $("gDate").value || "",
       steps: sdOn() ? [] : STARTERS[k].map(function (t) { return { id: newId(), t: t, done: false }; }) };
-    if (k === "save") { g.target = goalNum(k, $("g1").value); g.current = goalNum(k, $("g2").value); g.base = g.current; g.from = thisMonthKey(); g.fromBudget = 0; }
+    if (k === "save") { g.target = goalNum(k, $("g1").value); g.current = goalNum(k, $("g2").value); g.base = g.current; g.from = thisMonthKey(); g.fromBudget = 0; g.due = ""; g.monthly = Math.max(0, Math.round(parseMoney($("gMon").value) * 100) / 100); }
     if (k === "debt") {
       g.start = goalNum(k, $("g1").value); g.current = goalNum(k, $("g2").value);
       if (pickD) { g.current = +pickD.balance || 0; g.start = Math.max(g.start, g.current); g.debtId = pickD.id; pickD.goalId = g.id; }
@@ -6673,7 +6679,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       (addLine ? addSavingsLine(name) : Promise.resolve(null)).then(function (res) {
         if (res && res[0] === "full") alert("Your Monthly budget has no room for another category, so " + name + " wasn’t added there. Remove one you don’t use, then add it from Savings.");
         return syncSaveGoals();
-      }).then(function () { loadBudgetSavings(); if (sdOn()) goTool("savings"); else renderGoals(); });
+      }).then(minPlanPush).then(function () { loadBudgetSavings(); if (sdOn()) goTool("savings"); else renderGoals(); });
     } else if (k === "debt" && sdOn()) goTool("debt");
   });
   /* ---------- Savings planner: how much, in what order, when you'll get there, and whether it's realistic ---------- */
@@ -6730,7 +6736,8 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     }).catch(function () { SP = null; return null; });
   }
   function isEF(g) { return g.kind === "save" && /emergency|rainy/i.test(g.name); }
-  function goalMonthly(g) { return SP ? SP.lines[nk(g.name)] || 0 : 0; }
+  // what goes into a fund each month: the amount set on the fund ("Put aside each month"), else what its budget line plans
+  function goalMonthly(g) { if (g && +g.monthly > 0) return +g.monthly; return SP ? SP.lines[nk(g.name)] || 0 : 0; }
   function monthsTill(due) { var d = parseD(due), n = new Date(); return (d.getFullYear() - n.getFullYear()) * 12 + d.getMonth() - n.getMonth(); }
   function etaMonths(left, m) { return left <= 0 ? 0 : m > 0 ? Math.ceil(left / m - 1e-9) : null; }
   function f0(x) { return exactOn() ? money.format(x) : money.format(Math.round(x)).replace(/\.00$/, ""); }
@@ -6926,6 +6933,11 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       '<div class="dplan"><label>Extra each month, on top of your budget’s plan<input id="sExtra" inputmode="decimal" value="' + (savPlan.extra ? money.format(savPlan.extra) : "") + '" placeholder="$0.00"></label>' +
       '<label class="dslide"><span class="sr">Slide to try a different extra amount</span><input type="range" id="sSlide" min="0" max="' + smax + '" step="10" value="' + Math.round(savPlan.extra || 0) + '"><span class="dsl"><small>$0</small><small id="sSooner">' + savSooner(F) + '</small><small>' + money.format(smax) + "</small></span></label>" +
       '<div class="seg" role="group" aria-label="Which fund gets the extra first"><button type="button" data-sorder="safety" class="' + (savPlan.order === "safety" ? "on" : "") + '">Safety first<small>Emergency &amp; rainy day funds first</small></button><button type="button" data-sorder="quick" class="' + (savPlan.order === "quick" ? "on" : "") + '">Quick wins<small>Closest to full first</small></button></div></div>' +
+      (SP && SP.inc > 0 ? (function () {
+        var t20 = Math.round(SP.inc * 0.2 * 100) / 100, have = Math.round((mon + savPlan.extra) * 100) / 100, gap = Math.round((t20 - have) * 100) / 100, pct = Math.round(have / SP.inc * 1000) / 10;
+        return '<div class="s20"><span>Recommended: <b>20% of your pay</b> goes to savings, which is <b>' + money.format(t20) + "</b> a month. You’re at <b>" + money.format(have) + "</b> (" + pct + "%)." + (gap > 0.005 ? " That’s " + money.format(gap) + " short." : " You’re there.") + "</span>" +
+          (gap > 0.005 ? '<button type="button" class="linkbtn" data-s20="' + Math.round((savPlan.extra + gap) * 100) / 100 + '">Try 20%</button>' : "") + "</div>";
+      })() : "") +
       '<p class="sub" style="margin:8px 0 0">You’ll put <b id="sTot">' + money.format(mon + savPlan.extra) + "</b> a month into savings in total." + (oNames.length ? " The extra goes to " + oNames.join(" → ") + ". When a fund is full, its monthly amount rolls into the next one." : "") + "</p>" +
       (savPlan.extra ? '<p class="sub" style="margin:6px 0 0">This is a plan to try. To make it real, add the extra to a fund’s line in your Monthly budget.</p>' : "") + "</div>";
     h += '<div class="panel"><h2>Your funds</h2><div class="dscroll"><table class="dtable sav"><thead><tr><th>Fund</th><th>Saved</th><th>Goal</th><th>Each month</th><th>Full by</th><th></th></tr></thead><tbody>' +
@@ -6933,7 +6945,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
         var e = savEta(g), m = goalMonthly(g), full = g.target > 0 && g.current >= g.target;
         var row = "<tr" + (g.id === savEditing ? ' class="dediting"' : "") + "><td><b>" + esc(g.name) + "</b><small>" + (g.linked ? "From your budget line" + (g.fromBudget ? " · " + money.format(g.fromBudget) + " added" : "") : "Not in your budget yet") + "</small></td>" +
           "<td>" + money.format(+g.current || 0) + "</td><td>" + (g.target > 0 ? money.format(g.target) : "—") + "</td><td>" + (m ? money.format(m) : "—") + "</td>" +
-          "<td>" + (full ? '<span class="gok">Full</span>' : !(g.target > 0) ? "Set a goal amount" : e === null ? "Not at this rate" : monYr(e)) + "</td>" +
+          "<td>" + (full ? '<span class="gok">Full</span>' : !(g.target > 0) ? "Set a goal amount" : e === null ? (m ? "Not at this rate" : "Set a monthly amount") : "<b>" + monYr(e) + "</b><small>in " + durTxt(e) + "</small>") + "</td>" +
           '<td class="act"><button type="button" class="sm" data-supd="' + g.id + '">Update</button><button type="button" class="sm" data-slog="' + g.id + '">Log money in</button></td></tr>';
         var X = g.ext || [];
         if (X.length) row += '<tr class="dpnote"><td colspan="6"><span><b>' + money.format(X.reduce(function (t, x) { return t + x.a; }, 0)) + " put in from another account</b>: " + X.slice().sort(function (p, q) { return p.d < q.d ? 1 : -1; }).slice(0, 8).map(function (x) { return money.format(x.a) + " on " + dayLbl(x.d) + (x.who ? " by " + esc(x.who) : "") + ' <button type="button" class="linkbtn dpundo" data-sxundo="' + g.id + '" data-x="' + esc(x.id) + '">Undo</button>'; }).join(", ") + " (not in your budget)</span></td></tr>";
@@ -6967,7 +6979,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     return '<form class="dplog savform" data-sform="' + g.id + '"><h4>Update ' + esc(g.name) + '</h4><div class="dprow"><label>Fund (budget line)<select name="name">' + savingsChoicesHtml(g.name, true) + "</select></label>" +
       '<label>Goal amount<input name="a" inputmode="decimal" autocomplete="off" value="' + (g.target ? money.format(g.target) : "") + '" placeholder="$0.00"></label>' +
       '<label>Saved so far<input name="b" inputmode="decimal" autocomplete="off" value="' + money.format(+g.current || 0) + '"></label>' +
-      '<label>Target date (optional)<input name="due" type="date" value="' + esc(g.due || "") + '"></label></div>' +
+      '<label>Put aside each month<input name="m" inputmode="decimal" autocomplete="off" value="' + (goalMonthly(g) ? money.format(goalMonthly(g)) : "") + '" placeholder="$0.00"><small class="fhint">Sets this fund’s plan in your budget, and when it’ll be full.</small></label></div>' +
       '<div class="dpbtns"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-supd="close">Cancel</button></div></form>';
   }
   function savLive() {   // while sliding: update the numbers without redrawing (so the slider keeps moving)
@@ -6986,6 +6998,8 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     if (e.target.id === "sSlide") renderSavings();   // let go: redraw the chart, table and bars
   });
   $("savingsView").addEventListener("click", function (e) {
+    var s20 = e.target.closest && e.target.closest("[data-s20]");
+    if (s20) { savPlan.extra = Math.max(0, +s20.getAttribute("data-s20") || 0); saveGoals(); renderSavings(); return; }
     var so = e.target.closest && e.target.closest("[data-sorder]");
     if (so) { savPlan.order = so.getAttribute("data-sorder") === "quick" ? "quick" : "safety"; saveGoals(); renderSavings(); return; }
     var xu = e.target.closest && e.target.closest("[data-sxundo]");
@@ -7026,10 +7040,12 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   $("savingsView").addEventListener("submit", function (e) {
     var f = e.target, id = f.getAttribute && f.getAttribute("data-sform"); if (!id) return; e.preventDefault();
     var g = goalById(id); if (!g) return; var fd = f.elements, nm = fd.name.value.trim().slice(0, 50); if (!nm) return;
-    var oldName = g.name; g.name = nm; g.due = fd.due.value || "";
+    var oldName = g.name; g.name = nm; g.due = "";
     g.target = goalNum("save", fd.a.value); g.current = goalNum("save", fd.b.value); g.base = g.current - (g.fromBudget || 0);
+    g.monthly = Math.max(0, Math.round(parseMoney(fd.m.value) * 100) / 100);
     savEditing = null; saveGoals();
-    if (nk(oldName) !== nk(g.name)) { g.base = g.current; g.fromBudget = 0; syncSaveGoals().then(renderSavings); } else renderSavings();
+    var after = function () { return minPlanPush().then(loadSavePlan).then(renderSavings); };
+    if (nk(oldName) !== nk(g.name)) { g.base = g.current; g.fromBudget = 0; syncSaveGoals().then(after); } else after();
   });
   function renderGoals() {
     goalForm();
@@ -7065,7 +7081,15 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   function goalCardLite(g) {   // Goals page (Testing): progress and where it lives, no checklist
     if (g.id === editingGoal) return editGoalHtml(g);
     var custom = g.kind === "custom", pc = custom ? (g.done ? 100 : Math.round(stepsRatio(g) * 100)) : Math.round(goalPct(g) * 100), due = "";
-    if (g.due) { var n = daysUntil(parseD(g.due)); due = n < 0 ? "Target date passed" : n === 0 ? "Target date is today" : n + " days to go"; }
+    if (g.due && g.kind !== "save") { var n = daysUntil(parseD(g.due)); due = n < 0 ? "Target date passed" : n === 0 ? "Target date is today" : n + " days to go"; }
+    if (g.kind === "save") {
+      var mo = goalMonthly(g), fl = g.target > 0 && g.current >= g.target, fx = savSim(savFunds(), savPlan.extra).full[g.id];
+      due = fl ? "Full" : !(g.target > 0) ? "Set a goal amount to see when it’s full" : !mo && fx === undefined ? "Set how much to put aside each month" : fx === undefined ? "Not full at this rate" : "Full by " + monYr(fx) + " (" + durTxt(fx) + ")" + (function () {
+        var own = mo > 0 ? etaMonths(Math.max(0, g.target - g.current), mo) : null;
+        if (own === fx) return " at " + money.format(mo) + " a month";
+        return (mo ? " at " + money.format(mo) + " a month" : "") + (savPlan.extra ? " plus your extra" : "") + ", with money rolling over from funds that fill up first" + (own !== null ? " (on its own: " + monYr(own) + ")" : "");
+      })();
+    }
     var where = g.kind === "save" ? '<button type="button" class="btn sm" data-gotool="savings">Open in Savings</button>' : g.kind === "debt" ? '<button type="button" class="btn sm" data-gotool="debt">Open in Debt</button>' : "";
     var upd = g.kind === "credit" ? '<div class="row"><label for="cur' + g.id + '" class="meta">Current score</label><input type="text" id="cur' + g.id + '" inputmode="numeric" data-cur="' + g.id + '" value="' + esc(g.current) + '"></div>' : "";
     return '<article class="goalcard"><header><div><h3>' + esc(g.name) + '</h3><div class="meta"><span class="kind">' + KIND[g.kind] + "</span>" + [goalLine(g), due].filter(Boolean).join(" · ") + "</div></div>" +
@@ -7084,19 +7108,19 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       f += '<label>' + L[1] + '<input name="b" inputmode="decimal" autocomplete="off" value="' + mv(g.current) + '"></label>';
     }
     if (cr) f += '<label>Target score<input name="c" inputmode="numeric" autocomplete="off" value="' + esc(g.target) + '"></label>';
-    f += '<label>Target date (optional)<input name="due" type="date" value="' + esc(g.due || "") + '"></label>';
+    f += g.kind === "save" ? '<label>Put aside each month<input name="m" inputmode="decimal" autocomplete="off" value="' + (goalMonthly(g) ? money.format(goalMonthly(g)) : "") + '" placeholder="$0.00"></label>' : '<label>Target date (optional)<input name="due" type="date" value="' + esc(g.due || "") + '"></label>';
     return '<article class="goalcard"><form class="billform" data-editform="' + g.id + '"><h3 style="grid-column:1/-1;margin:0">Edit goal</h3>' + f + '<div style="display:flex;gap:8px;align-items:flex-end"><button class="btn" type="submit">Save changes</button><button class="btn ghost" type="button" data-canceledit="1">Cancel</button></div></form></article>';
   }
   $("goalList").addEventListener("submit", function (e) {
     var id = e.target.getAttribute && e.target.getAttribute("data-editform"); if (!id) return;
     e.preventDefault(); var g = goalById(id); if (!g) return;
     var fd = e.target.elements, nm = fd.name.value.trim().slice(0, 50); if (!nm) return;
-    g.name = nm; g.due = fd.due.value || "";
-    var oldName = g.name;
+    var oldName = g.name; g.name = nm; g.due = fd.due ? fd.due.value || "" : "";
+    if (g.kind === "save" && fd.m) g.monthly = Math.max(0, Math.round(parseMoney(fd.m.value) * 100) / 100);
     if (g.kind === "save") { g.target = goalNum(g.kind, fd.a.value); g.current = goalNum(g.kind, fd.b.value); g.base = g.current - (g.fromBudget || 0); }
     if (g.kind === "debt") { g.start = goalNum(g.kind, fd.a.value); g.current = goalNum(g.kind, fd.b.value); pushGoalToDebt(g); }
     if (g.kind === "credit") { g.start = goalNum(g.kind, fd.a.value); g.current = goalNum(g.kind, fd.b.value) || g.start; g.target = goalNum(g.kind, fd.c.value); }
-    editingGoal = null; saveGoals(); renderGoals();
+    editingGoal = null; saveGoals(); renderGoals(); if (g.kind === "save") minPlanPush().then(loadSavePlan).then(renderGoals);
     if (g.kind === "save" && nk(oldName) !== nk(g.name)) { g.base = g.current; g.fromBudget = 0; syncSaveGoals().then(function (c) { if (c) renderGoals(); }); }
   });
   function goalById(id) { return goals.filter(function (g) { return g.id === id; })[0]; }
