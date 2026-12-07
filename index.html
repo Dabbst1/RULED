@@ -269,57 +269,9 @@ footer a{margin-left:20px}
     </div>
   </header>
 
-  <section>
-    <div class="freecalc" id="fc">
-      <span class="fc-tag">Free &middot; no sign-up</span>
-      <span class="fc-title">50/30/20 budget calculator</span>
-      <span class="fc-text">Enter your take-home pay and see how much should go to needs, wants, and savings, then compare it to what you actually spend.</span>
-      <span class="fc-split" aria-hidden="true" id="fcSplit"><i style="width:50%;background:#1D4ED8"></i><i style="width:30%;background:#0EA5E9"></i><i style="width:20%;background:#16A34A"></i></span>
-      <button type="button" class="fc-go" id="fcOpen" aria-expanded="false" aria-controls="fcBody">Try it free &rarr;</button>
-      <div id="fcBody" hidden>
-        <div class="fcrow">
-          <label>Take-home pay (after taxes)<input id="fcPay" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
-          <label>How often?<select id="fcFreq"><option value="12">Monthly</option><option value="26">Every 2 weeks</option><option value="52">Weekly</option><option value="24">Twice a month</option><option value="1">Yearly</option></select></label>
-        </div>
-        <div class="fcres" id="fcRes" aria-live="polite"></div>
-        <p class="fc-sub">What you actually spend each month (optional)</p>
-        <div class="fcrow three">
-          <label>Needs<input id="fcN" inputmode="decimal" autocomplete="off" placeholder="$0.00"><small>Rent, bills, groceries, gas</small></label>
-          <label>Wants<input id="fcW" inputmode="decimal" autocomplete="off" placeholder="$0.00"><small>Eating out, shopping, fun</small></label>
-          <label>Savings &amp; extra debt<input id="fcS" inputmode="decimal" autocomplete="off" placeholder="$0.00"><small>Beyond minimum payments</small></label>
-        </div>
-        <div id="fcCmp" aria-live="polite"></div>
-        <p class="fc-foot">Want this done for you every month, from your real bank transactions? <a href="app.html#signup">Start 14 days free</a> &middot; <a href="50-30-20-calculator.html">Open the full calculator</a></p>
-      </div>
-    </div>
-  </section>
 
 
 
-  <section style="padding-top:calc(var(--u)*1.5)">
-    <div class="freecalc" id="pc">
-      <span class="fc-tag">Free &middot; no sign-up</span>
-      <span class="fc-title">Paycheck calculator</span>
-      <span class="fc-text">See what actually lands in your account each payday after federal tax, Social Security, Medicare, state tax, 401(k) and insurance.</span>
-      <button type="button" class="fc-go" id="pcOpen" aria-expanded="false" aria-controls="pcBody">Try it free &rarr;</button>
-      <div id="pcBody" hidden>
-        <div class="fcrow pcgrid">
-          <label>I&rsquo;m paid<select id="pcMode"><option value="salary">A yearly salary</option><option value="hourly">By the hour</option></select></label>
-          <label id="pcSalL">Yearly salary<input id="pcGross" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
-          <label id="pcHrL" hidden>Hourly pay<input id="pcHourly" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
-          <label id="pcHsL" hidden>Hours a week<input id="pcHours" inputmode="decimal" autocomplete="off" placeholder="40"></label>
-          <label>Paid<select id="pcFreq"><option value="weekly">Every week</option><option value="biweekly" selected>Every 2 weeks</option><option value="semimonthly">Twice a month</option><option value="monthly">Once a month</option></select></label>
-          <label>Filing as<select id="pcStatus"><option value="single">Single</option><option value="married">Married, filing together</option></select></label>
-          <label>401(k) %<input id="pcK" inputmode="decimal" autocomplete="off" placeholder="0"></label>
-          <label>Insurance per paycheck<input id="pcIns" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
-          <label>State<select id="pcState"><option value="none">No state income tax (like Florida or Texas)</option><option value="other">A state with income tax</option></select></label>
-          <label id="pcRateL" hidden>State tax rate (%)<input id="pcRate" inputmode="decimal" autocomplete="off" placeholder="5"></label>
-        </div>
-        <div id="pcRes" aria-live="polite"></div>
-        <p class="fc-foot">An estimate using this year&rsquo;s federal tax brackets; your employer&rsquo;s numbers may differ slightly. Want Monerem to plan your budget around your real paychecks? <a href="app.html#signup">Start 14 days free</a></p>
-      </div>
-    </div>
-  </section>
 
   <section id="tour">
     <h2>What Monerem looks like</h2>
@@ -453,6 +405,57 @@ footer a{margin-left:20px}
     <details><summary>Is there a free trial?</summary><p>Yes. The monthly plan starts with 14 days free. Cancel before the trial ends and you pay nothing.</p></details>
     <details><summary>Can I cancel?</summary><p>Yes, at any time from your account page. You keep access until the end of the period you paid for.</p></details>
     <details><summary>What happens to my numbers if I cancel?</summary><p>They stay saved in your account. The tools lock when your membership ends, and you pick up where you left off if you come back.</p></details>
+  </section>
+
+  <section id="calculators">
+    <h2>Free calculators</h2>
+    <p class="lead" style="margin-bottom:var(--u)">No sign-up needed. Try them right here.</p>
+    <div class="freecalc" id="fc">
+      <span class="fc-tag">Free &middot; no sign-up</span>
+      <span class="fc-title">50/30/20 budget calculator</span>
+      <span class="fc-text">Enter your take-home pay and see how much should go to needs, wants, and savings, then compare it to what you actually spend.</span>
+      <span class="fc-split" aria-hidden="true" id="fcSplit"><i style="width:50%;background:#1D4ED8"></i><i style="width:30%;background:#0EA5E9"></i><i style="width:20%;background:#16A34A"></i></span>
+      <button type="button" class="fc-go" id="fcOpen" aria-expanded="false" aria-controls="fcBody">Try it free &rarr;</button>
+      <div id="fcBody" hidden>
+        <div class="fcrow">
+          <label>Take-home pay (after taxes)<input id="fcPay" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
+          <label>How often?<select id="fcFreq"><option value="12">Monthly</option><option value="26">Every 2 weeks</option><option value="52">Weekly</option><option value="24">Twice a month</option><option value="1">Yearly</option></select></label>
+        </div>
+        <div class="fcres" id="fcRes" aria-live="polite"></div>
+        <p class="fc-sub">What you actually spend each month (optional)</p>
+        <div class="fcrow three">
+          <label>Needs<input id="fcN" inputmode="decimal" autocomplete="off" placeholder="$0.00"><small>Rent, bills, groceries, gas</small></label>
+          <label>Wants<input id="fcW" inputmode="decimal" autocomplete="off" placeholder="$0.00"><small>Eating out, shopping, fun</small></label>
+          <label>Savings &amp; extra debt<input id="fcS" inputmode="decimal" autocomplete="off" placeholder="$0.00"><small>Beyond minimum payments</small></label>
+        </div>
+        <div id="fcCmp" aria-live="polite"></div>
+        <p class="fc-foot">Want this done for you every month, from your real bank transactions? <a href="app.html#signup">Start 14 days free</a> &middot; <a href="50-30-20-calculator.html">Open the full calculator</a></p>
+      </div>
+    </div>
+  </section>
+  <section style="padding-top:calc(var(--u)*1.5)">
+    <div class="freecalc" id="pc">
+      <span class="fc-tag">Free &middot; no sign-up</span>
+      <span class="fc-title">Paycheck calculator</span>
+      <span class="fc-text">See what actually lands in your account each payday after federal tax, Social Security, Medicare, state tax, 401(k) and insurance.</span>
+      <button type="button" class="fc-go" id="pcOpen" aria-expanded="false" aria-controls="pcBody">Try it free &rarr;</button>
+      <div id="pcBody" hidden>
+        <div class="fcrow pcgrid">
+          <label>I&rsquo;m paid<select id="pcMode"><option value="salary">A yearly salary</option><option value="hourly">By the hour</option></select></label>
+          <label id="pcSalL">Yearly salary<input id="pcGross" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
+          <label id="pcHrL" hidden>Hourly pay<input id="pcHourly" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
+          <label id="pcHsL" hidden>Hours a week<input id="pcHours" inputmode="decimal" autocomplete="off" placeholder="40"></label>
+          <label>Paid<select id="pcFreq"><option value="weekly">Every week</option><option value="biweekly" selected>Every 2 weeks</option><option value="semimonthly">Twice a month</option><option value="monthly">Once a month</option></select></label>
+          <label>Filing as<select id="pcStatus"><option value="single">Single</option><option value="married">Married, filing together</option></select></label>
+          <label>401(k) %<input id="pcK" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+          <label>Insurance per paycheck<input id="pcIns" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
+          <label>State<select id="pcState"><option value="none">No state income tax (like Florida or Texas)</option><option value="other">A state with income tax</option></select></label>
+          <label id="pcRateL" hidden>State tax rate (%)<input id="pcRate" inputmode="decimal" autocomplete="off" placeholder="5"></label>
+        </div>
+        <div id="pcRes" aria-live="polite"></div>
+        <p class="fc-foot">An estimate using this year&rsquo;s federal tax brackets; your employer&rsquo;s numbers may differ slightly. Want Monerem to plan your budget around your real paychecks? <a href="app.html#signup">Start 14 days free</a></p>
+      </div>
+    </div>
   </section>
 
   <footer>
