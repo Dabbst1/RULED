@@ -1531,6 +1531,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 :root[data-theme="dark"] .dplog,:root[data-theme="dark"] .dplog .dpsrc label,:root[data-theme="dark"] .dplog input,:root[data-theme="dark"] .dplog select{background:var(--card,#111a2e);color:inherit}
 :root[data-theme="dark"] .dplog .dpsrc label:has(input:checked){background:rgba(59,111,240,.16)}
 .dpnote .dplog{position:sticky;left:8px;max-width:min(720px,calc(100vw - 48px))}
+@media (max-width:640px){#savingsView .dplan .seg{display:grid;grid-template-columns:1fr 1fr;width:100%;border-radius:14px}#savingsView .dplan .seg button{border-radius:10px;text-align:left}}
 </style>
 </head>
 <body>
@@ -6521,6 +6522,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     if (goalsLoaded) return Promise.resolve();
     return loadSaved("goals").then(function (saved) {
       goals = saved && Array.isArray(saved.__goals) ? saved.__goals : []; goalsLoaded = true;
+      var spn = saved && saved.__savPlan; savPlan = { extra: spn && +spn.extra > 0 ? Math.round(+spn.extra * 100) / 100 : 0, order: spn && spn.order === "quick" ? "quick" : "safety" };
       goals.forEach(function (g) { if (g.kind === "save" && g.base === undefined) { g.base = g.current || 0; g.from = g.from || thisMonthKey(); } });
     }).catch(function () { goalsLoaded = true; });
   }
@@ -6561,7 +6563,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     }).catch(function () { return false; }).then(function (c) { goalSyncBusy = null; return c; });
     return goalSyncBusy;
   }
-  function saveGoals() { clearTimeout(goalTimer); goalTimer = setTimeout(function () { doSave("goals", { __goals: goals }); }, 500); }
+  function saveGoals() { clearTimeout(goalTimer); goalTimer = setTimeout(function () { doSave("goals", { __goals: goals, __savPlan: savPlan }); }, 500); }
   function stepsRatio(g) { var n = g.steps.length; return n ? g.steps.filter(function (x) { return x.done; }).length / n : 0; }
   function goalPct(g) {
     var p = null;
@@ -6862,7 +6864,40 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   $("goalsView").addEventListener("click", function (e) { spClick(e, $("goalsView"), renderGoals); });
   $("savingsView").addEventListener("click", function (e) { spClick(e, $("savingsView"), renderSavings); });
   /* ---------- Savings: every savings goal as a fund, laid out like Debt (Testing budget) ---------- */
-  var savEditing = null, savLogging = null;
+  var savEditing = null, savLogging = null, savPlan = { extra: 0, order: "safety" };
+  /* Fill-up plan: each fund gets what your budget plans for it each month. The extra goes to one fund at a time
+     (Safety first: emergency and rainy day funds first; Quick wins: the fund closest to full first). When a fund is full,
+     its monthly amount rolls into the next one, like debt payments do. */
+  function savOrder(F) {
+    var L = F.filter(function (g) { return g.target > 0 && (+g.current || 0) < g.target; });
+    if (savPlan.order === "quick") return L.sort(function (a, b) { return (a.target - a.current) - (b.target - b.current); });
+    return L.sort(function (a, b) { return ((isEF(b) ? 1 : 0) - (isEF(a) ? 1 : 0)) || (F.indexOf(a) - F.indexOf(b)); });
+  }
+  function savSim(F, extra) {
+    var r2 = function (x) { return Math.round(x * 100) / 100; }, bal = {}, full = {}, per = {}, by = {}, order = savOrder(F).map(function (g) { return g.id; }), m;
+    F.forEach(function (g) { by[g.id] = g; bal[g.id] = +g.current || 0; per[g.id] = [bal[g.id]]; if (g.target > 0 && bal[g.id] >= g.target) full[g.id] = 0; });
+    for (m = 1; m <= 120; m++) {
+      var pool = extra || 0;
+      F.forEach(function (g) {
+        var mon = goalMonthly(g);
+        if (!(g.target > 0)) { bal[g.id] += mon; return; }
+        if (full[g.id] !== undefined) { pool += mon; return; }
+        var put = Math.min(mon, g.target - bal[g.id]); bal[g.id] += put; pool += mon - put;
+      });
+      order.forEach(function (id) { if (full[id] !== undefined || pool <= 0.004) return; var put = Math.min(pool, by[id].target - bal[id]); bal[id] += put; pool -= put; });
+      F.forEach(function (g) { bal[g.id] = r2(bal[g.id]); if (g.target > 0 && full[g.id] === undefined && bal[g.id] >= g.target - 0.005) full[g.id] = m; per[g.id].push(bal[g.id]); });
+      if (order.every(function (id) { return full[id] !== undefined; })) break;
+    }
+    var last = order.length ? Math.max.apply(null, order.map(function (id) { return full[id] === undefined ? 1e9 : full[id]; })) : 0;
+    return { per: per, full: full, last: last >= 1e9 ? null : last, order: order };
+  }
+  function savSlideMax(F) { var left = F.reduce(function (t, g) { return t + Math.max(0, (+g.target || 0) - (+g.current || 0)); }, 0); return Math.min(5000, Math.max(500, Math.ceil(left / 6 / 100) * 100)); }
+  function savSooner(F) {
+    var a = savSim(F, 0).last, b = savSim(F, savPlan.extra).last;
+    if (b === null) return "Not every goal is reached at this rate";
+    if (a === null) return "Every goal reached in " + durTxt(b);
+    var d = a - b; return d > 0 ? d + " month" + (d === 1 ? "" : "s") + " sooner" : "Your budget’s plan only";
+  }
   function savLogHtml(g) {
     return '<form class="dplog" data-slogf="' + g.id + '"><h4>Put money in ' + esc(g.name) + '</h4><div class="dprow"><label>Amount<input name="a" inputmode="decimal" required value="' + (goalMonthly(g) ? money.format(goalMonthly(g)) : "") + '" placeholder="$0.00"></label><label>Date<input name="d" type="date" required value="' + iso(new Date()) + '"></label></div>' +
       '<fieldset class="dpsrc"><legend>Where did the money come from?</legend>' +
@@ -6871,7 +6906,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       '<div class="dpbtns"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-slog="close">Cancel</button></div></form>';
   }
   function savFunds() { return goals.filter(function (g) { return g.kind === "save"; }); }
-  function savEta(g) { var left = Math.max(0, (+g.target || 0) - (+g.current || 0)); if (!(g.target > 0)) return null; return etaMonths(left, goalMonthly(g)); }
+  var savEta = function (g) { var left = Math.max(0, (+g.target || 0) - (+g.current || 0)); if (!(g.target > 0)) return null; return etaMonths(left, goalMonthly(g)); };
   function renderSavings() {
     var v = $("savingsView"), F = savFunds();
     var h = '<h1>Savings</h1><p class="sub">Every fund you’re building, what’s in it, what goes in each month, and when each one is full.</p>';
@@ -6881,11 +6916,18 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     }
     var tot = F.reduce(function (t, g) { return t + (+g.current || 0); }, 0), mon = F.reduce(function (t, g) { return t + goalMonthly(g); }, 0);
     var left = F.reduce(function (t, g) { return t + Math.max(0, (+g.target || 0) - (+g.current || 0)); }, 0);
-    var etas = F.map(savEta), last = etas.every(function (x) { return x !== null; }) ? Math.max.apply(null, etas.concat([0])) : null;
+    var SIM = savSim(F, savPlan.extra), last = SIM.last; savEta = function (g) { var x = SIM.full[g.id]; return x === undefined ? null : x; };
     h += '<div class="cards"><div class="stat"><small>Total saved</small><b>' + money.format(tot) + "</b></div>" +
-      '<div class="stat"><small>Going in each month</small><b>' + money.format(mon) + '</b><small style="font-weight:500">planned in your budget</small></div>' +
+      '<div class="stat"><small>Going in each month</small><b id="sMon">' + money.format(mon + savPlan.extra) + '</b><small style="font-weight:500" id="sMonSub">' + (savPlan.extra ? money.format(mon) + " planned + " + money.format(savPlan.extra) + " extra" : "planned in your budget") + "</small></div>" +
       '<div class="stat"><small>Still to go</small><b>' + money.format(left) + "</b></div>" +
-      '<div class="stat"><small>Every goal reached by</small><b>' + (left <= 0 ? "Done" : last === null ? "—" : monYr(last)) + '</b><small style="font-weight:500">' + (left <= 0 ? "" : last === null ? "a goal has no monthly amount yet" : durTxt(last)) + "</small></div></div>";
+      '<div class="stat"><small>Every goal reached by</small><b id="sLast">' + (left <= 0 ? "Done" : last === null ? "—" : monYr(last)) + '</b><small style="font-weight:500" id="sLastSub">' + (left <= 0 ? "" : last === null ? "not at this rate yet" : durTxt(last)) + "</small></div></div>";
+    var smax = Math.max(savSlideMax(F), Math.ceil((savPlan.extra || 0) / 100) * 100), oNames = SIM.order.map(function (id) { return esc(goalById(id).name); });
+    h += '<div class="panel"><h2>Your fill-up plan</h2>' +
+      '<div class="dplan"><label>Extra each month, on top of your budget’s plan<input id="sExtra" inputmode="decimal" value="' + (savPlan.extra ? money.format(savPlan.extra) : "") + '" placeholder="$0.00"></label>' +
+      '<label class="dslide"><span class="sr">Slide to try a different extra amount</span><input type="range" id="sSlide" min="0" max="' + smax + '" step="10" value="' + Math.round(savPlan.extra || 0) + '"><span class="dsl"><small>$0</small><small id="sSooner">' + savSooner(F) + '</small><small>' + money.format(smax) + "</small></span></label>" +
+      '<div class="seg" role="group" aria-label="Which fund gets the extra first"><button type="button" data-sorder="safety" class="' + (savPlan.order === "safety" ? "on" : "") + '">Safety first<small>Emergency &amp; rainy day funds first</small></button><button type="button" data-sorder="quick" class="' + (savPlan.order === "quick" ? "on" : "") + '">Quick wins<small>Closest to full first</small></button></div></div>' +
+      '<p class="sub" style="margin:8px 0 0">You’ll put <b id="sTot">' + money.format(mon + savPlan.extra) + "</b> a month into savings in total." + (oNames.length ? " The extra goes to " + oNames.join(" → ") + ". When a fund is full, its monthly amount rolls into the next one." : "") + "</p>" +
+      (savPlan.extra ? '<p class="sub" style="margin:6px 0 0">This is a plan to try. To make it real, add the extra to a fund’s line in your Monthly budget.</p>' : "") + "</div>";
     h += '<div class="panel"><h2>Your funds</h2><div class="dscroll"><table class="dtable sav"><thead><tr><th>Fund</th><th>Saved</th><th>Goal</th><th>Each month</th><th>Full by</th><th></th></tr></thead><tbody>' +
       F.map(function (g) {
         var e = savEta(g), m = goalMonthly(g), full = g.target > 0 && g.current >= g.target;
@@ -6905,15 +6947,16 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     if (SP) h += savePlanHtml();
     v.innerHTML = h;
     // chart: each fund grows by its monthly amount until it reaches its goal
-    var withT = F.filter(function (g) { return g.target > 0; }), maxE = Math.max.apply(null, withT.map(function (g) { var x = savEta(g); return x === null ? 0 : x; }).concat([12]));
+    var maxE = Math.max.apply(null, F.map(function (g) { var x = savEta(g); return x === null ? 0 : x; }).concat([12]));
     var len = Math.min(120, maxE) + 1;
     var ser = F.map(function (g, i) {
-      var m = goalMonthly(g), cur = +g.current || 0, tg = +g.target || 0, vals = [];
-      for (var k = 0; k < len; k++) { var val = cur + m * k; if (tg > 0 && val >= tg) { vals.push(tg); break; } vals.push(Math.round(val * 100) / 100); }
+      var f = SIM.full[g.id], vals = (SIM.per[g.id] || []).slice(0, f !== undefined ? f + 1 : len);
+      while (vals.length < Math.min(len, f !== undefined ? f + 1 : len)) vals.push(vals[vals.length - 1]);
       return { name: g.name, color: DEBT_COLORS[i % DEBT_COLORS.length], values: vals };
     });
     $("sEachLeg").innerHTML = ser.map(function (x) { return '<span><i style="background:' + x.color + '"></i>' + esc(x.name) + "</span>"; }).join("");
     lineChart($("sEach"), ser, { label: "Each savings fund over time", xLabel: monthLabel(len), ticks: monthTicks, h: 270, noLabels: true });
+    var nt = v.querySelector("#sEach"); if (nt && nt.previousElementSibling && nt.previousElementSibling.previousElementSibling) nt.previousElementSibling.previousElementSibling.textContent = savPlan.extra ? "At what your budget plans each month, plus " + money.format(savPlan.extra) + " extra. Hover or drag across to see every balance." : "At what your budget plans each month. Hover or drag across to see every balance.";
     var maxM = Math.max.apply(null, F.map(function (g) { var x = savEta(g); return x === null ? 0 : x; }).concat([1]));
     barList($("sOrder"), F.slice().sort(function (a, b) { var x = savEta(a), y = savEta(b); return (x === null ? 1e9 : x) - (y === null ? 1e9 : y); }).map(function (g) {
       var e = savEta(g), full = g.target > 0 && g.current >= g.target, i = F.indexOf(g);
@@ -6927,7 +6970,24 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       '<label>Target date (optional)<input name="due" type="date" value="' + esc(g.due || "") + '"></label></div>' +
       '<div class="dpbtns"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-supd="close">Cancel</button></div></form>';
   }
+  function savLive() {   // while sliding: update the numbers without redrawing (so the slider keeps moving)
+    var F = savFunds(), mon = F.reduce(function (t, g) { return t + goalMonthly(g); }, 0), S = savSim(F, savPlan.extra), set = function (id, t) { var e = $(id); if (e) e.textContent = t; };
+    set("sSooner", savSooner(F)); set("sMon", money.format(mon + savPlan.extra)); set("sTot", money.format(mon + savPlan.extra));
+    set("sMonSub", savPlan.extra ? money.format(mon) + " planned + " + money.format(savPlan.extra) + " extra" : "planned in your budget");
+    set("sLast", S.last === null ? "—" : monYr(S.last)); set("sLastSub", S.last === null ? "not at this rate yet" : durTxt(S.last));
+  }
+  $("savingsView").addEventListener("input", function (e) {
+    if (e.target.id !== "sSlide") return;
+    savPlan.extra = Math.max(0, +e.target.value || 0); var x = $("sExtra"); if (x) x.value = savPlan.extra ? money.format(savPlan.extra) : "";
+    savLive(); clearTimeout(savLive._t); savLive._t = setTimeout(saveGoals, 600);
+  });
+  $("savingsView").addEventListener("change", function (e) {
+    if (e.target.id === "sExtra") { savPlan.extra = Math.max(0, Math.round(parseMoney(e.target.value) * 100) / 100); saveGoals(); renderSavings(); }
+    if (e.target.id === "sSlide") renderSavings();   // let go: redraw the chart, table and bars
+  });
   $("savingsView").addEventListener("click", function (e) {
+    var so = e.target.closest && e.target.closest("[data-sorder]");
+    if (so) { savPlan.order = so.getAttribute("data-sorder") === "quick" ? "quick" : "safety"; saveGoals(); renderSavings(); return; }
     var xu = e.target.closest && e.target.closest("[data-sxundo]");
     if (xu) {
       var gx = goalById(xu.getAttribute("data-sxundo")), xid = xu.getAttribute("data-x"), it = gx && (gx.ext || []).filter(function (z) { return z.id === xid; })[0]; if (!it) return;
