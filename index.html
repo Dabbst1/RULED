@@ -112,7 +112,7 @@ details[open] summary::after{content:"\2212"}
 details p{padding-bottom:var(--u);max-width:38em}
 
 .freecalc{display:grid;gap:4px;max-width:720px;padding:var(--u) 28px;background:var(--sheet);border:2px solid var(--ink);border-radius:4px;box-shadow:8px 8px 0 var(--blue);text-decoration:none;transition:transform .15s}
-.freecalc:hover{transform:translate(-2px,-2px)}
+.freecalc:hover{transform:none}
 .fc-tag{justify-self:start;font-size:13px;font-weight:600;line-height:24px;padding:0 10px;border-radius:99px;background:var(--hl);color:var(--blue)}
 .fc-title{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:clamp(24px,3.2vw,32px);line-height:calc(var(--u)*1.25);letter-spacing:-.02em}
 .fc-text{color:var(--muted);max-width:34em}
@@ -174,6 +174,28 @@ footer a{margin-left:20px}
 .s20{margin-top:12px;padding:10px 12px;border-radius:12px;background:#EEF4FF;border:1px solid #CFDDFB;font-size:12.5px}
 .ck{display:flex;gap:6px;margin-bottom:12px}.ck span{flex:1;height:5px;border-radius:99px;background:#E3ECFB}.ck span.on{background:var(--blue)}
 .stp{font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.try{display:inline-block;margin-left:6px;vertical-align:3px;font:700 11px 'Public Sans',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#fff;background:var(--blue);border-radius:99px;padding:2px 8px}
+.rng{-webkit-appearance:none;appearance:none;width:100%;height:8px;border-radius:99px;margin:10px 0 6px;background:linear-gradient(to right,var(--blue) 0,var(--blue) var(--p,25%),#E3ECFB var(--p,25%));cursor:pointer;outline:none}
+.rng::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 1px 6px rgba(11,31,77,.35);transition:transform .12s}
+.rng:active::-webkit-slider-thumb,.rng:focus-visible::-webkit-slider-thumb{transform:scale(1.15)}
+.rng::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 1px 6px rgba(11,31,77,.35)}
+.rng:focus-visible{box-shadow:0 0 0 4px rgba(29,78,216,.2)}
+.sl label.lab{cursor:pointer}
+.brs .br i{transition:width .25s ease}
+.fc-go{justify-self:start;background:none;border:0;padding:0;font:600 17px 'Public Sans',sans-serif;color:var(--blue);cursor:pointer}.fc-go:hover{text-decoration:underline}
+#fcBody{margin-top:8px;padding-top:16px;border-top:1px solid var(--rule);line-height:1.4}
+.fcrow{display:grid;grid-template-columns:1fr 1fr;gap:12px}.fcrow.three{grid-template-columns:repeat(3,1fr)}
+.fcrow label{display:flex;flex-direction:column;gap:6px;font-size:13.5px;font-weight:600}
+.fcrow input,.fcrow select{height:46px;padding:0 12px;font:inherit;font-size:16px;font-weight:500;border:1px solid var(--rule);border-radius:12px;background:#fff;color:var(--ink)}
+.fcrow input:focus,.fcrow select:focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(29,78,216,.15);outline:0}
+.fcrow small{font-weight:400;color:var(--muted);font-size:12px}
+.fcres{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0 4px}
+.fcres div{border-radius:12px;padding:12px;background:#F4F8FF;border:1px solid #DCE6F8}.fcres small{display:block;font-size:12px;font-weight:600;color:var(--muted)}.fcres b{display:block;font-size:20px;margin-top:2px;font-variant-numeric:tabular-nums}
+.fcres i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
+.fc-sub{font-weight:700;font-size:14px;margin:14px 0 8px}
+#fcCmp{margin-top:12px;font-size:14px}#fcCmp p{margin:4px 0}.fcbad{color:#B42318;font-weight:700}.fcok{color:#15803D;font-weight:700}
+.fc-foot{margin-top:14px;font-size:14px;color:var(--muted)}.fc-foot a{color:var(--blue);font-weight:600}
+@media (max-width:640px){.fcrow,.fcrow.three,.fcres{grid-template-columns:1fr}}
 
 /* exact numbers promise */
 .promise{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:var(--u)}
@@ -215,7 +237,7 @@ footer a{margin-left:20px}
       <div class="cta">
         <!-- MEMBERSTACK: opens the signup modal -->
         <a class="btn" id="heroCta" href="app.html#signup">Start budgeting</a>
-        <a class="btn ghost" href="50-30-20-calculator.html">Try the free calculator</a>
+        <a class="btn ghost" href="#fc" onclick="var b=document.getElementById('fcOpen');if(b&&document.getElementById('fcBody').hidden)b.click();">Try the free calculator</a>
       </div>
       <p class="fine">14 days free on the monthly plan. Cancel any time from your account page.</p>
     </div>
@@ -240,13 +262,28 @@ footer a{margin-left:20px}
   </header>
 
   <section>
-    <a class="freecalc" href="50-30-20-calculator.html">
+    <div class="freecalc" id="fc">
       <span class="fc-tag">Free &middot; no sign-up</span>
       <span class="fc-title">50/30/20 budget calculator</span>
       <span class="fc-text">Enter your take-home pay and see how much should go to needs, wants, and savings, then compare it to what you actually spend.</span>
-      <span class="fc-split" aria-hidden="true"><i style="width:50%;background:#1D4ED8"></i><i style="width:30%;background:#0EA5E9"></i><i style="width:20%;background:#16A34A"></i></span>
-      <span class="fc-go">Try it free &rarr;</span>
-    </a>
+      <span class="fc-split" aria-hidden="true" id="fcSplit"><i style="width:50%;background:#1D4ED8"></i><i style="width:30%;background:#0EA5E9"></i><i style="width:20%;background:#16A34A"></i></span>
+      <button type="button" class="fc-go" id="fcOpen" aria-expanded="false" aria-controls="fcBody">Try it free &rarr;</button>
+      <div id="fcBody" hidden>
+        <div class="fcrow">
+          <label>Take-home pay (after taxes)<input id="fcPay" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
+          <label>How often?<select id="fcFreq"><option value="12">Monthly</option><option value="26">Every 2 weeks</option><option value="52">Weekly</option><option value="24">Twice a month</option><option value="1">Yearly</option></select></label>
+        </div>
+        <div class="fcres" id="fcRes" aria-live="polite"></div>
+        <p class="fc-sub">What you actually spend each month (optional)</p>
+        <div class="fcrow three">
+          <label>Needs<input id="fcN" inputmode="decimal" autocomplete="off" placeholder="$0.00"><small>Rent, bills, groceries, gas</small></label>
+          <label>Wants<input id="fcW" inputmode="decimal" autocomplete="off" placeholder="$0.00"><small>Eating out, shopping, fun</small></label>
+          <label>Savings &amp; extra debt<input id="fcS" inputmode="decimal" autocomplete="off" placeholder="$0.00"><small>Beyond minimum payments</small></label>
+        </div>
+        <div id="fcCmp" aria-live="polite"></div>
+        <p class="fc-foot">Want this done for you every month, from your real bank transactions? <a href="app.html#signup">Start 14 days free</a> &middot; <a href="50-30-20-calculator.html">Open the full calculator</a></p>
+      </div>
+    </div>
   </section>
 
 
@@ -275,15 +312,14 @@ footer a{margin-left:20px}
         <div class="ft"><span class="tag">Debt</span><h3>The exact month you&rsquo;re debt-free.</h3>
           <p>Add your cards and loans. Payments from your bank come off the right debt on their own, your minimums set your budget&rsquo;s plan, and a slider shows how much sooner you&rsquo;re free with a little extra.</p>
           <ul><li>Avalanche or Snowball, side by side</li><li>Interest you&rsquo;ll save, to the cent</li><li>Payments made from another account stay on record too</li></ul></div>
-        <div class="card" role="img" aria-label="Debt payoff plan: $150.00 extra a month pays everything off 14 months sooner">
-          <h4>Your payoff plan</h4>
-          <div class="sl"><div class="lab"><span>Extra each month</span><span>$150.00</span></div><div class="trk"><i style="width:30%"></i><b style="left:30%"></b></div><div class="tip">14 months sooner than minimums</div></div>
-          <div class="brs">
-            <div class="br"><span>Store card</span><i style="width:28%;background:#2a78d6"></i><span>Apr 2027</span></div>
-            <div class="br"><span>Visa</span><i style="width:55%;background:#eb6834"></i><span>Nov 2027</span></div>
-            <div class="br"><span>Car loan</span><i style="width:100%;background:#1baf7a"></i><span>Sep 2028</span></div>
-          </div>
-          <p class="fine" style="margin-top:10px;line-height:1.5">Interest saved with Avalanche: <b>$1,318.46</b></p>
+        <div class="card" id="demoDebt" aria-label="Try it: drag Extra each month to see when each example debt is paid off">
+          <h4>Your payoff plan <span class="try">Try it</span></h4>
+          <div class="sl"><label class="lab" for="ddSlide"><span>Extra each month</span><span id="ddExtra">$150.00</span></label>
+            <input type="range" id="ddSlide" class="rng" min="0" max="600" step="10" value="150" aria-describedby="ddSooner">
+            <div class="tip" id="ddSooner" aria-live="polite">&nbsp;</div></div>
+          <div class="brs" id="ddBars"></div>
+          <p class="fine" style="margin-top:10px;line-height:1.5">Debt-free by <b id="ddFree">&nbsp;</b> &middot; Interest saved: <b id="ddSaved">&nbsp;</b></p>
+          <p class="fine" style="line-height:1.5;font-size:12.5px">Example debts: Store card $1,240.00 at 26.99%, Visa $3,180.00 at 22.49%, Car loan $9,600.00 at 7.90%. Avalanche plan.</p>
         </div>
       </div>
 
@@ -391,6 +427,74 @@ footer a{margin-left:20px}
   </footer>
 </div>
 
+
+<script>
+/* Landing page: a working payoff plan on three example debts. Avalanche: minimums on every debt, the extra (and any
+   paid-off debt's payment) goes to the highest rate first. Interest is worked out monthly, to the cent. */
+(function () {
+  var S = document.getElementById("ddSlide"); if (!S) return;
+  var D = [{ n: "Store card", b: 1240, r: 26.99, m: 45, c: "#2a78d6" }, { n: "Visa", b: 3180, r: 22.49, m: 95, c: "#eb6834" }, { n: "Car loan", b: 9600, r: 7.9, m: 285, c: "#1baf7a" }];
+  var money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+  var mon = function (k) { var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + k); return d.toLocaleDateString("en-US", { month: "short", year: "numeric" }); };
+  var c2 = function (x) { return Math.round(x * 100) / 100; };
+  function sim(extra) {
+    var bal = D.map(function (d) { return d.b; }), done = D.map(function () { return 0; }), interest = 0, m = 0;
+    var order = D.map(function (d, i) { return i; }).sort(function (a, b) { return D[b].r - D[a].r; });
+    while (bal.some(function (x) { return x > 0.004; }) && m < 600) {
+      m++; var pool = extra;
+      D.forEach(function (d, i) { if (bal[i] <= 0.004) { pool += d.m; return; } var it = c2(bal[i] * d.r / 1200); interest += it; bal[i] = c2(bal[i] + it); var pay = Math.min(d.m, bal[i]); bal[i] = c2(bal[i] - pay); pool += d.m - pay; });
+      order.forEach(function (i) { if (bal[i] <= 0.004 || pool <= 0.004) return; var pay = Math.min(pool, bal[i]); bal[i] = c2(bal[i] - pay); pool = c2(pool - pay); });
+      D.forEach(function (d, i) { if (!done[i] && bal[i] <= 0.004) done[i] = m; });
+    }
+    return { months: m, done: done, interest: c2(interest) };
+  }
+  var base = sim(0);
+  function draw() {
+    var x = +S.value, r = sim(x), max = Math.max.apply(null, r.done);
+    S.style.setProperty("--p", (x / +S.max * 100) + "%");
+    document.getElementById("ddExtra").textContent = money.format(x);
+    var sooner = base.months - r.months;
+    document.getElementById("ddSooner").textContent = x === 0 ? "Minimums only" : sooner > 0 ? sooner + " month" + (sooner === 1 ? "" : "s") + " sooner than minimums" : "Same as minimums";
+    document.getElementById("ddFree").textContent = mon(r.months);
+    document.getElementById("ddSaved").textContent = money.format(c2(base.interest - r.interest));
+    document.getElementById("ddBars").innerHTML = D.map(function (d, i) { return { d: d, m: r.done[i] }; }).sort(function (a, b) { return a.m - b.m; }).map(function (o) {
+      return '<div class="br"><span>' + o.d.n + '</span><i style="width:' + Math.max(6, o.m / max * 100).toFixed(1) + "%;background:" + o.d.c + '"></i><span>' + mon(o.m) + "</span></div>";
+    }).join("");
+  }
+  S.addEventListener("input", draw); draw();
+})();
+</script>
+
+<script>
+/* Landing page: the 50/30/20 calculator, right here. Pay is turned into a monthly amount, then split to the cent:
+   needs 50%, wants 30%, and savings gets whatever is left, so the three always add up exactly to your pay. */
+(function () {
+  var O = document.getElementById("fcOpen"); if (!O) return;
+  var money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+  var num = function (v) { var x = parseFloat(String(v || "").replace(/[^0-9.]/g, "")); return isFinite(x) && x > 0 ? x : 0; };
+  var c2 = function (x) { return Math.round(x * 100) / 100; };
+  var $ = function (id) { return document.getElementById(id); };
+  O.addEventListener("click", function () { var open = $("fcBody").hidden; $("fcBody").hidden = !open; O.setAttribute("aria-expanded", String(open)); O.innerHTML = open ? "Close calculator &uarr;" : "Try it free &rarr;"; if (open) $("fcPay").focus(); });
+  function draw() {
+    var pay = num($("fcPay").value), f = +$("fcFreq").value, m = c2(pay * f / 12);
+    if (!m) { $("fcRes").innerHTML = '<p class="fc-sub" style="margin:0;font-weight:500;color:var(--muted)">Type your take-home pay to see your split.</p>'; $("fcCmp").innerHTML = ""; return; }
+    var n = c2(m * 0.5), w = c2(m * 0.3), sv = c2(m - n - w);
+    var tile = function (c, l, v) { return '<div><small><i style="background:' + c + '"></i>' + l + "</small><b>" + money.format(v) + "</b></div>"; };
+    $("fcRes").innerHTML = tile("#1D4ED8", "Needs · 50%", n) + tile("#0EA5E9", "Wants · 30%", w) + tile("#16A34A", "Savings · 20%", sv) +
+      '<p style="grid-column:1/-1;font-size:13px;color:var(--muted);margin:2px 0 0">From ' + money.format(m) + " a month" + (f !== 12 ? " (" + money.format(pay) + " " + $("fcFreq").selectedOptions[0].text.toLowerCase() + ")" : "") + ".</p>";
+    var an = num($("fcN").value), aw = num($("fcW").value), as = num($("fcS").value);
+    if (!(an || aw || as)) { $("fcCmp").innerHTML = ""; return; }
+    var tot = c2(an + aw + as), sp = $("fcSplit").children, base = Math.max(tot, m);
+    [an, aw, as].forEach(function (v, i) { sp[i].style.width = (v / base * 100).toFixed(1) + "%"; });
+    var line = function (l, a, t, saving) { var d = c2(a - t); if (Math.abs(d) < 0.005) return "<p>" + l + ": " + money.format(a) + ' <span class="fcok">right on target</span></p>';
+      var good = saving ? d > 0 : d < 0; return "<p>" + l + ": " + money.format(a) + " of " + money.format(t) + ' <span class="' + (good ? "fcok" : "fcbad") + '">' + money.format(Math.abs(d)) + (d > 0 ? " over" : " under") + "</span></p>"; };
+    $("fcCmp").innerHTML = line("Needs", an, n) + line("Wants", aw, w) + line("Savings &amp; extra debt", as, sv, true) +
+      (tot > m + 0.005 ? '<p class="fcbad">You&rsquo;re spending ' + money.format(c2(tot - m)) + " more than you bring home each month.</p>" : tot < m - 0.005 ? '<p class="fcok">' + money.format(c2(m - tot)) + " a month isn&rsquo;t assigned yet. Give it a job.</p>" : "");
+  }
+  ["fcPay", "fcFreq", "fcN", "fcW", "fcS"].forEach(function (id) { $(id).addEventListener("input", draw); $(id).addEventListener("change", draw); });
+  draw();
+})();
+</script>
 <script src="account-nav.js"></script>
 </body>
 </html>
