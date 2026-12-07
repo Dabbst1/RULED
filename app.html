@@ -1507,6 +1507,8 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 .dpwho{flex-basis:100%}.dpwho input{width:100%!important;max-width:260px}
 .dpsrc{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;flex-basis:100%}.dpsrc legend{font-size:12.5px;font-weight:700;margin-bottom:4px}
 .dpsrc label{flex-direction:row!important;align-items:center;gap:8px!important;font-weight:500!important}.dpsrc small{color:var(--muted);font-weight:400}
+.dtable.sav td small{display:block;color:var(--muted);font-size:12px;font-weight:400}.glite{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.savform{padding:10px 0}
 </style>
 </head>
 <body>
@@ -1714,6 +1716,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     <div id="goalList"></div>
   </section>
   <section id="calendarView" hidden></section>
+  <section id="savingsView" hidden></section>
   <section id="debtView" hidden></section>
   <section id="bankView" hidden></section>
   <section id="moneyView" hidden></section>
@@ -1747,6 +1750,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   var TOOLS = [
     { id: "home", name: "Home", type: "home" },
     { id: "goals", name: "Goals", type: "goals" },
+    { id: "savings", name: "Savings", type: "savings", hidden: true },
     { id: "monthly-budget", name: "Monthly budget" },
     { id: "yearly-projection", name: "Annual budget", hidden: true },   // opened from Tools, next to Reports
     { id: "bills", name: "Bills", type: "bills" },
@@ -3158,7 +3162,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     show("app"); setTitle();
     scrollTab();
     var tp = tool.type;
-    $("bankprevView").hidden = tp !== "bankprev"; if ($("pvaBox") && tool.id !== "monthly-budget") $("pvaBox").hidden = true;
+    $("bankprevView").hidden = tp !== "bankprev"; $("savingsView").hidden = tp !== "savings"; if ($("pvaBox") && tool.id !== "monthly-budget") $("pvaBox").hidden = true;
     $("sheetView").hidden = !!tp; $("accountView").hidden = tp !== "account"; $("billsView").hidden = tp !== "bills"; $("homeView").hidden = tp !== "home"; $("moneyView").hidden = tp !== "money"; $("goalsView").hidden = tp !== "goals"; $("setupView").hidden = tp !== "setup"; $("receiptsView").hidden = tp !== "receipts"; $("debtView").hidden = tp !== "debt"; $("bankView").hidden = tp !== "bank"; $("calendarView").hidden = tp !== "calendar"; $("adminView").hidden = tp !== "admin";
     renderBanner(); $("logFab").hidden = tp === "setup" || tp === "account" || tp === "admin";
     var vEl = $(tp ? tp + "View" : "sheetView"); if (vEl) { vEl.classList.remove("view-in"); void vEl.offsetWidth; vEl.classList.add("view-in"); }
@@ -3168,6 +3172,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     if (tp === "receipts") { rcLoad().then(function () { if (mine === loadSeq) renderReceipts(); }); return; }
     if (tp === "bank") { bankLoad(true, true); return; }   // opening the tab asks the bank for anything new
     if (tp === "debt") { Promise.all([loadDebts(), loadGoals(), loadBudgetLeft()]).then(syncDebtGoals).then(function () { if (mine === loadSeq) renderDebt(); }); return; }
+    if (tp === "savings") { loadGoals().then(loadSavePlan).then(function () { if (mine === loadSeq) renderSavings(); return Promise.all([syncSaveGoals(), loadBudgetSavings()]); }).then(function () { if (mine === loadSeq) renderSavings(); }).catch(function () {}); return; }
     if (tp === "goals") { loadGoals().then(syncDebtGoals).then(loadSavePlan).then(function () { if (mine === loadSeq) renderGoals(); return syncSaveGoals(); }).then(function (changed) { if (mine === loadSeq && changed) renderGoals(); }); return; }
     if (tp === "calendar") { calLoad().then(function () { if (mine === loadSeq) renderCal(); }); return; }
     if (tp === "bankprev") { renderBankPreview(); return; }
@@ -6627,7 +6632,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     var pickD = k === "debt" ? debtState.debts.filter(function (x) { return x.id === $("gDebt").value; })[0] : null;
     var name = pickD ? ("Pay off " + pickD.name).slice(0, 50) : $("gName").value.trim().slice(0, 50); if (!name || goals.length >= 30) return;
     var g = { id: newId(), kind: k, name: name, start: 0, current: 0, target: 0, due: $("gDate").value || "",
-      steps: STARTERS[k].map(function (t) { return { id: newId(), t: t, done: false }; }) };
+      steps: sdOn() ? [] : STARTERS[k].map(function (t) { return { id: newId(), t: t, done: false }; }) };
     if (k === "save") { g.target = goalNum(k, $("g1").value); g.current = goalNum(k, $("g2").value); g.base = g.current; g.from = thisMonthKey(); g.fromBudget = 0; }
     if (k === "debt") {
       g.start = goalNum(k, $("g1").value); g.current = goalNum(k, $("g2").value);
@@ -6647,8 +6652,8 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       (addLine ? addSavingsLine(name) : Promise.resolve(null)).then(function (res) {
         if (res && res[0] === "full") alert("Your Monthly budget has no room for another category, so " + name + " wasn’t added there. Remove one you don’t use, then add it from Savings.");
         return syncSaveGoals();
-      }).then(function () { loadBudgetSavings(); renderGoals(); });
-    }
+      }).then(function () { loadBudgetSavings(); if (sdOn()) goTool("savings"); else renderGoals(); });
+    } else if (k === "debt" && sdOn()) goTool("debt");
   });
   /* ---------- Savings planner: how much, in what order, when you'll get there, and whether it's realistic ---------- */
   var SP = null, goalTry = {};   // this month's numbers; slider "what if" amounts per goal (not saved)
@@ -6805,15 +6810,16 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     var box = $("goalsView").querySelector('[data-ge="' + id + '"]'); if (box) box.outerHTML = goalEtaLine(g, goalTry[id], goalMonthly(g));
     var d = $("goalsView").querySelector('[data-gd="' + id + '"]'); if (d) d.textContent = goalDiffTxt(goalTry[id], goalMonthly(g));
   });
-  $("goalsView").addEventListener("click", function (e) {
-    var b = e.target.closest ? e.target.closest("[data-efadd],[data-spmove],[data-go]") : null; if (!b || !$("goalsView").contains(b)) return;
+  // the savings plan panel's buttons: on Goals, and on the Savings page in the Testing budget
+  function spClick(e, root, redraw) {
+    var b = e.target.closest ? e.target.closest("[data-efadd],[data-spmove],[data-go]") : null; if (!b || !root.contains(b)) return;
     if (b.getAttribute("data-go") && b.closest(".splan")) { var id0 = b.getAttribute("data-go"); tool = TOOLS.filter(function (x) { return x.id === id0; })[0]; navPush(id0); makeTabs(); openTool(); return; }
     if (b.getAttribute("data-efadd")) {
       b.disabled = true;
       var t = +b.getAttribute("data-efadd"), name = (SP && Object.keys(SP.names).map(function (k) { return SP.names[k]; }).filter(function (n) { return /emergency|rainy/i.test(n); })[0]) || "Emergency Fund";
-      goals.unshift({ id: newId(), kind: "save", name: name, start: 0, current: 0, target: t, due: "", base: 0, from: thisMonthKey(), fromBudget: 0, steps: STARTERS.save.map(function (x) { return { id: newId(), t: x, done: false }; }) });
+      goals.unshift({ id: newId(), kind: "save", name: name, start: 0, current: 0, target: t, due: "", base: 0, from: thisMonthKey(), fromBudget: 0, steps: sdOn() ? [] : STARTERS.save.map(function (x) { return { id: newId(), t: x, done: false }; }) });
       saveGoals();
-      (SP && SP.lines[nk(name)] !== undefined ? Promise.resolve() : addSavingsLine(name)).then(loadSavePlan).then(syncSaveGoals).then(function () { renderGoals(); });
+      (SP && SP.lines[nk(name)] !== undefined ? Promise.resolve() : addSavingsLine(name)).then(loadSavePlan).then(syncSaveGoals).then(function () { redraw(); });
       return;
     }
     if (b.getAttribute("data-spmove")) {
@@ -6824,11 +6830,89 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
         var half = Math.round(amt / 2 * 100) / 100, parts = e2.addrs.length > 1 ? [half, Math.round((amt - half) * 100) / 100] : [amt];
         parts.forEach(function (v, i) { var a = e2.addrs[i]; st.doc[a] = Math.round(((typeof st.doc[a] === "number" ? st.doc[a] : 0) + v) * 100) / 100; });
         delete st.doc.__filled; return doSave(st.key, st.doc);
-      }).then(loadSavePlan).then(syncSaveGoals).then(function () { delete goalTry[g.id]; renderGoals(); toast("<b>" + f0(amt) + " moved to " + esc(g.name) + "</b><br>It’s in this month’s Monthly budget.", "logged"); });
+      }).then(loadSavePlan).then(syncSaveGoals).then(function () { delete goalTry[g.id]; redraw(); toast("<b>" + f0(amt) + " moved to " + esc(g.name) + "</b><br>It’s in this month’s Monthly budget.", "logged"); });
     }
+  }
+  $("goalsView").addEventListener("click", function (e) { spClick(e, $("goalsView"), renderGoals); });
+  $("savingsView").addEventListener("click", function (e) { spClick(e, $("savingsView"), renderSavings); });
+  /* ---------- Savings: every savings goal as a fund, laid out like Debt (Testing budget) ---------- */
+  var savEditing = null;
+  function savFunds() { return goals.filter(function (g) { return g.kind === "save"; }); }
+  function savEta(g) { var left = Math.max(0, (+g.target || 0) - (+g.current || 0)); if (!(g.target > 0)) return null; return etaMonths(left, goalMonthly(g)); }
+  function renderSavings() {
+    var v = $("savingsView"), F = savFunds();
+    var h = '<h1>Savings</h1><p class="sub">Every fund you’re building, what’s in it, what goes in each month, and when each one is full.</p>';
+    if (!F.length) {
+      v.innerHTML = h + '<div class="panel"><h2>No savings goals yet</h2><p class="sub">Start in Goals: pick <b>Save for something</b> (an emergency fund, a rainy day fund, health savings…). It shows up here with its own line in the chart.</p><p><button type="button" class="btn" data-gotool="goals">Set a savings goal</button></p></div>' + (SP ? savePlanHtml() : "");
+      return;
+    }
+    var tot = F.reduce(function (t, g) { return t + (+g.current || 0); }, 0), mon = F.reduce(function (t, g) { return t + goalMonthly(g); }, 0);
+    var left = F.reduce(function (t, g) { return t + Math.max(0, (+g.target || 0) - (+g.current || 0)); }, 0);
+    var etas = F.map(savEta), last = etas.every(function (x) { return x !== null; }) ? Math.max.apply(null, etas.concat([0])) : null;
+    h += '<div class="cards"><div class="stat"><small>Total saved</small><b>' + money.format(tot) + "</b></div>" +
+      '<div class="stat"><small>Going in each month</small><b>' + money.format(mon) + '</b><small style="font-weight:500">planned in your budget</small></div>' +
+      '<div class="stat"><small>Still to go</small><b>' + money.format(left) + "</b></div>" +
+      '<div class="stat"><small>Every goal reached by</small><b>' + (left <= 0 ? "Done" : last === null ? "—" : monYr(last)) + '</b><small style="font-weight:500">' + (left <= 0 ? "" : last === null ? "a goal has no monthly amount yet" : durTxt(last)) + "</small></div></div>";
+    h += '<div class="panel"><h2>Your funds</h2><div class="dscroll"><table class="dtable sav"><thead><tr><th>Fund</th><th>Saved</th><th>Goal</th><th>Each month</th><th>Full by</th><th></th></tr></thead><tbody>' +
+      F.map(function (g) {
+        var e = savEta(g), m = goalMonthly(g), full = g.target > 0 && g.current >= g.target;
+        var row = "<tr" + (g.id === savEditing ? ' class="dediting"' : "") + "><td><b>" + esc(g.name) + "</b><small>" + (g.linked ? "From your budget line" + (g.fromBudget ? " · " + money.format(g.fromBudget) + " added" : "") : "Not in your budget yet") + "</small></td>" +
+          "<td>" + money.format(+g.current || 0) + "</td><td>" + (g.target > 0 ? money.format(g.target) : "—") + "</td><td>" + (m ? money.format(m) : "—") + "</td>" +
+          "<td>" + (full ? '<span class="gok">Full</span>' : !(g.target > 0) ? "Set a goal amount" : e === null ? "Not at this rate" : monYr(e)) + "</td>" +
+          '<td class="act"><button type="button" class="sm" data-supd="' + g.id + '">Update</button></td></tr>';
+        if (g.id === savEditing) row += '<tr class="dpnote"><td colspan="6">' + savFormHtml(g) + "</td></tr>";
+        return row;
+      }).join("") + "</tbody></table></div>" +
+      '<p class="sub" style="margin:8px 0 0">Money you put in a fund’s budget line is added to it automatically. <button type="button" class="linkbtn" data-gotool="goals">Add a savings goal</button></p></div>';
+    h += '<div class="panel"><h3 class="dh3" style="margin-top:0">Each fund over time</h3><p class="sub dnote">At what your budget plans each month. Hover or drag across to see every balance.</p><div class="dlegend dlegend-debts" id="sEachLeg"></div><div id="sEach"></div>' +
+      '<h3 class="dh3">When each fund is full</h3><div id="sOrder"></div></div>';
+    if (SP) h += savePlanHtml() + efSuggestHtml();
+    v.innerHTML = h;
+    // chart: each fund grows by its monthly amount until it reaches its goal
+    var withT = F.filter(function (g) { return g.target > 0; }), maxE = Math.max.apply(null, withT.map(function (g) { var x = savEta(g); return x === null ? 0 : x; }).concat([12]));
+    var len = Math.min(120, maxE) + 1;
+    var ser = F.map(function (g, i) {
+      var m = goalMonthly(g), cur = +g.current || 0, tg = +g.target || 0, vals = [];
+      for (var k = 0; k < len; k++) { var val = cur + m * k; if (tg > 0 && val >= tg) { vals.push(tg); break; } vals.push(Math.round(val * 100) / 100); }
+      return { name: g.name, color: DEBT_COLORS[i % DEBT_COLORS.length], values: vals };
+    });
+    $("sEachLeg").innerHTML = ser.map(function (x) { return '<span><i style="background:' + x.color + '"></i>' + esc(x.name) + "</span>"; }).join("");
+    lineChart($("sEach"), ser, { label: "Each savings fund over time", xLabel: monthLabel(len), ticks: monthTicks, h: 270, noLabels: true });
+    var maxM = Math.max.apply(null, F.map(function (g) { var x = savEta(g); return x === null ? 0 : x; }).concat([1]));
+    barList($("sOrder"), F.slice().sort(function (a, b) { var x = savEta(a), y = savEta(b); return (x === null ? 1e9 : x) - (y === null ? 1e9 : y); }).map(function (g) {
+      var e = savEta(g), full = g.target > 0 && g.current >= g.target, i = F.indexOf(g);
+      return { label: g.name, v: full ? 0.001 : e === null ? maxM : Math.max(e, 0.001), text: full ? "Full" : !(g.target > 0) ? "No goal amount" : e === null ? "Not at this rate" : monYr(e), tip: e ? "Full in " + durTxt(e) : "", color: DEBT_COLORS[i % DEBT_COLORS.length] };
+    }), { foot: "Bar length is how long until each fund reaches its goal at what your budget plans each month." });
+  }
+  function savFormHtml(g) {
+    return '<form class="billform savform" data-sform="' + g.id + '"><label>Fund (budget line)<select name="name">' + savingsChoicesHtml(g.name, true) + "</select></label>" +
+      '<label>Goal amount<input name="a" inputmode="decimal" autocomplete="off" value="' + (g.target ? money.format(g.target) : "") + '" placeholder="$0.00"></label>' +
+      '<label>Saved so far<input name="b" inputmode="decimal" autocomplete="off" value="' + money.format(+g.current || 0) + '"></label>' +
+      '<label>Target date (optional)<input name="due" type="date" value="' + esc(g.due || "") + '"></label>' +
+      '<div style="display:flex;gap:8px;align-items:flex-end"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-supd="close">Cancel</button></div></form>';
+  }
+  $("savingsView").addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-supd]"); if (!b) return;
+    var id = b.getAttribute("data-supd"); savEditing = id === "close" || id === savEditing ? null : id; renderSavings();
+  });
+  $("savingsView").addEventListener("submit", function (e) {
+    var f = e.target, id = f.getAttribute && f.getAttribute("data-sform"); if (!id) return; e.preventDefault();
+    var g = goalById(id); if (!g) return; var fd = f.elements, nm = fd.name.value.trim().slice(0, 50); if (!nm) return;
+    var oldName = g.name; g.name = nm; g.due = fd.due.value || "";
+    g.target = goalNum("save", fd.a.value); g.current = goalNum("save", fd.b.value); g.base = g.current - (g.fromBudget || 0);
+    savEditing = null; saveGoals();
+    if (nk(oldName) !== nk(g.name)) { g.base = g.current; g.fromBudget = 0; syncSaveGoals().then(renderSavings); } else renderSavings();
   });
   function renderGoals() {
     goalForm();
+    var gsub = $("goalsView").querySelector(".sub");
+    if (sdOn()) {
+      if (gsub) gsub.innerHTML = "Start here: set what you’re working toward. Savings goals then live in <b>Savings</b>, and debts you’re paying off live in <b>Debt</b>, with the full table and chart for each.";
+      $("savePlan").innerHTML = "";
+      $("goalList").innerHTML = goals.length ? goals.map(goalCardLite).join("") : '<p class="sub">No goals yet. Choose a type above and add your first one.</p>';
+      return;
+    }
+    if (gsub) gsub.textContent = "Pick a goal, follow the checklist, and watch your progress. Change any step to fit your plan.";
     $("savePlan").innerHTML = savePlanHtml() + efSuggestHtml();
     $("goalList").innerHTML = goals.length ? goals.map(function (g) {
       var pc = Math.round(goalPct(g) * 100), done = g.steps.filter(function (x) { return x.done; }).length, due = "";
@@ -6849,6 +6933,18 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
         }).join("") +
         '<div class="row"><input type="text" class="stepin" maxlength="120" placeholder="Add a step" data-stepin="' + g.id + '" aria-label="New step"><button class="sm" data-addstep="' + g.id + '">Add step</button></div></article>';
     }).join("") : '<p class="sub">No goals yet. Choose a type above to get a starter checklist.</p>';
+  }
+  function goalCardLite(g) {   // Goals page (Testing): progress and where it lives, no checklist
+    if (g.id === editingGoal) return editGoalHtml(g);
+    var custom = g.kind === "custom", pc = custom ? (g.done ? 100 : 0) : Math.round(goalPct(g) * 100), due = "";
+    if (g.due) { var n = daysUntil(parseD(g.due)); due = n < 0 ? "Target date passed" : n === 0 ? "Target date is today" : n + " days to go"; }
+    var where = g.kind === "save" ? '<button type="button" class="btn sm" data-gotool="savings">Open in Savings</button>' : g.kind === "debt" ? '<button type="button" class="btn sm" data-gotool="debt">Open in Debt</button>' : "";
+    var upd = g.kind === "credit" ? '<div class="row"><label for="cur' + g.id + '" class="meta">Current score</label><input type="text" id="cur' + g.id + '" inputmode="numeric" data-cur="' + g.id + '" value="' + esc(g.current) + '"></div>' : "";
+    return '<article class="goalcard"><header><div><h3>' + esc(g.name) + '</h3><div class="meta"><span class="kind">' + KIND[g.kind] + "</span>" + [goalLine(g), due].filter(Boolean).join(" · ") + "</div></div>" +
+      '<span class="gbtns"><button class="sm" data-editgoal="' + g.id + '">Edit goal</button> <button class="sm" data-delgoal="' + g.id + '">Delete goal</button></span></header>' +
+      '<div class="bar' + (pc >= 100 ? " full" : "") + '" role="progressbar" aria-valuenow="' + pc + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pc + '%"></i></div>' +
+      '<div class="meta glite">' + pc + "%" + (where ? " " + where : "") + "</div>" + upd +
+      (custom ? '<label class="chk' + (g.done ? " done" : "") + '"><input type="checkbox" data-gdone="' + g.id + '"' + (g.done ? " checked" : "") + "><span>Done</span></label>" : "") + "</article>";
   }
   function editGoalHtml(g) {
     var cr = g.kind === "credit", mv = function (v) { return esc(cr ? v : money.format(v)); }, f = "";
@@ -6896,6 +6992,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   });
   $("goalList").addEventListener("change", function (e) {
     var t = e.target, v, p;
+    if ((v = t.getAttribute("data-gdone"))) { var gq = goalById(v); if (gq) { gq.done = t.checked; saveGoals(); renderGoals(); } return; }
     if ((v = t.getAttribute("data-step"))) { p = v.split(":"); var g = goalById(p[0]); if (g) g.steps.forEach(function (x) { if (x.id === p[1]) x.done = t.checked; }); saveGoals(); renderGoals(); }
     else if ((v = t.getAttribute("data-cur"))) { var g2 = goalById(v); if (g2) { g2.current = goalNum(g2.kind, t.value); if (g2.kind === "save") g2.base = g2.current - (g2.fromBudget || 0); if (g2.kind === "debt") pushGoalToDebt(g2); saveGoals(); renderGoals(); } }
   });
@@ -9547,7 +9644,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       '<button type="button" class="ov" data-go="bills"><small>Bills</small><b>' + f0(R.bills) + "</b>" + bar(R.billsPaid, R.bills, "ok") + "<span>" + f0(R.billsPaid) + " paid" + (R.billsLeftM < 0.5 ? " · all paid" : R.mBillsDue > 0.5 ? " · " + f0(R.mBillsDue) + " still due from this pay" : " · on pace") + "</span></button>" +
       '<button type="button" class="ov" data-go="monthly-budget" data-act="1"><small>Spending</small><b>' + f0(R.spent) + " <em>of " + f0(R.spend) + "</em></b>" + bar(R.spent, R.spend, R.spent > R.spend ? "bad" : R.spend && R.spent / R.spend >= WARN_AT ? "warn" : "ok") +
         "<span" + (R.hot ? ' class="warnt"' : "") + ">" + (R.hot ? esc(R.hot.n) + " is at " + Math.round(R.hot.r * 100) + "%" : R.spend ? f0(Math.max(0, R.spend - R.spent)) + " left in the plan" : "No spending planned yet") + "</span></button>" +
-      '<button type="button" class="ov" data-go="goals"><small>Savings</small><b>' + f0(R.saved) + " <em>of " + f0(R.save) + "</em></b>" + bar(R.saved, R.save, "ok") + "<span" + (homeSaveNote(R).w ? ' class="warnt"' : "") + ">" + homeSaveNote(R).t + "</span></button></div>";
+      '<button type="button" class="ov" data-go="' + (sdOn() ? "savings" : "goals") + '"><small>Savings</small><b>' + f0(R.saved) + " <em>of " + f0(R.save) + "</em></b>" + bar(R.saved, R.save, "ok") + "<span" + (homeSaveNote(R).w ? ' class="warnt"' : "") + ">" + homeSaveNote(R).t + "</span></button></div>";
     return h;
   }
   /* ---------- Home "Needs you" (Testing budget): bank problems, bills, budget warnings, sorting and the check-in in one list ---------- */
@@ -9884,20 +9981,21 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     { id: "home", name: "Home", icon: "home", tools: ["home"] },
     { id: "budget", name: "Budget", icon: "monthly-budget", tools: ["monthly-budget", "yearly-projection", "setup"] },
     { id: "bills", name: "Bills", icon: "bills", tools: ["bills", "calendar"] },
-    { id: "goals", name: "Goals", icon: "goals", tools: ["goals", "debt"] },
+    { id: "goals", name: "Goals", icon: "goals", tools: ["goals", "savings", "debt"] },
     { id: "more", name: "More", icon: "more", tools: ["money", "bank", "bank-preview", "account", "admin", "receipts"] }
   ];
-  var SUB_NAMES = { "monthly-budget": "Monthly", "yearly-projection": "Annual", "bills": "List", "calendar": "Calendar", "goals": "Savings", "debt": "Debt", "money": "Tools", "bank": "Bank", "bank-preview": "Bank", "account": "Account", "admin": "Admin" };
+  var SUB_NAMES = { "monthly-budget": "Monthly", "yearly-projection": "Annual", "bills": "List", "calendar": "Calendar", "goals": "Savings", "savings": "Savings", "debt": "Debt", "money": "Tools", "bank": "Bank", "bank-preview": "Bank", "account": "Account", "admin": "Admin" };
   function newNav() { return true; }
-  function homeLite() { return true; }   // Home shows only "Am I okay?"; the rest lives in its own tab: live for every member
+  function homeLite() { return true; }
+  function sdOn() { return testWs(); }   // Testing budget: Goals → Savings and Debt as separate pages, no step templates   // Home shows only "Am I okay?"; the rest lives in its own tab: live for every member
   function exactOn() { return true; }   // every amount shows its exact cents, never rounded or cut off: live for every member   // Testing budget: Home shows only "Am I okay?"; the rest lives in its own tab   // 5-tab nav and Home "Needs you": live for every member
-  function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && !(t.id === "bank" && testWs()) && !(t.id === "bank-preview" && !testWs()) && !(t.adminOnly && !isAdmin()); }
+  function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && !(t.id === "bank" && testWs()) && !(t.id === "bank-preview" && !testWs()) && !(t.id === "savings" && !sdOn()) && !(t.adminOnly && !isAdmin()); }
   function navGroup(id) { return NAV_GROUPS.filter(function (g) { return g.tools.indexOf(id) >= 0; })[0] || NAV_GROUPS[0]; }
   function renderSubSeg() {
     var el = $("subSeg"); if (!el) return;
     var g = navGroup(tool.id), M = g.tools.filter(function (id) { return SUB_NAMES[id] && navOk(id); });
     if (!newNav() || M.length < 2 || M.indexOf(tool.id) < 0) { el.hidden = true; el.innerHTML = ""; return; }
-    el.innerHTML = M.map(function (id) { return '<button type="button" data-t="' + id + '"' + (id === tool.id ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + ">" + SUB_NAMES[id] + "</button>"; }).join("");
+    el.innerHTML = M.map(function (id) { return '<button type="button" data-t="' + id + '"' + (id === tool.id ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + ">" + (id === "goals" && sdOn() ? "Goals" : SUB_NAMES[id]) + "</button>"; }).join("");
     el.hidden = false;
   }
   function makeTabs() {
