@@ -1511,6 +1511,26 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 .savform{padding:10px 0}
 .pvapre{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:repeating-linear-gradient(45deg,#7fd3b2 0 6px,#a9e4cd 6px 12px)}.pvakey .k-pre{background:repeating-linear-gradient(45deg,#7fd3b2 0 4px,#a9e4cd 4px 8px)}
 .cmpearly{color:#15803D;font-weight:600}
+.dedwrap{position:sticky;left:0;max-width:min(1100px,calc(100vw - 48px));white-space:normal}.dedwrap .dform{margin:6px 0 10px;box-shadow:none}
+/* Log a payment / Put money in / Update fund: same card look as the rest of Monerem */
+.dplog{display:block!important;background:var(--card,#fff);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin:10px 0 12px;box-shadow:0 6px 20px rgba(11,31,77,.06);white-space:normal}
+.dplog h4{margin:0 0 12px;font-size:16px;font-weight:700;color:var(--ink)}
+.dplog .dprow{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.dplog label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--ink)}
+.dplog input[type=text],.dplog input[inputmode],.dplog input[type=date],.dplog select{width:100%!important;max-width:none;height:46px;padding:0 12px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);box-shadow:inset 0 1px 2px rgba(11,31,77,.05)}
+.dplog input:focus,.dplog select:focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(29,78,216,.15);outline:0}
+.dplog .dpsrc{border:0;margin:14px 0 0;padding:0;display:grid!important;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.dplog .dpsrc legend{font-size:13px;font-weight:700;margin:0 0 8px;padding:0}
+.dplog .dpsrc label{flex-direction:row!important;align-items:flex-start;gap:10px!important;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;transition:border-color .15s,background .15s}
+.dplog .dpsrc label:has(input:checked){border-color:var(--blue);background:#EEF4FF;box-shadow:0 0 0 3px rgba(29,78,216,.12)}
+.dplog .dpsrc label:has(input:disabled){opacity:.55;cursor:not-allowed}
+.dplog .dpsrc input{margin:2px 0 0;width:18px;height:18px;accent-color:var(--blue);flex:0 0 auto}
+.dplog .dpsrc span{display:flex;flex-direction:column;gap:2px}.dplog .dpsrc b{font-size:14.5px}.dplog .dpsrc small{font-weight:400;color:var(--muted);font-size:12.5px;line-height:1.35}
+.dplog .dpbtns{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}.dplog .dpbtns .btn{height:44px;padding:0 20px;border-radius:12px}
+@media (max-width:520px){.dplog .dpbtns .btn{flex:1}}
+:root[data-theme="dark"] .dplog,:root[data-theme="dark"] .dplog .dpsrc label,:root[data-theme="dark"] .dplog input,:root[data-theme="dark"] .dplog select{background:var(--card,#111a2e);color:inherit}
+:root[data-theme="dark"] .dplog .dpsrc label:has(input:checked){background:rgba(59,111,240,.16)}
+.dpnote .dplog{position:sticky;left:8px;max-width:min(720px,calc(100vw - 48px))}
 </style>
 </head>
 <body>
@@ -4358,11 +4378,11 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       all.map(function (d) {
         var po = sim.paidOff[d.id], it = monthInterest(d), inc = !debtComplete(d), bad = !inc && +d.balance > 0 && +d.min <= it + 0.005;
         return "<tr" + (d.id === debtEditing ? ' class="dediting"' : inc ? ' class="dinc"' : "") + "><td><b>" + esc(d.name) + "</b>" + (d.goalId ? ' <span class="dgoal">Goal</span>' : "") + (d.bankId ? ' <span class="dgoal dbank">Linked bank</span>' : "") + '<small>' + esc(DEBT_TYPES[d.type] || "Other") + (inc ? " · needs rate &amp; minimum" : "") + "</small></td><td>" + money.format(+d.balance || 0) + "</td><td>" + (+d.apr || 0) + "%</td><td>" + money.format(+d.min || 0) + "</td><td" + (bad ? ' class="neg"' : "") + ">" + money.format(it) + "</td><td>" + (+d.balance <= 0 ? "Paid off" : po ? monYr(po) : "—") +
-          '</td><td class="act"><button type="button" class="sm" data-debt="edit" data-id="' + d.id + '">Update</button>' + (!d.bankId ? '<button type="button" class="sm" data-dplog="' + d.id + '">Log a payment</button>' : "") + "</td></tr>" + dpRowNote(d);
+          '</td><td class="act"><button type="button" class="sm" data-debt="edit" data-id="' + d.id + '">Update</button>' + (!d.bankId ? '<button type="button" class="sm" data-dplog="' + d.id + '">Log a payment</button>' : "") + "</td></tr>" + dpRowNote(d) + (d.id === debtEditing ? '<tr class="dpnote dedrow"><td colspan="7"><div class="dedwrap">' + debtFormHtml(d) + "</div></td></tr>" : "");   // Update opens right under its own debt
       }).join("") + "</tbody></table></div></div>";
     var editing = debtEditing ? all.filter(function (x) { return x.id === debtEditing; })[0] : null;
     if (debtEditing && !editing) debtEditing = null;
-    h += debtFormHtml(editing || null);
+    h += debtFormHtml(null);   // "Add a debt" stays at the bottom; Update opens under its own row
     if (debtState.hist.length >= 2) h += '<div class="panel"><h2>Your progress</h2><div id="dHist"></div></div>';
     v.innerHTML = h;
     // charts
@@ -4419,12 +4439,11 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     return h + "</td></tr>";
   }
   function dpForm(d) {
-    return '<form class="dplog" data-dplogf="' + d.id + '"><label>Amount<input name="a" inputmode="decimal" required value="' + (+d.min ? money.format(+d.min) : "") + '" placeholder="$0.00"></label><label>Date<input name="d" type="date" required value="' + iso(new Date()) + '"></label>' +
+    return '<form class="dplog" data-dplogf="' + d.id + '"><h4>Log a payment to ' + esc(d.name) + '</h4><div class="dprow"><label>Amount<input name="a" inputmode="decimal" required value="' + (+d.min ? money.format(+d.min) : "") + '" placeholder="$0.00"></label><label>Date<input name="d" type="date" required value="' + iso(new Date()) + '"></label></div>' +
       '<fieldset class="dpsrc"><legend>Paid from?</legend>' +
-      '<label><input type="radio" name="src" value="budget" required' + (d.payCat ? "" : " disabled") + "> This budget" + (d.payCat ? " <small>counts in " + esc(d.payCat) + "</small>" : " <small>connect this debt to a budget category first</small>") + "</label>" +
-      '<label><input type="radio" name="src" value="other" required> Another account <small>not in this budget; only lowers the debt</small></label></fieldset>' +
-      '<label class="dpwho">Who paid (optional)<input name="who" maxlength="40" placeholder="e.g. my wife"></label>' +
-      '<button class="btn" type="submit">Save payment</button><button class="btn ghost" type="button" data-dplog="close">Cancel</button></form>';
+      '<label><input type="radio" name="src" value="budget" required' + (d.payCat ? "" : " disabled") + "><span><b>This budget</b>" + (d.payCat ? "<small>Counts in " + esc(d.payCat) + "</small>" : "<small>Connect this debt to a budget category first</small>") + "</span></label>" +
+      '<label><input type="radio" name="src" value="other" required><span><b>Another account</b><small>Not in this budget; only lowers the debt</small></span></label></fieldset>' +
+      '<div class="dpbtns"><button class="btn" type="submit">Save payment</button><button class="btn ghost" type="button" data-dplog="close">Cancel</button></div></form>';
   }
   var dpOpen = null;
   $("debtView").addEventListener("click", function (e) {
@@ -4544,7 +4563,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     var b = e.target.closest && e.target.closest("[data-debt],[data-plan]"); if (!b) return;
     var p = b.getAttribute("data-plan"); if (p && b.closest("#debtView")) { debtState.plan = p; saveDebts(); renderDebt(); return; }
     var a = b.getAttribute("data-debt"), id = b.getAttribute("data-id");
-    if (a === "edit") { debtEditing = id; renderDebt(); var fm = document.querySelector('form[data-dform="' + id + '"]'), f = fm && fm.querySelector("input[name=balance]"); if (fm) fm.scrollIntoView({ behavior: "smooth", block: "center" }); if (f) { f.focus({ preventScroll: true }); f.select(); } }
+    if (a === "edit") { debtEditing = id; renderDebt(); var fm = document.querySelector('form[data-dform="' + id + '"]'), f = fm && fm.querySelector("input[name=balance]"); if (fm) fm.scrollIntoView({ behavior: "smooth", block: "nearest" }); if (f) { f.focus({ preventScroll: true }); f.select(); } }
     else if (a === "cancel") { debtEditing = null; renderDebt(); }
     else if (a === "del") { if (window.confirm("Delete this debt?")) { debtState.debts.forEach(function (x) { if (x.id === id) pushDebtToGoal(x, true); }); debtState.debts = debtState.debts.filter(function (x) { return x.id !== id; }); debtEditing = null; saveDebts(); renderDebt(); } }
     else if (a === "paid") { var d = debtState.debts.filter(function (x) { return x.id === id; })[0]; if (d) { d.balance = 0; if (d.payCat && !d.bankId) dpSetBase(d, 0, iso(new Date()), "statement"); pushDebtToGoal(d); debtEditing = null; saveDebts(); renderDebt(); } }
@@ -6843,7 +6862,14 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   $("goalsView").addEventListener("click", function (e) { spClick(e, $("goalsView"), renderGoals); });
   $("savingsView").addEventListener("click", function (e) { spClick(e, $("savingsView"), renderSavings); });
   /* ---------- Savings: every savings goal as a fund, laid out like Debt (Testing budget) ---------- */
-  var savEditing = null;
+  var savEditing = null, savLogging = null;
+  function savLogHtml(g) {
+    return '<form class="dplog" data-slogf="' + g.id + '"><h4>Put money in ' + esc(g.name) + '</h4><div class="dprow"><label>Amount<input name="a" inputmode="decimal" required value="' + (goalMonthly(g) ? money.format(goalMonthly(g)) : "") + '" placeholder="$0.00"></label><label>Date<input name="d" type="date" required value="' + iso(new Date()) + '"></label></div>' +
+      '<fieldset class="dpsrc"><legend>Where did the money come from?</legend>' +
+      '<label><input type="radio" name="src" value="budget" required' + (g.linked ? "" : " disabled") + "><span><b>This budget</b>" + (g.linked ? "<small>Counts in your " + esc(g.name) + " budget line</small>" : "<small>Add " + esc(g.name) + " to your budget’s Savings first</small>") + "</span></label>" +
+      '<label><input type="radio" name="src" value="other" required><span><b>Another account</b><small>Not in this budget; only adds to this fund</small></span></label></fieldset>' +
+      '<div class="dpbtns"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-slog="close">Cancel</button></div></form>';
+  }
   function savFunds() { return goals.filter(function (g) { return g.kind === "save"; }); }
   function savEta(g) { var left = Math.max(0, (+g.target || 0) - (+g.current || 0)); if (!(g.target > 0)) return null; return etaMonths(left, goalMonthly(g)); }
   function renderSavings() {
@@ -6866,8 +6892,11 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
         var row = "<tr" + (g.id === savEditing ? ' class="dediting"' : "") + "><td><b>" + esc(g.name) + "</b><small>" + (g.linked ? "From your budget line" + (g.fromBudget ? " · " + money.format(g.fromBudget) + " added" : "") : "Not in your budget yet") + "</small></td>" +
           "<td>" + money.format(+g.current || 0) + "</td><td>" + (g.target > 0 ? money.format(g.target) : "—") + "</td><td>" + (m ? money.format(m) : "—") + "</td>" +
           "<td>" + (full ? '<span class="gok">Full</span>' : !(g.target > 0) ? "Set a goal amount" : e === null ? "Not at this rate" : monYr(e)) + "</td>" +
-          '<td class="act"><button type="button" class="sm" data-supd="' + g.id + '">Update</button></td></tr>';
-        if (g.id === savEditing) row += '<tr class="dpnote"><td colspan="6">' + savFormHtml(g) + "</td></tr>";
+          '<td class="act"><button type="button" class="sm" data-supd="' + g.id + '">Update</button><button type="button" class="sm" data-slog="' + g.id + '">Log money in</button></td></tr>';
+        var X = g.ext || [];
+        if (X.length) row += '<tr class="dpnote"><td colspan="6"><span><b>' + money.format(X.reduce(function (t, x) { return t + x.a; }, 0)) + " put in from another account</b>: " + X.slice().sort(function (p, q) { return p.d < q.d ? 1 : -1; }).slice(0, 8).map(function (x) { return money.format(x.a) + " on " + dayLbl(x.d) + (x.who ? " by " + esc(x.who) : "") + ' <button type="button" class="linkbtn dpundo" data-sxundo="' + g.id + '" data-x="' + esc(x.id) + '">Undo</button>'; }).join(", ") + " (not in your budget)</span></td></tr>";
+        if (g.id === savEditing) row += '<tr class="dpnote"><td colspan="6"><div class="dedwrap">' + savFormHtml(g) + "</div></td></tr>";
+        if (g.id === savLogging) row += '<tr class="dpnote"><td colspan="6">' + savLogHtml(g) + "</td></tr>";
         return row;
       }).join("") + "</tbody></table></div>" +
       '<p class="sub" style="margin:8px 0 0">Money you put in a fund’s budget line is added to it automatically. <button type="button" class="linkbtn" data-gotool="goals">Add a savings goal</button></p></div>';
@@ -6892,16 +6921,48 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     }), { foot: "Bar length is how long until each fund reaches its goal at what your budget plans each month." });
   }
   function savFormHtml(g) {
-    return '<form class="billform savform" data-sform="' + g.id + '"><label>Fund (budget line)<select name="name">' + savingsChoicesHtml(g.name, true) + "</select></label>" +
+    return '<form class="dplog savform" data-sform="' + g.id + '"><h4>Update ' + esc(g.name) + '</h4><div class="dprow"><label>Fund (budget line)<select name="name">' + savingsChoicesHtml(g.name, true) + "</select></label>" +
       '<label>Goal amount<input name="a" inputmode="decimal" autocomplete="off" value="' + (g.target ? money.format(g.target) : "") + '" placeholder="$0.00"></label>' +
       '<label>Saved so far<input name="b" inputmode="decimal" autocomplete="off" value="' + money.format(+g.current || 0) + '"></label>' +
-      '<label>Target date (optional)<input name="due" type="date" value="' + esc(g.due || "") + '"></label>' +
-      '<div style="display:flex;gap:8px;align-items:flex-end"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-supd="close">Cancel</button></div></form>';
+      '<label>Target date (optional)<input name="due" type="date" value="' + esc(g.due || "") + '"></label></div>' +
+      '<div class="dpbtns"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-supd="close">Cancel</button></div></form>';
   }
   $("savingsView").addEventListener("click", function (e) {
+    var xu = e.target.closest && e.target.closest("[data-sxundo]");
+    if (xu) {
+      var gx = goalById(xu.getAttribute("data-sxundo")), xid = xu.getAttribute("data-x"), it = gx && (gx.ext || []).filter(function (z) { return z.id === xid; })[0]; if (!it) return;
+      gx.ext = gx.ext.filter(function (z) { return z !== it; }); gx.base = Math.round(((+gx.base || 0) - it.a) * 100) / 100; gx.current = Math.round(((+gx.current || 0) - it.a) * 100) / 100;
+      saveGoals(); renderSavings(); return;
+    }
+    var lg = e.target.closest && e.target.closest("[data-slog]");
+    if (lg) { var lid = lg.getAttribute("data-slog"); savLogging = lid === "close" || lid === savLogging ? null : lid; savEditing = null; renderSavings(); var fi = document.querySelector("[data-slogf] input[name=a]"); if (fi) { fi.focus(); fi.select(); } return; }
     var b = e.target.closest && e.target.closest("[data-supd]"); if (!b) return;
-    var id = b.getAttribute("data-supd"); savEditing = id === "close" || id === savEditing ? null : id; renderSavings();
+    var id = b.getAttribute("data-supd"); savEditing = id === "close" || id === savEditing ? null : id; savLogging = null; renderSavings();
   });
+  // Log money in: from this budget (one entry in the fund's budget line, so it's counted once) or from another account (only adds to the fund)
+  $("savingsView").addEventListener("submit", function (e) {
+    var f = e.target, id = f.getAttribute && f.getAttribute("data-slogf"); if (!id) return; e.preventDefault(); e.stopImmediatePropagation();
+    var g = goalById(id), amt = Math.round(parseMoney(f.elements.a.value) * 100) / 100, day = f.elements.d.value, src = (f.querySelector("input[name=src]:checked") || {}).value;
+    if (!g || !(amt > 0) || !day || !src) return;
+    var who = (f.elements.who && f.elements.who.value || "").trim().slice(0, 40);
+    if (src === "other") {
+      var x = { id: "x-" + Date.now().toString(36), a: amt, d: day }; if (who) x.who = who;
+      (g.ext = g.ext || []).push(x); g.base = Math.round(((+g.base || 0) + amt) * 100) / 100; g.current = Math.round(((+g.current || 0) + amt) * 100) / 100;
+      savLogging = null; saveGoals(); renderSavings();
+      toast("<b>" + money.format(amt) + " added to " + esc(g.name) + ".</b><br>From another account, so nothing was added to your budget.", "logged"); return;
+    }
+    f.querySelector("button[type=submit]").disabled = true;
+    var dt = parseD(day) || new Date(), col = dt.getDate() <= 15 ? 0 : 1, bm = bankMatch(amt, dt, "out");
+    var done = function (msg) { savLogging = null; syncSaveGoals().then(function () { renderSavings(); toast(msg, "logged"); }); };
+    if (bm && bm.e && nk(bm.e.cat || "") === nk(g.name)) { done("<b>Already in from your bank.</b><br>" + money.format(bm.e.a) + " on " + dayLbl(bm.e.d) + " is already counted in " + esc(g.name) + "."); return; }
+    rcMonthState(dt.getFullYear(), dt.getMonth()).then(function (s2) {
+      var where = rcApply(s2, g.name, col, amt, 1); if (where === null) throw new Error("nocat");
+      delete s2.doc.__filled;
+      spendPut({ id: "m-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d: iso(dt), s: "Put in " + g.name, raw: "", dir: "out", a: amt, key: s2.key, col: col, src: "manual", kind: "ex", cat: g.name });
+      return Promise.all([doSave(s2.key, s2.doc), spendSave()]);
+    }).then(function () { done("<b>" + money.format(amt) + " put in " + esc(g.name) + ".</b><br>Counted once, in your " + esc(g.name) + " budget line."); })
+      .catch(function () { f.querySelector("button[type=submit]").disabled = false; toast("<b>Couldn’t save that.</b><br>Check that " + esc(g.name) + " is in your budget’s Savings section.", "warn"); });
+  }, true);
   $("savingsView").addEventListener("submit", function (e) {
     var f = e.target, id = f.getAttribute && f.getAttribute("data-sform"); if (!id) return; e.preventDefault();
     var g = goalById(id); if (!g) return; var fd = f.elements, nm = fd.name.value.trim().slice(0, 50); if (!nm) return;
