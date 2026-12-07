@@ -111,7 +111,7 @@ summary::after{content:"+";float:right;font-size:22px}
 details[open] summary::after{content:"\2212"}
 details p{padding-bottom:var(--u);max-width:38em}
 
-.freecalc{display:grid;gap:4px;max-width:720px;padding:var(--u) 28px;background:var(--sheet);border:2px solid var(--ink);border-radius:4px;box-shadow:8px 8px 0 var(--blue);text-decoration:none;transition:transform .15s}
+.freecalc{scroll-margin-top:24px;display:grid;gap:4px;max-width:720px;padding:var(--u) 28px;background:var(--sheet);border:2px solid var(--ink);border-radius:4px;box-shadow:8px 8px 0 var(--blue);text-decoration:none;transition:transform .15s}
 .freecalc:hover{transform:none}
 .fc-tag{justify-self:start;font-size:13px;font-weight:600;line-height:24px;padding:0 10px;border-radius:99px;background:var(--hl);color:var(--blue)}
 .fc-title{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:clamp(24px,3.2vw,32px);line-height:calc(var(--u)*1.25);letter-spacing:-.02em}
@@ -194,8 +194,16 @@ footer a{margin-left:20px}
 .fcres i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
 .fc-sub{font-weight:700;font-size:14px;margin:14px 0 8px}
 #fcCmp{margin-top:12px;font-size:14px}#fcCmp p{margin:4px 0}.fcbad{color:#B42318;font-weight:700}.fcok{color:#15803D;font-weight:700}
-.fc-foot{margin-top:14px;font-size:14px;color:var(--muted)}.fc-foot a{color:var(--blue);font-weight:600}
-@media (max-width:640px){.fcrow,.fcrow.three,.fcres{grid-template-columns:1fr}}
+.fc-foot{margin-top:14px;font-size:14px;line-height:1.55;color:var(--muted)}.fc-foot a{color:var(--blue);font-weight:600}
+@media (max-width:640px){.fcrow,.fcrow.three,.fcres{grid-template-columns:minmax(0,1fr)}}
+.fcrow.pcgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fcrow label[hidden]{display:none}.fcrow>*{min-width:0}.fcrow input,.fcrow select{width:100%;min-width:0}.freecalc>*,#fcBody>*,#pcBody>*{min-width:0}.freecalc{min-width:0;max-width:100%}
+.pctake{margin:18px 0 6px;padding:16px;border-radius:14px;background:linear-gradient(135deg,#1D4ED8,#3B6FF0);color:#fff}
+.pctake small{display:block;font-size:12px;font-weight:600;opacity:.85;letter-spacing:.03em}.pctake b{display:block;font-family:'Bricolage Grotesque',sans-serif;font-size:36px;line-height:1.15;letter-spacing:-.02em}.pctake span{display:block;font-size:13.5px;line-height:1.45;opacity:.92;margin-top:4px}
+.pcstack{display:flex;height:12px;border-radius:99px;overflow:hidden;margin:12px 0 10px;background:#E3ECFB}.pcstack i{display:block;height:100%}
+.pcrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #EEF2FA;font-size:14px}.pcrow i{flex:0 0 10px;height:10px;border-radius:3px}.pcrow span{flex:1}.pcrow b{font-variant-numeric:tabular-nums}
+.pcsum{margin-top:12px;font-size:14px;line-height:1.5;color:var(--ink)}
+@media (max-width:860px){.fcrow.pcgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-width:640px){.fcrow.pcgrid{grid-template-columns:minmax(0,1fr)}}
 
 /* exact numbers promise */
 .promise{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:var(--u)}
@@ -223,8 +231,8 @@ footer a{margin-left:20px}
       <a class="hide-sm" href="#tour">See it</a>
       <a class="hide-sm" href="#inside">What&rsquo;s inside</a>
       <a class="hide-sm" href="#pricing">Pricing</a>
-      <a class="hide-sm" href="50-30-20-calculator.html">Free calculator</a>
-      <a class="hide-sm" href="paycheck-calculator.html">Paycheck calculator</a>
+      <a class="hide-sm" href="#fc" data-calc="fc">Free calculator</a>
+      <a class="hide-sm" href="#pc" data-calc="pc">Paycheck calculator</a>
       <!-- Log in goes to the tool page, which shows the login box -->
       <a href="app.html" id="navLogin">Log in</a>
     </div>
@@ -237,7 +245,7 @@ footer a{margin-left:20px}
       <div class="cta">
         <!-- MEMBERSTACK: opens the signup modal -->
         <a class="btn" id="heroCta" href="app.html#signup">Start budgeting</a>
-        <a class="btn ghost" href="#fc" onclick="var b=document.getElementById('fcOpen');if(b&&document.getElementById('fcBody').hidden)b.click();">Try the free calculator</a>
+        <a class="btn ghost" href="#fc" data-calc="fc">Try the free calculator</a>
       </div>
       <p class="fine">14 days free on the monthly plan. Cancel any time from your account page.</p>
     </div>
@@ -286,6 +294,32 @@ footer a{margin-left:20px}
     </div>
   </section>
 
+
+
+  <section style="padding-top:calc(var(--u)*1.5)">
+    <div class="freecalc" id="pc">
+      <span class="fc-tag">Free &middot; no sign-up</span>
+      <span class="fc-title">Paycheck calculator</span>
+      <span class="fc-text">See what actually lands in your account each payday after federal tax, Social Security, Medicare, state tax, 401(k) and insurance.</span>
+      <button type="button" class="fc-go" id="pcOpen" aria-expanded="false" aria-controls="pcBody">Try it free &rarr;</button>
+      <div id="pcBody" hidden>
+        <div class="fcrow pcgrid">
+          <label>I&rsquo;m paid<select id="pcMode"><option value="salary">A yearly salary</option><option value="hourly">By the hour</option></select></label>
+          <label id="pcSalL">Yearly salary<input id="pcGross" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
+          <label id="pcHrL" hidden>Hourly pay<input id="pcHourly" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
+          <label id="pcHsL" hidden>Hours a week<input id="pcHours" inputmode="decimal" autocomplete="off" placeholder="40"></label>
+          <label>Paid<select id="pcFreq"><option value="weekly">Every week</option><option value="biweekly" selected>Every 2 weeks</option><option value="semimonthly">Twice a month</option><option value="monthly">Once a month</option></select></label>
+          <label>Filing as<select id="pcStatus"><option value="single">Single</option><option value="married">Married, filing together</option></select></label>
+          <label>401(k) %<input id="pcK" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+          <label>Insurance per paycheck<input id="pcIns" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
+          <label>State<select id="pcState"><option value="none">No state income tax (like Florida or Texas)</option><option value="other">A state with income tax</option></select></label>
+          <label id="pcRateL" hidden>State tax rate (%)<input id="pcRate" inputmode="decimal" autocomplete="off" placeholder="5"></label>
+        </div>
+        <div id="pcRes" aria-live="polite"></div>
+        <p class="fc-foot">An estimate using this year&rsquo;s federal tax brackets; your employer&rsquo;s numbers may differ slightly. Want Monerem to plan your budget around your real paychecks? <a href="app.html#signup">Start 14 days free</a></p>
+      </div>
+    </div>
+  </section>
 
   <section id="tour">
     <h2>What Monerem looks like</h2>
@@ -493,6 +527,41 @@ footer a{margin-left:20px}
   }
   ["fcPay", "fcFreq", "fcN", "fcW", "fcS"].forEach(function (id) { $(id).addEventListener("input", draw); $(id).addEventListener("change", draw); });
   draw();
+})();
+</script>
+
+<script src="paycheck.js"></script>
+<script>
+/* Landing page: the paycheck calculator, right here (same math as the full calculator page, paycheck.js). */
+(function () {
+  var O = document.getElementById("pcOpen"); if (!O || !window.MoneremPay) return;
+  var $ = function (id) { return document.getElementById(id); }, money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+  var num = function (v) { var x = parseFloat(String(v || "").replace(/[^0-9.]/g, "")); return isFinite(x) ? x : 0; };
+  var c2 = function (x) { return Math.round(x * 100) / 100; };
+  var FT = { weekly: "every week", biweekly: "every 2 weeks", semimonthly: "twice a month", monthly: "each month" };
+  O.addEventListener("click", function () { var open = $("pcBody").hidden; $("pcBody").hidden = !open; O.setAttribute("aria-expanded", String(open)); O.innerHTML = open ? "Close calculator &uarr;" : "Try it free &rarr;"; if (open) (($("pcMode").value === "hourly") ? $("pcHourly") : $("pcGross")).focus(); });
+  function run() {
+    var mode = $("pcMode").value, st = $("pcState").value;
+    $("pcSalL").hidden = mode !== "salary"; $("pcHrL").hidden = $("pcHsL").hidden = mode !== "hourly"; $("pcRateL").hidden = st !== "other";
+    var gross = mode === "hourly" ? num($("pcHourly").value) * (num($("pcHours").value) || 40) * 52 : num($("pcGross").value);
+    if (!(gross > 0)) { $("pcRes").innerHTML = '<p class="fc-sub" style="margin:14px 0 0;font-weight:500;color:var(--muted)">Type your pay to see your paycheck.</p>'; return; }
+    var r = MoneremPay.calc({ gross: gross, status: $("pcStatus").value, freq: $("pcFreq").value, k401Pct: num($("pcK").value), insPerCheck: num($("pcIns").value), stateRate: st === "other" ? num($("pcRate").value) : 0 }), C = r.check, m = c2(C.take * r.checksPerYear / 12);   // a month of the paycheck shown
+    var parts = [["Take-home pay", C.take, "#1D4ED8"], ["Federal income tax", C.fed, "#E34948"], ["Social Security & Medicare", c2(C.ss + C.med), "#EB6834"], ["State income tax", C.state, "#EDA100"], ["401(k) (yours to keep)", C.k401, "#16A34A"], ["Insurance", C.ins, "#6250D6"]].filter(function (x) { return x[1] > 0.004; });
+    var n = c2(m * 0.5), w = c2(m * 0.3), sv = c2(m - n - w);
+    $("pcRes").innerHTML = '<div class="pctake"><small>YOUR TAKE-HOME PAY</small><b>' + money.format(C.take) + "</b><span>Paid " + FT[$("pcFreq").value] + ", out of " + money.format(C.gross) + " before taxes &middot; " + money.format(m) + " a month to budget with</span></div>" +
+      '<div class="pcstack" aria-hidden="true">' + parts.map(function (x) { return '<i style="flex:' + x[1] + ";background:" + x[2] + '"></i>'; }).join("") + "</div>" +
+      parts.map(function (x) { return '<div class="pcrow"><i style="background:' + x[2] + '"></i><span>' + x[0] + "</span><b>" + money.format(x[1]) + "</b></div>"; }).join("") +
+      '<p class="pcsum">Your tax bracket is ' + Math.round(r.bracket * 100) + "%, but " + (Math.round(r.effective * 1000) / 10) + "% of your pay goes to taxes overall. With the 50/30/20 rule, " + money.format(m) + " a month is <b>" + money.format(n) + "</b> for needs, <b>" + money.format(w) + "</b> for wants and <b>" + money.format(sv) + "</b> for savings.</p>";
+  }
+  ["pcMode", "pcGross", "pcHourly", "pcHours", "pcFreq", "pcStatus", "pcK", "pcIns", "pcState", "pcRate"].forEach(function (id) { $(id).addEventListener("input", run); $(id).addEventListener("change", run); });
+  run();
+})();
+/* Links to a calculator scroll to it and open it */
+(function () {
+  function go(id, smooth) { var card = document.getElementById(id), btn = document.getElementById(id + "Open"), body = document.getElementById(id + "Body"); if (!card) return;
+    if (btn && body && body.hidden) btn.click(); card.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" }); }
+  document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("[data-calc]"); if (!a) return; e.preventDefault(); go(a.getAttribute("data-calc"), true); history.replaceState(null, "", "#" + a.getAttribute("data-calc")); });
+  var h = location.hash.slice(1); if (h === "fc" || h === "pc") setTimeout(function () { go(h, false); }, 50);
 })();
 </script>
 <script src="account-nav.js"></script>
