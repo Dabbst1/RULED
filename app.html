@@ -3202,7 +3202,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
         if (!saved && setup && setup.done) { var r = metaFromSetup(layout, setup); meta = r.meta; Object.keys(r.toggles).forEach(function (a) { inputs[a] = r.toggles[a]; }); }
         applySaved(saved);
       }
-      build(); var trimmed = trimFutureActual(); fillInputs(); buildRowsPanel(); run(); histReset();
+      build(); var trimmed = trimFutureActual(); fillInputs(); buildRowsPanel(); run(); histReset(); minPlanSheet(mine);
       if ((x.d && x.d.any) || trimmed) scheduleSave();
       if (trimmed) setStatus("Removed " + money.format(trimmed) + " from " + MONTHS[Number($("selMonth").value) - 1] + "’s Actual. That month hasn’t happened yet, so only payments you chose to count in it stay.");
       copyOffer(!!x.d && !x.d.any, mine);   // empty new month (the Annual budget didn't fill it)
@@ -4002,7 +4002,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     if (h.length && h[h.length - 1].d === today) h[h.length - 1].t = tot; else h.push({ d: today, t: tot });
     if (h.length > 400) h.splice(0, h.length - 400);
     clearTimeout(debtTimer);
-    debtTimer = setTimeout(function () { doSave("debts", { __debts: debtState.debts, __extra: debtState.extra, __plan: debtState.plan, __hist: debtState.hist, __pays: debtState.pays || {}, __learn: debtState.learn || {} }); }, 400);
+    debtTimer = setTimeout(function () { minPlanPush(); doSave("debts", { __debts: debtState.debts, __extra: debtState.extra, __plan: debtState.plan, __hist: debtState.hist, __pays: debtState.pays || {}, __learn: debtState.learn || {} }); }, 400);
   }
   /* ---------- Debt payments: one payment counts in the budget AND lowers the debt ----------
      A debt can be connected to a budget category (Credit Cards, Student Loan Payment…). Every payment in that category
@@ -4089,6 +4089,54 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       dpPays()[id] = d.id; saveDebts();
       return Promise.all([doSave(s.key, s.doc), spendSave()]).then(function () { return {}; });
     });
+  }
+  /* ---------- Minimum payments set the plan ----------
+     Every debt's minimum payment adds up into the Plan of the category its payments come from (cards with no category: Credit Cards).
+     Add a card with a $10.00 minimum and Credit Cards' plan goes from $300.00 to $310.00, this month and every month after.
+     Paid-off debts (balance $0.00) drop out. Only one half of the month changes, by exactly the difference. */
+  function minPlanTotals() {
+    var T = {};
+    debtState.debts.forEach(function (d) {
+      var cat = d.payCat || (d.type === "card" ? "Credit Cards" : ""), m = Math.round((+d.min || 0) * 100) / 100;
+      if (!cat || !(m > 0) || !((+d.balance || 0) > 0)) return;
+      var k = nk(cat); T[k] = { name: cat, t: Math.round(((T[k] ? T[k].t : 0) + m) * 100) / 100 };
+    });
+    return T;
+  }
+  function minPlanSplit(b, c, t) {   // [first half, second half] adding up to t, moving only one half
+    b = +b || 0; c = +c || 0;
+    if (Math.abs(b + c - t) < 0.005) return null;
+    if (c === 0 || b >= c) { var nb = Math.round((t - c) * 100) / 100; return nb >= 0 ? [nb, c] : [0, t]; }
+    var nc = Math.round((t - b) * 100) / 100; return nc >= 0 ? [b, nc] : [t, 0];
+  }
+  function minPlanOk(key) { var n = new Date(); return /^monthly-budget:\d{4}-\d{2}$/.test(key || "") && key >= monthKeyOf(new Date(n.getFullYear(), n.getMonth(), 1)); }
+  function minPlanDoc(cats, doc) {   // cats: [{name, addrs:[B,C]}]; doc: plan values by address. Returns true if it changed.
+    var T = minPlanTotals(), ch = false, seen = {};
+    cats.forEach(function (c) {
+      var k = nk(c.name); if (seen[k] || !c.addrs || c.addrs.length < 2) return; seen[k] = 1;
+      var want = T[k] ? T[k].t : null; if (want === null) return;   // a category no debt points to is left alone
+      var sp = minPlanSplit(doc[c.addrs[0]], doc[c.addrs[1]], want); if (!sp) return;
+      doc[c.addrs[0]] = sp[0]; doc[c.addrs[1]] = sp[1]; ch = true;
+    });
+    return ch;
+  }
+  function minPlanPush() {   // the debts changed: update this month's plan (later months update when they're opened)
+    if (!debtLoaded) return Promise.resolve();
+    var n = new Date();
+    return rcMonthState(n.getFullYear(), n.getMonth()).then(function (st) {
+      if (!minPlanDoc(st.cats, st.doc)) return;
+      delete st.doc.__filled;
+      return doSave(st.key, st.doc).then(function () { refreshOpenMonth([st.key]); });
+    }).catch(function () {});
+  }
+  function minPlanSheet(mine) {   // the Monthly table opened on this month or a later one: bring its plan in line
+    if (!layout || layout.id !== "monthly-budget" || !minPlanOk(storageKey())) return;
+    loadDebts().then(function () {
+      if (mine !== loadSeq || !minPlanOk(storageKey())) return;
+      var cats = [];
+      (layout.rows || []).forEach(function (r) { if (r && r.cells && r.cells.B && r.cells.C && r.cells.B.k === "input" && r.cells.C.k === "input") cats.push({ name: meta.labels[r.row] || r.label, addrs: [r.cells.B.a, r.cells.C.a] }); });
+      if (minPlanDoc(cats, inputs)) { fillInputs(); run(); scheduleSave(); }
+    }).catch(function () {});
   }
   function monthInterest(d) { return (+d.balance || 0) * (+d.apr || 0) / 1200; }
 
@@ -4256,6 +4304,8 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     var mins = ds.reduce(function (a, d) { return a + (+d.min || 0); }, 0), intNow = ds.reduce(function (a, d) { return a + monthInterest(d); }, 0);
     var start = debtState.hist.length ? Math.max.apply(null, debtState.hist.map(function (x) { return x.t; })) : tot, paid = Math.max(0, start - tot);
     var h = '<h1>Debt</h1><p class="sub">Track what you owe, choose a payoff plan, and see the date you’ll be debt-free.</p>';
+    var MPT = minPlanTotals(), mpk = Object.keys(MPT);
+    if (mpk.length) h += '<p class="sub mpnote">Your minimum payments set your budget’s plan automatically: ' + mpk.map(function (k) { return "<b>" + esc(MPT[k].name) + " " + money.format(MPT[k].t) + "</b> a month"; }).join(", ") + ". Add a debt or change a minimum and the plan follows.</p>";
     var asks = dpAsks();
     if (asks.length) h += '<div class="panel dpask"><h2>Which debt was this for? <small>' + asks.length + "</small></h2>" + asks.map(function (e) {
       return '<div class="dpq"><p><b>' + esc(e.s || "Payment") + " · " + money.format(e.a) + "</b><span>" + dayLbl(e.d) + " · " + esc(e.cat) + "</span></p><div>" +
