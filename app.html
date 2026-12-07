@@ -6749,6 +6749,24 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     return '<p class="greal"><b>This date isn’t realistic with your budget.</b> It needs ' + f0(need) + " a month, but your budget can only give it about " + f0(avail) + (SP.movable > 0 ? " (" + f0(planM) + " planned + " + f0(SP.movable) + " you could free up)" : SP.freeNow < -0.5 ? " because your budget is already over" : "") + ". " +
       (real === null ? "Free up money in your budget first." : "A realistic date is <b>" + monYr(real) + "</b>, or lower the goal amount.") + "</p>";
   }
+  // the order to save in: starter emergency fund → high-interest debt → full emergency fund → other goals
+  function saveStepsHtml() {
+    if (!SP) return "";
+    var h = "", ef = goals.filter(isEF)[0], efSaved = ef ? ef.current : 0, threeMo = Math.max(1000, Math.round(SP.exp * 3 / 100) * 100);
+    var hi = (debtState.debts || []).filter(function (d) { return +d.balance > 0 && +d.apr >= 8; }).sort(function (a, b) { return b.apr - a.apr; });
+    var steps = [
+      { t: "Starter emergency fund of $1,000", s: "Covers a surprise bill so it doesn’t go on a card.", done: efSaved >= 1000 },
+    ];
+    if (hi.length) steps.push({ t: "Pay down high-interest debt", s: "Your " + esc(hi[0].name) + " charges " + (+hi[0].apr) + "%. Extra money saves more there than in savings. Your Debt tab has the plan.", done: false, go: "debt" });
+    steps.push({ t: "Full emergency fund: 3 months of expenses, " + f0(threeMo), s: "Based on your planned expenses of " + f0(SP.exp) + " a month. Six months (" + f0(threeMo * 2) + ") is even safer.", done: efSaved >= threeMo });
+    var others = goals.filter(function (g) { return g.kind === "save" && !isEF(g); }).map(function (g) { return esc(g.name); });
+    steps.push({ t: "Then your other goals", s: others.length ? others.slice(0, 3).join(", ") + (others.length > 3 ? " and more" : "") + "." : "A car, a trip, a down payment, retirement.", done: false });
+    var now = -1; steps.forEach(function (x, i) { if (now < 0 && !x.done) now = i; });
+    h += '<div class="spsteps">' + steps.map(function (x, i) {
+      return '<div class="step' + (x.done ? " done" : "") + '"><div class="tick">' + (x.done ? "&#10003;" : i + 1) + '</div><div class="st">' + x.t + (i === now ? ' <em class="spnow">Now</em>' : "") + "<span>" + x.s + "</span></div>" + (x.go && i === now ? '<button data-go="' + x.go + '">Open Debt</button>' : "") + "</div>";
+    }).join("") + "</div>";
+    return h;
+  }
   // the panel at the top of Goals
   function savePlanHtml() {
     if (!SP || !(SP.inc > 0)) return '<div class="panel splan"><h2>Your savings plan</h2><p class="sub">Add your pay and expenses in the Monthly budget and this will show how much to save, in what order, and when you’ll reach each goal.</p><p><button class="linkbtn" data-go="monthly-budget">Open Monthly budget</button></p></div>';
@@ -6777,18 +6795,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
         '<div class="spmmath"><span>' + f0(M.left) + " in hand</span><span>+ " + f0(M.comingIn) + " still coming</span><span>− " + f0(M.billsLeft) + " bills left</span><span>− " + f0(M.flexLeft) + " planned spending left</span><span>− " + f0(M.cushion) + " cushion</span></div>" +
         (M.room.length ? '<p class="sub" style="margin:8px 0 0">Want more? ' + M.room.map(function (r) { var half = Math.floor(r.left / 2 / 5) * 5; return "Spending " + f0(half) + " less on <b>" + esc(r.n) + "</b> adds " + f0(half); }).join(" · ") + ".</p>" : "") + "</div>";
     }
-    // the order to save in
-    var steps = [
-      { t: "Starter emergency fund of $1,000", s: "Covers a surprise bill so it doesn’t go on a card.", done: efSaved >= 1000 },
-    ];
-    if (hi.length) steps.push({ t: "Pay down high-interest debt", s: "Your " + esc(hi[0].name) + " charges " + (+hi[0].apr) + "%. Extra money saves more there than in savings. Your Debt tab has the plan.", done: false, go: "debt" });
-    steps.push({ t: "Full emergency fund: 3 months of expenses, " + f0(threeMo), s: "Based on your planned expenses of " + f0(SP.exp) + " a month. Six months (" + f0(threeMo * 2) + ") is even safer.", done: efSaved >= threeMo });
-    var others = goals.filter(function (g) { return g.kind === "save" && !isEF(g); }).map(function (g) { return esc(g.name); });
-    steps.push({ t: "Then your other goals", s: others.length ? others.slice(0, 3).join(", ") + (others.length > 3 ? " and more" : "") + "." : "A car, a trip, a down payment, retirement.", done: false });
-    var now = -1; steps.forEach(function (x, i) { if (now < 0 && !x.done) now = i; });
-    h += '<div class="spsteps">' + steps.map(function (x, i) {
-      return '<div class="step' + (x.done ? " done" : "") + '"><div class="tick">' + (x.done ? "&#10003;" : i + 1) + '</div><div class="st">' + x.t + (i === now ? ' <em class="spnow">Now</em>' : "") + "<span>" + x.s + "</span></div>" + (x.go && i === now ? '<button data-go="' + x.go + '">Open Debt</button>' : "") + "</div>";
-    }).join("") + "</div>";
+    if (!sdOn()) h += saveStepsHtml();   // the order to save in: on Goals instead
     // put unassigned money to work
     var tgt = ef && ef.current < threeMo ? ef : goals.filter(function (g) { return g.kind === "save" && g.target > g.current; })[0];
     if (SP.movable >= 25 && !warns.length && tgt && SP.lines[nk(tgt.name)] !== undefined) {
@@ -6866,7 +6873,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       '<p class="sub" style="margin:8px 0 0">Money you put in a fund’s budget line is added to it automatically. <button type="button" class="linkbtn" data-gotool="goals">Add a savings goal</button></p></div>';
     h += '<div class="panel"><h3 class="dh3" style="margin-top:0">Each fund over time</h3><p class="sub dnote">At what your budget plans each month. Hover or drag across to see every balance.</p><div class="dlegend dlegend-debts" id="sEachLeg"></div><div id="sEach"></div>' +
       '<h3 class="dh3">When each fund is full</h3><div id="sOrder"></div></div>';
-    if (SP) h += savePlanHtml() + efSuggestHtml();
+    if (SP) h += savePlanHtml();
     v.innerHTML = h;
     // chart: each fund grows by its monthly amount until it reaches its goal
     var withT = F.filter(function (g) { return g.target > 0; }), maxE = Math.max.apply(null, withT.map(function (g) { var x = savEta(g); return x === null ? 0 : x; }).concat([12]));
@@ -6908,7 +6915,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     var gsub = $("goalsView").querySelector(".sub");
     if (sdOn()) {
       if (gsub) gsub.innerHTML = "Start here: set what you’re working toward. Savings goals then live in <b>Savings</b>, and debts you’re paying off live in <b>Debt</b>, with the full table and chart for each.";
-      $("savePlan").innerHTML = "";
+      $("savePlan").innerHTML = SP ? '<div class="panel splan"><h2>Your order of goals</h2><p class="sub">What to work on first, based on your budget and debts.</p>' + saveStepsHtml() + "</div>" + efSuggestHtml() : "";   // the step-by-step order (emergency fund → high-interest debt → …) lives on Goals
       $("goalList").innerHTML = goals.length ? goals.map(goalCardLite).join("") : '<p class="sub">No goals yet. Choose a type above and add your first one.</p>';
       return;
     }
