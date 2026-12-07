@@ -1535,6 +1535,15 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 .s20{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0 0;padding:12px 14px;border-radius:12px;background:#EEF4FF;border:1px solid #CFDDFB;font-size:14px;line-height:1.45}
 :root[data-theme="dark"] .s20{background:rgba(59,111,240,.14);border-color:rgba(59,111,240,.35)}
 .dtable.sav td b+small{display:block}.fhint{font-weight:400;color:var(--muted);font-size:12px}
+.mlchips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 12px}.mlchips button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 14px;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer}
+.mlchips button b{margin-left:4px;color:var(--muted)}.mlchips button.on{background:var(--blue);border-color:var(--blue);color:#fff}.mlchips button.on b{color:#DCE6FF}
+.mllist{display:grid;gap:8px;max-height:560px;overflow:auto;padding-right:2px}
+.mlrow{display:grid;grid-template-columns:1fr auto;gap:4px 12px;text-align:left;width:100%;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font:inherit;color:var(--ink);cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.mlrow:hover,.mlrow:focus-visible{border-color:var(--blue);box-shadow:0 0 0 3px rgba(29,78,216,.12)}
+.mlwho b{display:block;font-size:15px}.mlwho small{display:block;color:var(--muted);font-size:12.5px;word-break:break-all}
+.mlbadge{align-self:start;border-radius:99px;font-size:12px;font-weight:700;padding:3px 10px;white-space:nowrap}
+.mlmeta{grid-column:1/-1;font-size:12.5px;color:var(--muted)}
+:root[data-theme="dark"] .mlrow,:root[data-theme="dark"] .mlchips button{background:var(--card,#111a2e)}
 </style>
 </head>
 <body>
@@ -1639,7 +1648,11 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
           <div id="bizPanel" class="sub">Open this section to load your numbers.</div>
         </section>
         <section class="admpane" data-admpane="members" role="tabpanel" hidden>
-          <h4 class="admh4" style="margin-top:0">Look up a member</h4>
+          <h4 class="admh4" style="margin-top:0">All members <small id="mlCount"></small></h4>
+          <div class="admrow"><input id="mlSearch" type="search" placeholder="Search by name or email" autocomplete="off" style="flex:1;min-width:200px"><button class="btn ghost" type="button" id="mlReload">Refresh</button></div>
+          <div class="mlchips" id="mlChips" role="group" aria-label="Show"></div>
+          <div id="mlList" class="mllist"><p class="sub">Open this tab to load your members.</p></div>
+          <h4 class="admh4">Look up a member</h4>
           <form id="bizFind" class="admrow"><input id="bizEmail" placeholder="Email (or a tester name)" autocomplete="off" style="flex:1;min-width:200px"><button class="btn" type="submit">Look up</button></form>
           <div id="bizMember"></div>
           <h4 class="admh4">Export members</h4>
@@ -7369,7 +7382,53 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     var id = t.getAttribute("data-admtab");
     Array.prototype.forEach.call($("adminTools").querySelectorAll("[data-admtab]"), function (b) { var on = b === t; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
     Array.prototype.forEach.call($("adminTools").querySelectorAll("[data-admpane]"), function (p) { p.hidden = p.getAttribute("data-admpane") !== id; });
-    admMsg(""); if (id === "selftest") stPaneInit();
+    admMsg(""); if (id === "selftest") stPaneInit(); if (id === "members") mlLoad(false);
+  });
+  /* ---------- admin: every member at a glance (same list the export uses; test accounts left out) ---------- */
+  var ML = { rows: null, filter: "all", q: "" };
+  function mlCsv(txt) {   // reads the export's CSV: quoted cells, commas and quotes inside them
+    var out = [], row = [], cur = "", q = false;
+    for (var i = 0; i < txt.length; i++) {
+      var c = txt[i];
+      if (q) { if (c === '"') { if (txt[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true; else if (c === ",") { row.push(cur); cur = ""; } else if (c === "\n") { row.push(cur); out.push(row); row = []; cur = ""; } else if (c !== "\r") cur += c;
+    }
+    if (cur || row.length) { row.push(cur); out.push(row); }
+    return out;
+  }
+  function mlDate(d) { var x = parseD(d); return x ? x.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"; }
+  var ML_KIND = { "Paying": ["paying", "#15803D", "#DCFCE7"], "On free trial": ["trial", "#1D4ED8", "#DBEAFE"], "Free access": ["free", "#7C3AED", "#EDE9FE"], "Signed up, not active": ["inactive", "#92400E", "#FEF3C7"] };
+  function mlLoad(force) {
+    if (ML.rows && !force) { mlDraw(); return; }
+    $("mlList").innerHTML = '<p class="sub">Loading your members…</p>';
+    adminCall("export", { filter: "all" }).then(function (d) {
+      var R = mlCsv(d.csv || ""); R.shift();
+      ML.rows = R.filter(function (r) { return r.length >= 6 && r[0]; }).map(function (r) { r = r.map(function (v) { return v.replace(/^'(?=[=+\-@\t\r])/, ""); }); return { email: r[0], name: r[1], access: r[2], plan: r[3], joined: r[4], last: r[5] }; })
+        .sort(function (a, b) { return a.joined < b.joined ? 1 : a.joined > b.joined ? -1 : 0; });
+      mlDraw();
+    }).catch(function (e) { $("mlList").innerHTML = '<p class="sub">Couldn’t load your members (' + esc(e.message) + ").</p>"; });
+  }
+  function mlDraw() {
+    if (!ML.rows) return;
+    var cnt = { all: ML.rows.length }; ML.rows.forEach(function (r) { var k = (ML_KIND[r.access] || ["other"])[0]; cnt[k] = (cnt[k] || 0) + 1; });
+    $("mlCount").textContent = "(" + ML.rows.length + ")";
+    $("mlChips").innerHTML = [["all", "Everyone"], ["paying", "Paying"], ["trial", "On free trial"], ["free", "Free access"], ["inactive", "Not active"]].map(function (c) {
+      return '<button type="button" data-mlf="' + c[0] + '" class="' + (ML.filter === c[0] ? "on" : "") + '">' + c[1] + " <b>" + (cnt[c[0]] || 0) + "</b></button>"; }).join("");
+    var q = ML.q.toLowerCase(), L = ML.rows.filter(function (r) { var k = (ML_KIND[r.access] || ["other"])[0]; return (ML.filter === "all" || k === ML.filter) && (!q || (r.email + " " + r.name).toLowerCase().indexOf(q) >= 0); });
+    $("mlList").innerHTML = L.length ? L.map(function (r) {
+      var k = ML_KIND[r.access] || ["other", "#334A75", "#EEF2FA"];
+      return '<button type="button" class="mlrow" data-mlemail="' + esc(r.email) + '"><span class="mlwho"><b>' + esc(r.name || r.email) + "</b>" + (r.name ? "<small>" + esc(r.email) + "</small>" : "") + "</span>" +
+        '<span class="mlbadge" style="color:' + k[1] + ";background:" + k[2] + '">' + esc(r.access) + "</span>" +
+        '<span class="mlmeta">' + (r.plan ? esc(r.plan) + " · " : "") + "Joined " + mlDate(r.joined) + " · Last log in " + (r.last ? mlDate(r.last) : "never") + "</span></button>";
+    }).join("") : '<p class="sub">' + (ML.rows.length ? "No members match." : "No members yet.") + "</p>";
+  }
+  $("mlChips").addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("[data-mlf]"); if (!b) return; ML.filter = b.getAttribute("data-mlf"); mlDraw(); });
+  $("mlSearch").addEventListener("input", function (e) { ML.q = e.target.value.trim(); mlDraw(); });
+  $("mlReload").addEventListener("click", function () { mlLoad(true); });
+  $("mlList").addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-mlemail]"); if (!b) return;
+    var em = b.getAttribute("data-mlemail"); $("bizEmail").value = em; showMember(em);
+    var card = $("bizMember"); if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   $("adminTools").addEventListener("toggle", function () { if ($("adminTools").open) loadBiz(); });
   /* ---------- admin: business tools (the "admin" server function checks you're an admin) ---------- */
