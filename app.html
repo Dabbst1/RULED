@@ -3082,11 +3082,12 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       else if (k === "goals") goalsLoaded = false; else if (k === "receipts") rcLoaded = false; else if (k === "growth") growLoaded = false;
       else if (k === "setup") setupLoaded = false; else if (k === "txhist") txhLoaded = false; else if (k === "recon") reconStart = null;
     });
-    var ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.closest && ae.closest("#sheet,#goalsView,#billsView,#debtView,#logDlg");
+    var ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.closest && ae.closest("#sheet,#goalsView,#billsView,#debtView,#logDlg,#bankView");
     if (pendingSave || typing) { setTimeout(function () { bare.forEach(function (k) { liveKeys[k] = 1; }); liveApply(); }, 3000); return; }   // finish what you're typing first
     var months = bare.filter(function (k) { return /:\d{4}-\d{2}$/.test(k) || k === "yearly-projection"; });
     if (!tool) return;
-    if (tool.type === "home" || tool.id === "bank" || tool.id === "goals" || tool.id === "bills" || tool.id === "debt" || tool.id === "calendar") openTool();
+    if (tool.id === "bank") { if (bankData && !$("bankView").hidden) renderBank(); return; }   // redraw in place: no reload, nothing you opened closes
+    if (tool.type === "home" || tool.id === "goals" || tool.id === "bills" || tool.id === "debt" || tool.id === "calendar") openTool();
     else if (months.length) refreshOpenMonth(months);
     else if (bare.indexOf("spendlog") >= 0 && (tool.id === "monthly-budget")) openTool();
   }
@@ -4887,9 +4888,30 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       h += spendPanel(C);
       if (P.length) h += '<div class="panel"><h2>Pending (' + P.length + ')</h2><p class="sub">Already counted in your Actual numbers. If the amount changes when it posts (like a tip or a gas hold), Monerem updates it. If the bank cancels it, it’s taken back out.</p>' + P.map(function (t) { return '<div class="srow"><span class="sd">' + txDay(t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) + '</span><span class="ss"><b title="' + esc(t.description || "") + '">' + esc(cleanStore(t.description || "Transaction")) + '</b><small>pending · ' + (function (e) { return !e ? "being added now" : e.kind === "ex" || e.kind === "in" ? "counted in <b>" + esc(e.cat) + "</b>" : e.kind === "none" ? '<b class="bdead">needs a category (pick it above)</b>' : "not counted"; })(spendFind(t.id)) + '</small></span><span class="sa">' + (t.amount > 0 ? "+" : "") + money.format(Math.abs(t.amount)) + '</span><span class="sc"></span></div>'; }).join("") + "</div>";
       h += rulesPanel();
-      v.innerHTML = h;
+      bankPaint(v, h);
     });
   }
+  /* redrawing the bank page shouldn't blink or reset it: when nothing changed, nothing is redrawn; when something did,
+     your place on the page, the sections you opened and any form you were filling in stay as they were */
+  /* draw new content into el without a blink: nothing happens when it's the same; boxes that fill in a moment later
+     (holes) keep what they showed until their new numbers are ready; open sections and a form being filled in stay */
+  function paintKeep(el, html, holes) {
+    if (!el) return;
+    if (el.__last === html && el.childElementCount) return;
+    var dets = Array.prototype.map.call(el.querySelectorAll("details"), function (d) { return d.open; });
+    var forms = Array.prototype.map.call(el.querySelectorAll(".lostform"), function (f) { return f.hidden ? null : Array.prototype.map.call(f.elements, function (x) { return x.value; }); });
+    var ae = document.activeElement, fi = ae && el.contains(ae) && ae.form ? { f: Array.prototype.indexOf.call(el.querySelectorAll(".lostform"), ae.form), n: ae.name } : null;
+    var old = (holes || []).map(function (id) { var n = el.querySelector("#" + id); return n ? { h: n.innerHTML, last: n.__last } : null; });
+    el.innerHTML = html; el.__last = html;
+    (holes || []).forEach(function (id, i) { var n = el.querySelector("#" + id); if (n && old[i] && old[i].h) { n.innerHTML = old[i].h; n.__last = old[i].last; } });
+    Array.prototype.forEach.call(el.querySelectorAll("details"), function (d, i) { if (dets[i] !== undefined) d.open = dets[i]; });
+    Array.prototype.forEach.call(el.querySelectorAll(".lostform"), function (f, i) {
+      var vals = forms[i]; if (!vals) return; f.hidden = false;
+      Array.prototype.forEach.call(f.elements, function (x, j) { if (vals[j] !== undefined && x.tagName !== "BUTTON") x.value = vals[j]; });
+    });
+    if (fi && fi.f >= 0) { var ff = el.querySelectorAll(".lostform")[fi.f], fe = ff && fi.n && ff.elements[fi.n]; if (fe) fe.focus({ preventScroll: true }); }
+  }
+  function bankPaint(v, h) { var y = window.scrollY; paintKeep(v, h, ["recon", "niBox", "niDrift"]); window.scrollTo(0, y); }
   function bankLink() {
     if (bankBusy) return; bankBusy = true; bankMsg = ""; renderBank();
     var sid = null;
@@ -6260,7 +6282,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     var box = $("niBox"); if (!box || R.start === null || !niOn()) return;
     niGap(R).then(function (g) {
       if (!$("niBox")) return;
-      if (Math.abs(g.gap) < 0.005) { $("niBox").innerHTML = '<div class="nichk ok"><b>&#10003; Your Net Income matches your bank exactly.</b><span>Monthly table: ' + money.format(g.ni) + " · Your bank, available: " + money.format(R.avail) + "</span></div>"; return; }
+      if (Math.abs(g.gap) < 0.005) { paintKeep($("niBox"), '<div class="nichk ok"><b>&#10003; Your Net Income matches your bank exactly.</b><span>Monthly table: ' + money.format(g.ni) + " · Your bank, available: " + money.format(R.avail) + "</span></div>", []); return; }
       var L = [];   // [label, effect on Net Income vs. the bank, detail html]
       var dc = r2c(g.carry - R.start);
       if (Math.abs(dc) >= 0.005) L.push(["Carried over from " + MONTHS[g.c.fromMi] + " (" + money.format(g.carry) + ") vs. what your bank had on " + R.mon + " 1 (" + money.format(R.start) + ")", dc, '<small id="niDrift">Checking each month…</small>']);
@@ -6277,7 +6299,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
         L.map(function (x) { return '<div class="rrow"><span>' + x[0] + (x[2] ? "<br>" + x[2] : "") + "</span><b>" + sgn(x[1]) + "</b></div>"; }).join("") +
         '<div class="rrow tot"><span>Difference</span><b>' + sgn(g.gap) + '</b></div></div><p class="sub" style="margin:6px 0 0">+ means it’s in your Net Income but not in your bank; − means it’s in your bank but not in your Net Income.</p>' +
         (g.gap > 0 ? '<p class="rfix"><button type="button" class="btn ghost" data-lostopen="1">A bank charge is missing from the record</button></p><form class="lostform" hidden><p class="sub" style="margin:6px 0">Add the charge exactly as your bank shows it. It’s counted once: if that category already holds this exact amount with nothing behind it, that amount is this charge.</p><label>Store <input name="s" required maxlength="60" placeholder="As your bank shows it"></label><label>Amount <input name="a" type="number" step="0.01" min="0.01" required inputmode="decimal" value="' + Math.abs(g.gap).toFixed(2) + '"></label><label>Date <input name="d" type="date" required value="' + iso(new Date()) + '"></label><label>Category <select name="c" required>' + (R.cats || []).map(function (c) { return "<option>" + esc(c.name) + "</option>"; }).join("") + '</select></label><button class="btn" type="submit">Add to the record</button></form>' : "") + "</div>";
-      $("niBox").innerHTML = h;
+      paintKeep($("niBox"), h, ["niDrift"]);
       if (Math.abs(dc) >= 0.005) niDrift(R).then(function (D) {
         var el = $("niDrift"); if (!el) return;
         if (!D.length) { el.innerHTML = "No earlier months to compare."; return; }
@@ -6287,7 +6309,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
           if (!hit && Math.abs(step) >= 0.005) hit = d;
           return "<span" + (Math.abs(step) >= 0.005 ? ' class="bdead"' : "") + ">" + d.mon + ": Monerem ended at " + money.format(d.mEnd) + (d.mEnd < 0 ? " (nothing carried: a shortfall is never carried)" : "") + " · your bank ended at " + money.format(d.bEnd) + (Math.abs(off) >= 0.005 ? " · off by " + sgn(off) : " · matches") + (Math.abs(step) >= 0.005 ? " ← changed here by " + sgn(step) : "") + "</span>";
         });
-        el.innerHTML = rows.join("<br>") + (hit ? "<br><b>Start with " + hit.mon + ".</b> Open it in the Monthly budget (Actual) and compare it with that month’s spending record." : "");
+        paintKeep(el, rows.join("<br>") + (hit ? "<br><b>Start with " + hit.mon + ".</b> Open it in the Monthly budget (Actual) and compare it with that month’s spending record." : ""), []);
       });
     }).catch(function () {});
   }
@@ -6321,7 +6343,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       }
       h += suggHtml(R);
       h += reconHistHtml(R);
-      box.innerHTML = h;
+      paintKeep(box, h, ["niBox", "niDrift"]);
       niFill(R, names, sgn);
     }).catch(function () { box.innerHTML = ""; });
   }
