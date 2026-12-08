@@ -925,7 +925,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 .recon{margin:12px 0 16px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:#F7FAFF}
 .rhist{margin-top:12px}.rhist summary{cursor:pointer;font-weight:700}.rhist .rrow b small{display:block;font-weight:400;text-align:right}.recon .dh3{margin:0 0 8px}.rtop{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .rtop small{display:block;font-size:12.5px;font-weight:600;color:var(--muted)}.rtop b{font-size:20px;font-variant-numeric:tabular-nums}
-.rtot{display:flex;flex-wrap:wrap;gap:4px 18px;margin:10px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:14px}.rtot>b{flex:1 1 100%}.rtot small{flex:1 1 100%;color:var(--muted)}.rwhy{margin:10px 0;padding:12px 14px;border:1px solid #f3c98b;background:#fff8ec;border-radius:12px}.rwhy h4{margin:0 0 6px}.rwhy p{margin:4px 0;font-size:14px;line-height:1.5}.rwhyrow+.rwhyrow{border-top:1px dashed #f3c98b;margin-top:8px;padding-top:8px}.rfix{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 0}.rfix .btn{width:auto;min-height:38px;padding:6px 14px;font-size:14px}.rfix .linkbtn{width:auto}.rmatch{color:#8a5a00;font-style:normal}.rhow summary{cursor:pointer;font-weight:600;color:var(--blue);margin:6px 0}.rlist{margin-top:10px;border-top:1px solid var(--line)}
+.rtot{display:flex;flex-wrap:wrap;gap:4px 18px;margin:10px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:14px}.rtot>b{flex:1 1 100%}.rtot small{flex:1 1 100%;color:var(--muted)}.rwhy{margin:10px 0;padding:12px 14px;border:1px solid #f3c98b;background:#fff8ec;border-radius:12px}.rwhy h4{margin:0 0 6px}.rwhy p{margin:4px 0;font-size:14px;line-height:1.5}.rwhyrow+.rwhyrow{border-top:1px dashed #f3c98b;margin-top:8px;padding-top:8px}.rfix{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 0}.rfix .btn{width:auto;min-height:38px;padding:6px 14px;font-size:14px}.rfix .linkbtn{width:auto}.rmatch{color:#8a5a00;font-style:normal}.lostform{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:8px 0 0}.lostform[hidden]{display:none}.lostform p{flex:1 1 100%}.lostform label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;flex:1 1 140px;min-width:0}.lostform input{height:40px;border:1px solid var(--line,#D6E3F8);border-radius:10px;padding:0 10px;font:inherit;font-weight:400;background:#fff;width:100%;box-sizing:border-box}.lostform .btn{width:auto;min-height:40px;padding:6px 16px;font-size:14px}:root[data-theme="dark"] .lostform input{border-color:#2B3A5A;background:#121B2E;color:inherit}.rhow summary{cursor:pointer;font-weight:600;color:var(--blue);margin:6px 0}.rlist{margin-top:10px;border-top:1px solid var(--line)}
 .rrow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:8px 0;border-bottom:1px solid #E4ECFA;font-size:14px}
 .rrow b{white-space:nowrap;font-variant-numeric:tabular-nums}.rrow small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
 .rrow.rest span{color:var(--muted)}.rrow.tot{border-bottom:0;font-weight:700}
@@ -3124,7 +3124,16 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   var savedCache = {}, SAVED_TTL = 120000;
   function cloneData(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
   window.__monerem_clearSaved = function () { savedCache = {}; };
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") savedCache = {}; });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState !== "visible") return;
+    savedCache = {};
+    /* asleep or in the background, this device can miss changes made on another one (the live connection drops).
+       Read every list fresh before anything here saves over them. */
+    if (typeof spendLoaded !== "undefined" && !autoBusy) spendLoaded = false;
+    // a list with a save still waiting (you were mid-edit) keeps what's here; that save goes out first
+    if (!billTimer) billsLoaded = false; if (!debtTimer) debtLoaded = false; if (!goalTimer) goalsLoaded = false; if (!rcBusy) rcLoaded = false;
+    if (!growTimer) growLoaded = false; setupLoaded = false; txhLoaded = false; reconStart = null;
+  });
   function applySaved(saved) {
     if (!saved) return;
     var m = saved.__meta || {};
@@ -5253,13 +5262,40 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   var spend = [], spendLoaded = false, autoBusy = null;
   function spendLoad() {
     if (spendLoaded) return Promise.resolve();
-    return loadSaved("spendlog").then(function (s) { spend = s && Array.isArray(s.__log) ? s.__log : []; spendLoaded = true;
+    return loadSaved("spendlog").then(function (s) { spend = s && Array.isArray(s.__log) ? s.__log : []; spendLoaded = true; spendBaseSet(spend);
       spend.forEach(function (e) { holdName(e); if (e.src === "bank" && achName(e.raw || e.s) && /orig co name|orig id:|desc date:/i.test(e.s || "")) e.s = cleanStore(e.raw || e.s).slice(0, 60); }); /* Chase's ACH code becomes the company's name */ }).catch(function () { spendLoaded = true; });
   }
+  /* what the saved list looked like when this device last read or wrote it, entry by entry. Saving compares three
+     copies (that, this device's list and the list saved now) so a change made on another device is kept, never erased. */
+  var spendBase = null, spendQ = Promise.resolve();
+  function spendBaseSet(L) { spendBase = {}; (L || []).forEach(function (e) { if (e && e.id) spendBase[e.id] = JSON.stringify(e); }); }
+  function spendMerge(R) {
+    if (!spendBase || !Array.isArray(R)) return;
+    var here = {}, there = {}, out = [];
+    spend.forEach(function (e) { if (e && e.id) here[e.id] = e; });
+    R.forEach(function (r) { if (r && r.id) there[r.id] = r; });
+    spend.forEach(function (e) {
+      if (!e || !e.id) { out.push(e); return; }
+      var was = spendBase[e.id], same = was !== undefined && was === JSON.stringify(e), r = there[e.id];
+      if (same && !r) return;                                           // removed on another device, untouched here
+      if (same && r && JSON.stringify(r) !== was) { out.push(r); return; }   // changed on another device only
+      out.push(e);                                                      // new or changed here: this device's version
+    });
+    R.forEach(function (r) { if (r && r.id && !here[r.id] && spendBase[r.id] === undefined) out.push(r); });   // added on another device
+    spend = out;
+  }
   function spendSave() {
-    spend.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
-    if (spend.length > 3000) spend.length = 3000;
-    return doSave("spendlog", { __log: spend });
+    var run = function () {
+      var fresh = CFG.devMode ? loadSaved("spendlog") : !session ? Promise.resolve(null) : (function () { delete savedCache[session.user.id + "|" + wsKey("spendlog")]; return loadSaved("spendlog"); })();
+      return fresh.catch(function () { return null; }).then(function (s) {
+        if (s && Array.isArray(s.__log)) spendMerge(s.__log);
+        spend.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+        if (spend.length > 3000) spend.length = 3000;
+        spendBaseSet(spend);
+        return doSave("spendlog", { __log: spend });
+      });
+    };
+    spendQ = spendQ.then(run, run); return spendQ;
   }
   function spendFind(id) { return spend.filter(function (x) { return x.id === id; })[0]; }
   function txDay(t) {
@@ -5908,7 +5944,9 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
   function reconWhyHtml(R) {
     var W = reconWhy(R); if (!W.length) return "";
     return '<div class="rwhy"><h4 class="admh4">Why it’s off by ' + money.format(Math.abs(R.rest)) + "</h4>" + W.map(function (w) {
-      var askB = w.ask ? '<p class="rfix"><button type="button" class="btn ghost" data-outok="' + esc(w.ask.n) + '" data-amt="' + Math.abs(w.ask.d) + '" data-ym="' + R.ym + '">Outside money (cash, another account)</button> <button type="button" class="btn ghost" data-thru="' + esc(w.ask.n) + '" data-ym="' + R.ym + '">It went through this bank</button></p><p class="sub" style="margin:4px 0 0">A mistake? Tap the ' + esc(w.ask.n) + ' box in Actual and use the <b>×</b> to remove it.</p>' : "";
+      var askB = w.ask ? '<p class="rfix"><button type="button" class="btn ghost" data-outok="' + esc(w.ask.n) + '" data-amt="' + Math.abs(w.ask.d) + '" data-ym="' + R.ym + '">Outside money (cash, another account)</button> <button type="button" class="btn ghost" data-thru="' + esc(w.ask.n) + '" data-ym="' + R.ym + '">It went through this bank</button>' + (w.ask.inc || w.ask.d < 0 ? "" : ' <button type="button" class="btn ghost" data-lostopen="1">It’s a bank charge that’s missing here</button>') + "</p>" +
+        (w.ask.inc || w.ask.d < 0 ? "" : '<form class="lostform" hidden data-lostcat="' + esc(w.ask.n) + '" data-amt="' + Math.abs(w.ask.d) + '" data-ym="' + R.ym + '"><p class="sub" style="margin:6px 0">Put the charge back in the record. It stays counted once: the ' + money.format(Math.abs(w.ask.d)) + " already in " + esc(w.ask.n) + ' is this charge.</p><label>Store <input name="s" required maxlength="60" placeholder="Hobby Lobby"></label> <label>Date <input name="d" type="date" required value="' + iso(new Date()) + '"></label> <button class="btn" type="submit">Add to the record</button></form>') +
+        '<p class="sub" style="margin:4px 0 0">A mistake? Tap the ' + esc(w.ask.n) + ' box in Actual and use the <b>×</b> to remove it.</p>' : "";
       return '<div class="rwhyrow">' + (w.txt ? "<p>" + w.txt + "</p>" : "") + askB + (w.e && w.picks && w.picks.length ? '<p class="rfix">' + (w.txt ? "" : "<b>" + esc(w.e.s) + "</b> ") + w.picks.slice(0, 4).map(function (pk) { return '<button type="button" class="btn ghost" data-sugg="' + esc(w.e.id) + '" data-pick="' + esc(pk) + '">Count it in ' + esc(pk.slice(3)) + "</button>"; }).join(" ") + "</p>" : "") + "</div>";
     }).join("") + "</div>";
   }
@@ -6089,6 +6127,23 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
     if (b.hasAttribute("data-fresh")) { if (b.getAttribute("data-fresh") === "1") reconFlags.fresh[ym] = true; else delete reconFlags.fresh[ym]; }
     else { var m = reconFlags.thru[ym] = reconFlags.thru[ym] || {}, nm = b.getAttribute("data-thru") || b.getAttribute("data-unthru"); if (b.hasAttribute("data-thru")) m[nm] = true; else delete m[nm]; }
     reconSave(); if (tool && tool.id === "bank") renderBank(); else reconFill(); if (typeof drawActRecon === "function") drawActRecon();
+  });
+  /* a bank charge that went missing from the record (its Actual amount is still there): add the record back, counted once */
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-lostopen]"); if (!b) return;
+    var f = b.closest(".rwhyrow") && b.closest(".rwhyrow").querySelector(".lostform"); if (!f) return;
+    f.hidden = !f.hidden; if (!f.hidden) f.querySelector("input[name=s]").focus();
+  });
+  document.addEventListener("submit", function (e) {
+    var f = e.target.closest && e.target.closest(".lostform"); if (!f) return; e.preventDefault();
+    var cat = f.getAttribute("data-lostcat"), a = Math.round(+f.getAttribute("data-amt") * 100) / 100, nm = f.querySelector("input[name=s]").value.trim(), dv = f.querySelector("input[name=d]").value;
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dv); if (!nm || !m || !(a > 0)) return;
+    var d = new Date(+m[1], +m[2] - 1, +m[3], 12), btn = f.querySelector("button"); btn.disabled = true;
+    spendLoad().then(function () {
+      spend.push({ id: "lost-" + Date.now().toString(36), d: iso(d), s: nm.slice(0, 60), raw: "", dir: "out", a: a, key: monthKeyOf(d), col: d.getDate() <= 15 ? 0 : 1, src: "manual", kind: "ex", cat: cat, why: "a bank charge added back to the record; its amount was already in " + cat });
+      return spendSave();
+    }).then(function () { toast("<b>Back in the record</b><br>" + esc(nm) + " " + money.format(a) + " in " + esc(cat) + ", counted once.", "logged"); if (tool && tool.id === "bank") renderBank(); else reconFill(); if (typeof drawActRecon === "function") drawActRecon(); })
+      .catch(function () { btn.disabled = false; });
   });
   document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("[data-recfix]"); if (!b) return; b.disabled = true; reconFix(b.getAttribute("data-recfix"), +b.getAttribute("data-amt")); });
   /* Suggested fixes: bank transactions that aren't in Actual (waiting, or marked not counted) and where they most likely belong.
