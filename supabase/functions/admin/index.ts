@@ -1,5 +1,5 @@
 // Monerem admin tools: business numbers and member help for the Account > Admin tools panel.
-// One POST endpoint, { action: "stats" | "lookup" | "grant" | "revoke" | "extend" | "export" | "feedback" | "feedback_set" | "gifts", ... }.
+// One POST endpoint, { action: "stats" | "lookup" | "grant" | "revoke" | "extend" | "export" | "feedback" | "feedback_set" | "gifts" | "traffic", ... }.
 //
 // Who can call it: only a logged-in user whose email is in the ADMIN_EMAILS secret (comma separated).
 // The function checks the login itself, so deploy it with "Verify JWT" turned OFF (same as bill-reminders).
@@ -275,6 +275,43 @@ async function gifts() {
   return { codes: codes || [], redeemed: (red || []).map((r: any) => ({ code: r.code, email: byId[r.user_id] || "", redeemed: r.redeemed_at, until: r.access_until })) };
 }
 
+/* ---------- visitors: page visits (site_visits) and where sign-ups came from ---------- */
+// Visits come from visit.js on the public pages. A source is the utm_source tag on the link (instagram, facebook...),
+// else the site that sent them, else "direct". Sign-ups use the source saved on the account at sign-up (signup_source).
+async function traffic(days: number) {
+  const since = new Date(Date.now() - days * DAY).toISOString();
+  const visits: any[] = [];
+  for (let from = 0; from < 200000; from += 1000) {
+    const { data, error } = await db.from("site_visits").select("created_at,page,referrer_host,utm_source,visitor,device")
+      .gte("created_at", since).order("created_at", { ascending: true }).range(from, from + 999);
+    if (error) throw error;
+    visits.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  const src = (v: any) => v.utm_source || v.referrer_host || "direct";
+  const group = (key: (v: any) => string) => {
+    const g: Record<string, { visits: number; people: Set<string> }> = {};
+    visits.forEach((v) => { const k = key(v); (g[k] ||= { visits: 0, people: new Set() }).visits++; g[k].people.add(v.visitor); });
+    return Object.entries(g).map(([name, x]) => ({ name, visits: x.visits, people: x.people.size })).sort((a, b) => b.visits - a.visits);
+  };
+  const byDay: Record<string, number> = {};
+  visits.forEach((v) => { const d = String(v.created_at).slice(0, 10); byDay[d] = (byDay[d] || 0) + 1; });
+
+  const { rows } = await snapshot();
+  const su: Record<string, { signups: number; trial: number; paying: number }> = {};
+  rows.filter((r) => r.u.created_at >= since).forEach((r) => {
+    const k = String(r.u.user_metadata?.signup_source || "not tracked");
+    const x = (su[k] ||= { signups: 0, trial: 0, paying: 0 });
+    x.signups++; if (r.access === "trial") x.trial++; if (r.access === "paying") x.paying++;
+  });
+  return {
+    days, visits: visits.length, people: new Set(visits.map((v) => v.visitor)).size,
+    pages: group((v) => v.page), sources: group(src), devices: group((v) => v.device || "unknown"),
+    byDay: Object.entries(byDay).map(([day, n]) => ({ day, visits: n })),
+    signups: Object.entries(su).map(([name, x]) => ({ name, ...x })).sort((a, b) => b.signups - a.signups),
+  };
+}
+
 /* ---------- entry ---------- */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
@@ -298,6 +335,7 @@ Deno.serve(async (req) => {
       case "feedback": return reply(req, await feedbackList(String(b.status || "")));
       case "feedback_set": return reply(req, await feedbackSet(b.id, String(b.status || "")));
       case "gifts": return reply(req, await gifts());
+      case "traffic": return reply(req, await traffic([7, 30, 90].includes(Number(b.days)) ? Number(b.days) : 30));
       case "export": return reply(req, await exportCsv(["paying", "trial", "free", "inactive"].includes(b.filter) ? b.filter : "all"));
       default: return reply(req, { error: "unknown_action" }, 400);
     }

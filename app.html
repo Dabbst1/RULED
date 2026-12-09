@@ -1683,6 +1683,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         <button type="button" role="tab" data-admtab="danger" aria-selected="false">Reset &amp; clear</button>
         <button type="button" role="tab" data-admtab="selftest" aria-selected="false">Test everything</button>
         <button type="button" role="tab" data-admtab="beta" aria-selected="false">Beta &amp; feedback</button>
+        <button type="button" role="tab" data-admtab="traffic" aria-selected="false">Visitors</button>
       </div>
       <div id="bizWrap">
         <section class="admpane" data-admpane="overview" role="tabpanel">
@@ -1740,6 +1741,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         </div>
       </section>
       <section class="admpane" data-admpane="beta" role="tabpanel" hidden><div id="betaPanel" class="sub">Loading…</div></section>
+      <section class="admpane" data-admpane="traffic" role="tabpanel" hidden>
+        <div class="wizseg" role="group" aria-label="Time period" id="trDays"><button type="button" data-trdays="7">Last 7 days</button><button type="button" data-trdays="30" class="on">Last 30 days</button><button type="button" data-trdays="90">Last 90 days</button></div>
+        <div id="trafficPanel" class="sub" style="margin-top:10px">Loading…</div>
+      </section>
       <section class="admpane" data-admpane="selftest" role="tabpanel" hidden>
         <p class="sub admintro">Checks every part of Monerem and shows what works (<span class="stgood">✓</span>), what to look at (<b>!</b>) and what’s broken (<span class="stbad">✕</span>), with the reason.</p>
         <p class="sub" id="stWhere"></p>
@@ -7699,7 +7704,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var id = t.getAttribute("data-admtab");
     Array.prototype.forEach.call($("adminTools").querySelectorAll("[data-admtab]"), function (b) { var on = b === t; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
     Array.prototype.forEach.call($("adminTools").querySelectorAll("[data-admpane]"), function (p) { p.hidden = p.getAttribute("data-admpane") !== id; });
-    admMsg(""); if (id === "selftest") stPaneInit(); if (id === "members") mlLoad(false); if (id === "beta") betaLoad();
+    admMsg(""); if (id === "selftest") stPaneInit(); if (id === "members") mlLoad(false); if (id === "beta") betaLoad(); if (id === "traffic") trafLoad();
   });
   /* ---------- admin: every member at a glance (same list the export uses; test accounts left out) ---------- */
   var ML = { rows: null, filter: "all", q: "" };
@@ -7791,6 +7796,35 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-fbset]"); if (!b) return;
     b.disabled = true; adminCall("feedback_set", { id: b.getAttribute("data-fbset"), status: b.getAttribute("data-st") }).then(betaLoad, function () { b.disabled = false; });
+  });
+  /* ---------- admin: visitors (visits to the public pages, and where sign-ups came from) ---------- */
+  var TR_DAYS = 30;
+  var TR_PAGE = { home: "Home page", "50-30-20-calculator": "50/30/20 calculator", "paycheck-calculator": "Paycheck calculator", "yearly-projection": "Yearly projection", app: "App (log in / sign up)", privacy: "Privacy", terms: "Terms" };
+  function trName(n) { return n === "direct" ? "Direct (typed in or saved link)" : n === "not tracked" ? "Not tracked (joined before Dec 9 or from another link)" : n.charAt(0).toUpperCase() + n.slice(1); }
+  function trafLoad() {
+    var box = $("trafficPanel"); box.textContent = "Loading…";
+    adminCall("traffic", { days: TR_DAYS }).then(function (d) {
+      var stat = function (n, l) { return '<div class="bstat"><b>' + n + "</b><span>" + l + "</span></div>"; };
+      var calc = (d.pages || []).filter(function (p) { return p.name === "50-30-20-calculator"; })[0] || { visits: 0, people: 0 };
+      var su = (d.signups || []).reduce(function (s, x) { return s + x.signups; }, 0);
+      var list = function (rows, label, cols) {
+        return rows.length ? '<ul class="blist">' + rows.map(function (r) { return "<li><span>" + esc(label(r.name)) + "</span><span>" + cols(r) + "</span></li>"; }).join("") + "</ul>" : '<p class="sub">Nothing yet.</p>';
+      };
+      var vp = function (r) { return r.visits + (r.visits === 1 ? " visit" : " visits") + " · " + r.people + (r.people === 1 ? " person" : " people"); };
+      var h = '<div class="bstats">' + stat(d.visits, "Visits") + stat(d.people, "People") + stat(calc.visits, "Calculator visits") + stat(su, "Sign-ups") + "</div>";
+      h += '<h4 class="admh4">Where visitors came from</h4>' + list(d.sources || [], trName, vp);
+      h += '<h4 class="admh4">Where sign-ups came from</h4>' + list(d.signups || [], trName, function (r) { return r.signups + (r.signups === 1 ? " sign-up" : " sign-ups") + " · " + r.trial + " on trial · " + r.paying + " paying"; });
+      h += '<h4 class="admh4">Pages</h4>' + list(d.pages || [], function (n) { return TR_PAGE[n] || n; }, vp);
+      h += '<h4 class="admh4">Devices</h4>' + list(d.devices || [], function (n) { return n.charAt(0).toUpperCase() + n.slice(1); }, vp);
+      h += '<p class="sub" style="margin-top:10px">Counting started December 9, 2026. Your own visits (and test accounts) aren’t counted once you’ve logged in on that device. A person is one browser, so the same person on a phone and a computer counts twice.</p>';
+      box.innerHTML = h;
+    }).catch(function (e) { box.textContent = "Couldn’t load this (" + e.message + ")."; });
+  }
+  $("trDays").addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-trdays]"); if (!b) return;
+    TR_DAYS = Number(b.getAttribute("data-trdays"));
+    Array.prototype.forEach.call(this.querySelectorAll("[data-trdays]"), function (x) { x.classList.toggle("on", x === b); });
+    trafLoad();
   });
   function adminCall(action, extra) {
     var h = function () { var x = authHeaders(); if (session) { x.Authorization = "Bearer " + session.access_token; x.apikey = CFG.supabaseAnonKey; } return x; };
@@ -10778,7 +10812,13 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     });
   }
   function seedNav() { try { history.replaceState(navState(), "", location.pathname + location.search + "#" + tool.id); } catch (e) {} }
+  // where a new member first came from (saved by visit.js from utm tags or the referring site), kept on their account for the back office
+  function signupSource() {
+    var s = window.MoneremSource ? window.MoneremSource() : null;
+    return s ? { signup_source: s.s || null, signup_medium: s.m || null, signup_campaign: s.c || null } : {};
+  }
   function afterLogin() {
+    try { if (isAdmin()) localStorage.setItem("mon_noTrack", "1"); } catch (e) {}   // your own (and test) visits are never counted
     $("who").textContent = displayName(session.user) || session.user.email; $("signout").hidden = false;
     var paid = /[?&]paid=1/.test(location.search), tries = 0;
     function check() {
@@ -10884,7 +10924,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (mode === "signup") {
       if (em.indexOf("@") < 0) { $("loginMsg").textContent = "Enter your email address to create an account."; return; }
       if (pw.length < 8) { $("loginMsg").textContent = "Use at least 8 characters for your password."; return; }
-      supa.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: location.origin + location.pathname } }).then(function (r) {
+      supa.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: location.origin + location.pathname, data: signupSource() } }).then(function (r) {
         if (r.error) { $("loginMsg").textContent = r.error.message; return; }
         if (r.data.session) { session = r.data.session; afterLogin(); return; }
         $("loginMsg").style.color = "var(--ink, #111)"; $("loginMsg").textContent = "Almost there. Check your email and click the confirmation link, then log in.";
@@ -10903,5 +10943,6 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   if (!CFG.devMode) window.addEventListener("load", boot); else boot();
 })();
 </script>
+<script src="visit.js" defer></script>
 </body>
 </html>
