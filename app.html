@@ -1611,7 +1611,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   <p id="inactiveMsg">Choose a plan to get into your tools. Any numbers you’ve saved are still here.</p>
   <div class="planpick">
     <button type="button" class="planopt" data-plan="monthly"><b>Monthly</b><span class="pp">$9<small>/month</small></span><span>Every tool. You log what comes in and goes out.</span></button>
-    <button type="button" class="planopt" data-plan="plus"><b>Monerem + Bank <span class="betab">Beta</span></b><span class="pp">$14<small>/month</small></span><span>Every tool, plus bank linking: transactions come in on their own.</span></button>
+    <button type="button" class="planopt" data-plan="plus"><b>Monerem + Bank Linking <span class="betab">Beta</span></b><span class="pp">$14<small>/month</small></span><span>Every tool, plus bank linking: transactions come in on their own.</span></button>
     <button type="button" class="planopt best" data-plan="annual"><b>Annual <em>Best value</em></b><span class="pp">$99<small>/year</small></span><span>Every tool, bank linking included.</span></button>
   </div>
   <p style="margin-top:10px;font-size:13px;line-height:1.5;color:var(--muted)">Both monthly plans start with a 14-day free trial. Annual is $99 a year. Plans renew automatically until you cancel, and you can cancel anytime from your Account page. See the <a href="terms.html" target="_blank" rel="noopener">Terms</a>.</p>
@@ -4946,7 +4946,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var n = new Date();
     return rcMonthState(n.getFullYear(), n.getMonth()).then(function (s) { return { ex: s.cats, inc: activeEntries(s.Lm, s.st).income }; }).catch(function () { return { ex: [], inc: [] }; });
   }
-  /* Bank linking (Beta) comes with Monerem + Bank ($14/month) and the Annual plan ($99/year, included).
+  /* Bank linking (Beta) comes with Monerem + Bank Linking ($14/month) and the Annual plan ($99/year, included).
      The $9 plan is manual only, so nobody pays for bank data they don't use. */
   function addonPanel(paused) {
     var offer = bankData.offer || "choose";
@@ -4957,9 +4957,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       '<li><b>Read-only.</b> You sign in through Stripe. Monerem never sees your bank password and can never move money.</li></ul>' +
       '<p class="sub">Optional. Monerem works fully without it: log with <b>+ Log</b> and your Actual is exact to the cent.</p>' +
       (offer === "plus"
-        ? '<p class="addonbtns"><button type="button" class="btn" data-bankup="plus">Upgrade to Monerem + Bank · $14/month</button></p>' +
+        ? '<p class="addonbtns"><button type="button" class="btn" data-bankup="plus">Upgrade to Monerem + Bank Linking · $14/month</button></p>' +
           '<p class="sub">Your plan goes from $9 to $14 a month. You pay only the difference for the rest of this month, then $14 from your next bill. Bank linking is also included in the Annual plan ($99/year). Switch back to $9 anytime from <b>Account</b>.</p>'
-        : '<p class="sub">Included with <b>Monerem + Bank</b> ($14/month) and the <b>Annual</b> plan ($99/year).</p>') +
+        : '<p class="sub">Included with <b>Monerem + Bank Linking</b> ($14/month) and the <b>Annual</b> plan ($99/year).</p>') +
       '<p class="msg" id="bankBuyMsg" role="alert"></p></div>';
   }
   function switchPlan(to, msg) {
@@ -5049,7 +5049,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       bankBusy = false;
       if (r) { bankData = r; bankMsg = "Linked " + r.linked + (r.linked === 1 ? " account." : " accounts.") + (r.loading ? " Your transactions are on their way." : " Review what it brought below before anything is added to your budget."); return Promise.resolve(syncCardsToDebt(r.accounts)).then(function () { return autoImport(r.review || [], true).catch(function () {}); }); }
     }).then(renderBank).catch(function (e) {
-      bankBusy = false; bankMsg = e.message === "bank_addon_needed" ? "Bank linking comes with Monerem + Bank ($14/month) or the Annual plan. See below." : e.message === "too_many_accounts" ? "You’ve linked the most accounts we allow (12). Unlink one first." : "Couldn’t link your bank (" + esc(e.message) + "). Please try again."; renderBank();
+      bankBusy = false; bankMsg = e.message === "bank_addon_needed" ? "Bank linking comes with Monerem + Bank Linking ($14/month) or the Annual plan. See below." : e.message === "too_many_accounts" ? "You’ve linked the most accounts we allow (12). Unlink one first." : "Couldn’t link your bank (" + esc(e.message) + "). Please try again."; renderBank();
     });
   }
   // a bank stops sharing (Stripe marks the account "inactive") until the member signs in to the bank again.
@@ -8606,7 +8606,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (CFG.devMode) { $("acMember").textContent = "Active (test mode)."; return; }
     supa.from("members").select("status,current_period_end,stripe_customer_id,plan").eq("user_id", u.id).maybeSingle().then(function (r) {
       var m = r.data, h = "";
-      var PLAN_NAMES = { monthly: "Monthly · $9/month", plus: "Monerem + Bank · $14/month", annual: "Annual · $99/year (bank linking included)" };
+      var PLAN_NAMES = { monthly: "Monthly · $9/month", plus: "Monerem + Bank Linking · $14/month", annual: "Annual · $99/year (bank linking included)" };
       if (!m) h = "No active membership found.";
       else {
         var on = (m.status === "active" || m.status === "trialing") && (!m.current_period_end || new Date(m.current_period_end) > new Date());
