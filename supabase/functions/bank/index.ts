@@ -247,7 +247,7 @@ Deno.serve(async (req) => {
         prefetch: ["balances", "transactions"],
         filters: { countries: ["US"] },
       });
-      return json({ clientSecret: s.client_secret });
+      return json({ clientSecret: s.client_secret, session: s.id });   // the id lets the app save accounts even if the phone loses signal at the end
     }
 
     // 1b. reconnect an account the bank stopped sharing (inactive): sign in again for the same connection.
@@ -289,6 +289,27 @@ Deno.serve(async (req) => {
           .eq("user_id", user.id).neq("id", a.id).eq("institution", c.institution).eq("last4", c.last4).eq("subcategory", c.subcategory || "").neq("status", "active");
       }
       return reply({ linked: accounts.length, ...(await sync(user.id, true, false, tzS)) });
+    }
+
+    // 2b. spending history for "Build it from my spending history": what the bank already sent (about the last 4 months).
+    //     Read-only, asks the bank for nothing new, costs nothing. Works on any plan for what's already stored.
+    if (action === "history") {
+      const since = new Date(); since.setDate(1); since.setMonth(since.getMonth() - 4); since.setHours(0, 0, 0, 0);
+      const { data: accts } = await admin.from("bank_accounts").select("id,institution,name,last4,category,status,created_at").eq("user_id", user.id).neq("status", "replaced");
+      const ids = (accts || []).map((a: Any) => a.id);
+      const tx: Any[] = [];
+      for (let from = 0; ids.length && from < 20000; from += 1000) {
+        const { data: page } = await admin.from("bank_transactions").select("id,account_id,amount_cents,description,transacted_at,status")
+          .eq("user_id", user.id).in("account_id", ids).gte("transacted_at", since.toISOString()).neq("status", "void")
+          .order("transacted_at", { ascending: true }).range(from, from + 999);
+        if (!page || !page.length) break;
+        tx.push(...page);
+        if (page.length < 1000) break;
+      }
+      return reply({
+        accounts: (accts || []).map((a: Any) => ({ id: a.id, institution: a.institution, name: a.name, last4: a.last4, card: a.category === "credit", linked: a.created_at })),
+        tx: tx.map((t: Any) => ({ account: t.account_id, cents: t.amount_cents, description: t.description || "", date: t.transacted_at })),
+      });
     }
 
     if (action === "list") return reply(await view(user.id));

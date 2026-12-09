@@ -881,6 +881,20 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 .wizsum .kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #E4ECFA;font-size:15px}
 .wizsum .kv:last-child{border-bottom:0}.wizsum .kv.tot{font-size:16px;color:#14532D}.wizsum .kv.bad{font-size:16px;color:#B91C1C}
 .wizwarn{color:#B91C1C;font-size:14px;font-weight:600;margin-top:8px}
+.wizsum.hsrc{max-width:560px;padding:4px 16px 14px}.wizsum.hsrc .wizh3{margin-top:12px}
+.hfiles,.hunk,.hcats{list-style:none;margin:8px 0 0;padding:0;max-width:560px}
+.hfiles li,.hunk li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.hfiles li:first-child,.hunk li:first-child{border-top:0}
+.hfn{flex:1 1 160px;min-width:0;font-size:15px;font-weight:600;overflow-wrap:anywhere}.hfn small{display:block;font-weight:500;color:var(--muted);font-size:13px}
+.hfiles select,.hunk select{flex:1 1 180px;max-width:260px}
+.hx{border:0;background:none;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;padding:4px 8px;min-height:44px}
+.hcats{border:1px solid var(--line);border-radius:14px;background:#fff;padding:2px 14px}
+.hcats li label{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #E4ECFA;cursor:pointer}.hcats li:first-child label{border-top:0}
+.hcats input{width:20px;height:20px;flex:0 0 auto;accent-color:var(--blue)}.hcats b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hmo{margin:0 0 6px;font-size:13px;color:var(--muted)}
+.hmsg{margin-top:12px;max-width:560px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:14px;color:var(--ink)}
+:root[data-theme="dark"] .hcats,:root[data-theme="dark"] .hmsg{background:#121B2E}:root[data-theme="dark"] .hcats li label{border-color:#2A3A5C}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .hcats,:root:not([data-theme="light"]) .hmsg{background:#121B2E}:root:not([data-theme="light"]) .hcats li label{border-color:#2A3A5C}:root:not([data-theme="light"]) .wizsum{background:#121B2E}}
 .wizmore{margin-top:16px}.wizmore summary{cursor:pointer;font-weight:600;color:var(--blue-dark)}.wizmore .wiztxt{margin-top:10px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #logFab{position:fixed;z-index:60;right:20px;bottom:24px;display:flex;align-items:center;gap:6px;height:52px;padding:0 20px 0 16px;border:0;border-radius:99px;background:var(--blue);color:#fff;font:700 16px/1 inherit;cursor:pointer;box-shadow:0 10px 26px rgba(29,78,216,.38)}
@@ -4691,7 +4705,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   /* ---------- bank linking (Stripe Financial Connections, read-only) ---------- */
   var bankData = { accounts: [], review: [], loading: false }, bankBusy = false, bankMsg = "", bankChoice = {};
   function bankCall(action, extra) {
-    if (testWs()) { var e0 = new Error("testing_budget"); e0.status = 404; return Promise.reject(e0); }   // bank linking belongs to the main budget only
+    if (testWs() && action !== "history") { var e0 = new Error("testing_budget"); e0.status = 404; return Promise.reject(e0); }   // bank linking belongs to the main budget only
     var h = function () { var x = authHeaders(); if (session) { x.Authorization = "Bearer " + session.access_token; x.apikey = CFG.supabaseAnonKey; } return x; };
     // tz: the member's time zone (minutes from UTC), so the once-a-day balance check and the morning/evening transaction checks follow their own day
     return authFetch(fnUrl("bank"), { method: "POST", headers: h(), body: JSON.stringify(Object.assign({ action: action, tz: -new Date().getTimezoneOffset() }, extra || {})) })
@@ -5037,19 +5051,33 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function bankPaint(v, h) { var y = window.scrollY; paintKeep(v, h, ["recon", "niBox", "niDrift"]); window.scrollTo(0, y); }
   function bankLink() {
     if (bankBusy) return; bankBusy = true; bankMsg = ""; renderBank();
-    var sid = null;
+    var sid = null, sid0 = null;
+    // a dropped connection on the phone (iPhone says "Load failed", others "Failed to fetch") — not a bank or Monerem refusal
+    var netErr = function (e) { return e && (e.name === "TypeError" || /load failed|failed to fetch|network/i.test(String(e.message || ""))); };
+    var done = function (r) {
+      bankBusy = false;
+      if (r) { bankData = r; bankMsg = "Linked " + r.linked + (r.linked === 1 ? " account." : " accounts.") + (r.loading ? " Your transactions are on their way." : " Review what it brought below before anything is added to your budget."); return Promise.resolve(syncCardsToDebt(r.accounts)).then(function () { return autoImport(r.review || [], true).catch(function () {}); }); }
+    };
     bankCall("session").then(function (r) {
+      sid0 = r.session || null;
       return loadStripeJs().then(function (S) { return S(CFG.stripePk).collectFinancialConnectionsAccounts({ clientSecret: r.clientSecret }); });
     }).then(function (res) {
       if (res.error) throw new Error(res.error.message || "linking_failed");
       var fs = res.financialConnectionsSession || {}; sid = fs.id;
       if (!fs.accounts || !fs.accounts.length) { bankMsg = "No accounts were linked."; return null; }
       return bankCall("save", { session: sid });
-    }).then(function (r) {
-      bankBusy = false;
-      if (r) { bankData = r; bankMsg = "Linked " + r.linked + (r.linked === 1 ? " account." : " accounts.") + (r.loading ? " Your transactions are on their way." : " Review what it brought below before anything is added to your budget."); return Promise.resolve(syncCardsToDebt(r.accounts)).then(function () { return autoImport(r.review || [], true).catch(function () {}); }); }
-    }).then(renderBank).catch(function (e) {
-      bankBusy = false; bankMsg = e.message === "bank_addon_needed" ? "Bank linking comes with Monerem + Bank Linking ($14/month) or the Annual plan. See below." : e.message === "too_many_accounts" ? "You’ve linked the most accounts we allow (12). Unlink one first." : "Couldn’t link your bank (" + esc(e.message) + "). Please try again."; renderBank();
+    }).then(done).then(renderBank).catch(function (e) {
+      // the connection dropped: if the bank sign-in actually finished on Stripe's side, save those accounts anyway
+      var rescue = netErr(e) && (sid || sid0) ? bankCall("save", { session: sid || sid0 }).catch(function () { return null; }) : Promise.resolve(null);
+      return rescue.then(function (r) {
+        if (r && r.linked) return Promise.resolve(done(r)).then(renderBank);
+        bankBusy = false;
+        bankMsg = e.message === "bank_addon_needed" ? "Bank linking comes with Monerem + Bank Linking ($14/month) or the Annual plan. See below." :
+                  e.message === "too_many_accounts" ? "You’ve linked the most accounts we allow (12). Unlink one first." :
+                  netErr(e) ? "The connection dropped before your bank finished linking, so nothing was linked. Check your signal (Wi-Fi helps), then tap <b>Link a bank</b> to try again." :
+                  "Couldn’t link your bank (" + esc(e.message) + "). Please try again.";
+        renderBank();
+      });
     });
   }
   // a bank stops sharing (Stripe marks the account "inactive") until the member signs in to the bank again.
@@ -8710,13 +8738,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function drawWizard() {
     var h = "", st = wiz.step, el = $("wizard"), steps = 4;
+    if (st === "h" || st === "hr") { el.innerHTML = st === "h" ? histSrcHtml() : histReviewHtml(); return; }
     var head = function (n, t, sub) { return '<div class="wizsteps">Step ' + n + " of " + steps + '</div><div class="wizbar"><i style="width:' + (n / steps * 100) + '%"></i></div><h2>' + t + "</h2>" + (sub ? '<p class="sub" style="margin-top:4px">' + sub + "</p>" : ""); };
     if (st === 0) {
       h = '<div class="wizsteps">Welcome</div><h2>Let’s build your budget</h2>' +
         (wiz.from ? '<p class="wiznote">✓ Your numbers from the ' + (wiz.from === "paycheck" ? "paycheck" : "50/30/20") + " calculator are already filled in.</p>" : "") +
         '<p class="sub" style="margin-top:6px">About 90 seconds. Rough numbers are fine: you can change anything later.</p>' +
         '<ol style="margin:10px 0 0 20px;line-height:1.8"><li>How you get paid</li><li>Pick your categories</li><li>Add amounts and a savings goal</li><li>Check it, and your budget is ready</li></ol>' +
-        '<div class="wizbtns"><button class="btn" data-w="next">Start</button><button class="btn ghost" data-w="standard">Skip the numbers, just give me the standard categories</button>' + (setup ? "" : '<button class="btn ghost" data-w="skip">Skip for now</button>') + "</div>";
+        '<div class="wizbtns"><button class="btn" data-w="next">Start</button>' + (testWs() ? '<button class="btn ghost" data-w="history">Build it from my spending history</button>' : "") + '<button class="btn ghost" data-w="standard">Skip the numbers, just give me the standard categories</button>' + (setup ? "" : '<button class="btn ghost" data-w="skip">Skip for now</button>') + "</div>";
     } else if (st === 1) {
       h = head(1, "How do you get paid?", "Use your take-home pay: what lands in your bank account.") +
         '<div class="wizseg" role="group" aria-label="How often you are paid">' + Object.keys(PAY_TXT).map(function (k) { return '<button type="button" data-freq="' + k + '" class="' + (wiz.freq === k ? "on" : "") + '">' + PAY_TXT[k] + "</button>"; }).join("") + "</div>" +
@@ -8752,6 +8781,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         (setup && setup.done ? '<p class="sub" style="margin-top:10px">This replaces this month’s Monthly table and your Annual table with these categories and amounts. Months you’ve already filled in aren’t changed.</p>' : "") +
         '<div class="wizbtns"><button class="btn ghost" data-w="back">Back</button><button class="btn" data-w="build"' + (n.inc > 0 ? "" : " disabled") + ">Build my budget</button></div>";
     }
+    if (wiz.fromHist && st >= 1 && st <= 3) h = h.replace("</h2>", '</h2><p class="wiznote">✓ Filled in from your spending history (' + esc(wiz.fromHist) + "). Change anything you like.</p>");
     el.innerHTML = h;
   }
   // the categories and monthly amounts the answers add up to
@@ -8805,9 +8835,299 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (w === "own") { wizAddOwn(); return; }
     if (w === "next") { wiz.step++; wiz.q = ""; drawWizard(); window.scrollTo(0, 0); var first = $("wizard").querySelector("input"); if (first && window.innerWidth > 700) first.focus(); }
     else if (w === "back") { wiz.step--; wiz.q = ""; drawWizard(); window.scrollTo(0, 0); }
+    else if (w === "history") { histOpen(); }
     else if (w === "standard") { wiz.income = ["Paycheck 1", "Paycheck 2"]; wiz.expense = BUILTIN_EXPENSE.slice(); buildFromWizard(true); }
     else if (w === "skip") { setup = { skipped: true }; doSave("setup", { __setup: setup }); goHome(); }
     else if (w === "build") buildFromWizard(false);
+  });
+  /* ---------- Build it from my spending history ----------
+     The last few months from the linked bank (or files downloaded from the bank's website) become a suggested
+     budget. Only months covered from the 1st to the last day are used, so a missing rent payment or paycheck can't
+     skew a number. Everything is added up in whole cents. Unknown stores wait for the member to pick a category,
+     and the member chooses every category that goes in: nothing is added on its own. Money in counts as income;
+     card payments are left out when the card itself is here (its purchases already count). */
+  var hist = null;
+  function histOpen() { hist = { tx: [], first: {}, last: {}, files: [], pick: {}, off: {}, msg: "", busy: false, src: "" }; wiz.step = "h"; drawWizard(); window.scrollTo(0, 0); }
+  function hDay(v) {   // any date a bank uses -> "YYYY-MM-DD"
+    var s = String(v || "").trim(), m;
+    if ((m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(s))) return m[1] + "-" + m[2] + "-" + m[3];
+    if ((m = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/.exec(s))) { var y = +m[3]; if (y < 100) y += 2000; if (+m[1] > 12 || +m[2] > 31) return ""; return y + "-" + pad(+m[1]) + "-" + pad(+m[2]); }
+    return "";
+  }
+  function hCents(v) {   // "$1,234.56", "(12.34)", "12.34-", "-12.34" -> whole cents
+    var s = String(v == null ? "" : v).trim(); if (!s) return null;
+    var neg = /^\(.*\)$/.test(s) || /-\s*$/.test(s) || /^-|^\$\s*-|^-\s*\$/.test(s);
+    var n = s.replace(/[^0-9.]/g, ""); if (!n || !/\d/.test(n)) return null;
+    var c = Math.round(parseFloat(n) * 100); if (!isFinite(c)) return null;
+    return neg ? -c : c;
+  }
+  function hCsvRows(text) {
+    var rows = [], row = [], cell = "", q = false, i, ch;
+    for (i = 0; i < text.length; i++) {
+      ch = text.charAt(i);
+      if (q) { if (ch === '"') { if (text.charAt(i + 1) === '"') { cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+      if (ch === '"') q = true; else if (ch === ",") { row.push(cell); cell = ""; } else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text.charAt(i + 1) === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+      else cell += ch;
+      if (rows.length > 30000) break;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter(function (r) { return r.some(function (c) { return String(c).trim(); }); });
+  }
+  /* one file -> [{d, desc, c}] with money out negative. Handles OFX/QFX and the usual CSV shapes:
+     one Amount column, Debit + Credit columns, a Debit/Credit type column, or no header at all (Wells Fargo). */
+  function hParse(text) {
+    var out = [];
+    if (/<STMTTRN>/i.test(text)) {
+      text.split(/<STMTTRN>/i).slice(1).forEach(function (b) {
+        var g = function (tag) { var m = new RegExp("<" + tag + ">([^<\\r\\n]*)", "i").exec(b); return m ? m[1].trim() : ""; };
+        var d = hDay(g("DTPOSTED")), c = hCents(g("TRNAMT")), desc = (g("NAME") + " " + g("MEMO")).trim();
+        if (d && c !== null) out.push({ d: d, desc: desc, c: c });
+      });
+      return out;
+    }
+    var rows = hCsvRows(text); if (!rows.length) return out;
+    var hi = -1, H = null;
+    for (var r = 0; r < Math.min(rows.length, 15); r++) { var low = rows[r].map(function (x) { return String(x).trim().toLowerCase(); }); if (low.some(function (x) { return /date/.test(x); }) && low.some(function (x) { return /amount|debit|credit|withdraw|deposit/.test(x); })) { hi = r; H = low; break; } }
+    var col = function (re, not) { if (!H) return -1; for (var k = 0; k < H.length; k++) if (re.test(H[k]) && !(not && not.test(H[k]))) return k; return -1; };
+    var iD, iDesc, iAmt, iDeb, iCred, iType;
+    if (H) {
+      iD = col(/^(transaction |trans\.? |posted |posting )?date$/); if (iD < 0) iD = col(/date/);
+      iDesc = col(/desc/); if (iDesc < 0) iDesc = col(/payee|merchant|^name$|narrative|memo|details/); iAmt = col(/amount/, /balance/);
+      iDeb = col(/debit|withdraw|charge|money out|^out$/, /type/); iCred = col(/credit|deposit|money in|^in$/, /type|card/); iType = col(/type|cr\/dr|dr\/cr/, /account/);
+    } else {   // no header: work out the columns from what's in them
+      var w = rows[0].length, score = function (f) { var best = -1, bs = 0; for (var k = 0; k < w; k++) { var n = 0; rows.slice(0, 40).forEach(function (rw) { if (f(rw[k])) n++; }); if (n > bs) { bs = n; best = k; } } return best; };
+      iD = score(function (v) { return !!hDay(v); });
+      iAmt = score(function (v) { return /^\s*\(?-?\$?\s*-?[\d,]*\.\d{2}\)?-?\s*$/.test(String(v || "")); });
+      iDesc = -1; var bl = 0; for (var k2 = 0; k2 < w; k2++) { if (k2 === iD || k2 === iAmt) continue; var L = 0; rows.slice(0, 40).forEach(function (rw) { L += String(rw[k2] || "").length; }); if (L > bl) { bl = L; iDesc = k2; } }
+      iDeb = iCred = iType = -1;
+    }
+    rows.slice(hi + 1).forEach(function (rw) {
+      var d = hDay(rw[iD]); if (!d) return;
+      var c = null;
+      if (iDeb >= 0 || iCred >= 0) {
+        var de = iDeb >= 0 ? hCents(rw[iDeb]) : null, cr = iCred >= 0 ? hCents(rw[iCred]) : null;
+        if (iAmt >= 0 && de === null && cr === null) c = hCents(rw[iAmt]);
+        else if (de === null && cr === null) return;
+        else c = (cr ? Math.abs(cr) : 0) - (de ? Math.abs(de) : 0);
+      } else c = hCents(rw[iAmt]);
+      if (c === null || c === 0) return;
+      if (iType >= 0) { var ty = String(rw[iType] || "").toLowerCase(); if (/debit|withdraw|\bdr\b|sale|purchase/.test(ty)) c = -Math.abs(c); else if (/credit|deposit|\bcr\b/.test(ty)) c = Math.abs(c); }
+      out.push({ d: d, desc: String(rw[iDesc] || "").trim(), c: c });
+    });
+    return out;
+  }
+  function hLooksCard(name, list, text) {
+    if (/card|credit|visa|amex|american express|discover|mastercard|capital ?one|citi|synchrony|apple/i.test(name)) return true;
+    if (/card ?no|card ?member|card ?number|cardholder/i.test(String(text || "").split(/\r?\n/).slice(0, 15).join(" "))) return true;
+    return list.some(function (t) { return /payment.{0,6}thank you|thank you for your payment|autopay payment/i.test(t.desc); });
+  }
+  function hFileAdd(files) {
+    var jobs = Array.prototype.slice.call(files || [], 0, 8).map(function (f) {
+      return new Promise(function (res) { var rd = new FileReader(); rd.onload = function () { res({ name: f.name, text: String(rd.result || "") }); }; rd.onerror = function () { res(null); }; rd.readAsText(f); });
+    });
+    return Promise.all(jobs).then(function (L) {
+      hist.msg = "";
+      L.forEach(function (f) {
+        if (!f) return;
+        var tx = hParse(f.text);
+        if (!tx.length) { hist.msg = "Couldn’t find transactions in “" + esc(f.name) + "”. Download it as CSV, OFX or QFX from your bank’s website and try again."; return; }
+        hist.files.push({ name: f.name, tx: tx, card: hLooksCard(f.name, tx, f.text) });
+      });
+      drawWizard();
+    });
+  }
+  function hFromFiles() {
+    hist.tx = []; hist.first = {}; hist.last = {}; hist.src = "file";
+    hist.files.forEach(function (f, i) {
+      var tx = f.tx.slice();
+      if (f.card) {   // on a card, purchases are money out; files differ on the sign, so the side most rows are on is purchases
+        var pos = tx.filter(function (t) { return t.c > 0; }).length; if (pos > tx.length - pos) tx = tx.map(function (t) { return { d: t.d, desc: t.desc, c: -t.c }; });
+      }
+      var src = "f" + i;
+      tx.forEach(function (t) { hist.tx.push({ d: t.d, desc: t.desc, c: t.c, card: f.card, src: src }); if (!hist.first[src] || t.d < hist.first[src]) hist.first[src] = t.d; if (!hist.last[src] || t.d > hist.last[src]) hist.last[src] = t.d; });
+    });
+    // files are usually downloaded through the same day: a quiet last few days on one card shouldn't cost a whole month
+    var end = ""; Object.keys(hist.last).forEach(function (k) { if (hist.last[k] > end) end = hist.last[k]; });
+    Object.keys(hist.last).forEach(function (k) { hist.last[k] = end; });
+    hReview();
+  }
+  function hFromBank() {
+    if (hist.busy) return; hist.busy = true; hist.msg = "Reading what your bank sent…"; drawWizard();
+    bankCall("history").then(function (r) {
+      hist.busy = false; hist.tx = []; hist.first = {}; hist.last = {}; hist.src = "bank";
+      var acc = {}, today = iso(new Date());
+      (r.accounts || []).forEach(function (a) { acc[a.id] = a; });
+      if (!(r.accounts || []).length) { hist.msg = "You don’t have a bank linked yet. Link one on the <b>Bank</b> tab, or use a file from your bank’s website below."; drawWizard(); return; }
+      (r.tx || []).forEach(function (t) {
+        var a = acc[t.account]; if (!a || typeof t.cents !== "number") return;
+        var d = iso(txDay({ date: t.date }));
+        hist.tx.push({ d: d, desc: t.description, c: t.cents, card: !!a.card, src: t.account });
+        if (!hist.first[t.account] || d < hist.first[t.account]) hist.first[t.account] = d;
+      });
+      Object.keys(hist.first).forEach(function (k) { hist.last[k] = today; });   // a linked bank is up to date through today
+      hReview();
+    }).catch(function (e) {
+      hist.busy = false;
+      hist.msg = e.message === "membership_inactive" ? "Your membership isn’t active, so Monerem can’t read your bank." : "Couldn’t read your bank right now (" + esc(e.message) + "). Try again, or use a file from your bank’s website.";
+      drawWizard();
+    });
+  }
+  /* the months to use: the most recent 3 that every account (or file) covers from the 1st to the last day */
+  function hMonths() {
+    var srcs = Object.keys(hist.first), out = [], now = new Date();
+    if (!srcs.length) return out;
+    for (var i = 1; i <= 12 && out.length < 3; i++) {
+      var m0 = new Date(now.getFullYear(), now.getMonth() - i, 1), m1 = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
+      var a = iso(m0), b = iso(m1);
+      if (srcs.every(function (s) { return hist.first[s] <= a && hist.last[s] >= b; })) out.unshift(a.slice(0, 7));
+    }
+    return out;
+  }
+  function hName(desc) {   // a store or payer's name without the bank's codes, numbers and state
+    var s0 = cleanStore(desc).replace(/\s*\/\s*$/, "").replace(/\s+(transaction|trans)\b.*$/i, "").replace(/\s+[A-Z][a-z]$/, "").replace(/\s*\.{2,}\s*$/, "").replace(/\s+(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{8,}$/, "").trim();
+    return (s0 || String(desc || "").trim() || "Unknown").slice(0, 40);
+  }
+  function hCats() {   // every category Monerem knows, plus the member's own
+    var names = [];
+    wizPickGroups().forEach(function (g) { g.items.forEach(function (n) { if (!wizHas(names, n)) names.push(n); }); });
+    ((setup && setup.expense) || []).forEach(function (n) { if (!wizHas(names, n)) names.push(n); });
+    if (!wizHas(names, XFER_CAT)) names.push(XFER_CAT);
+    return names.map(function (n) { return { name: n }; });
+  }
+  function hGuess(d, cats) {
+    var mk = merchantKey(d), g = rcGuessCat(d, mk, cats); if (g) return g;
+    var hay = mk + " " + d; for (var i = 0; i < RC_GUESS.length; i++) if (RC_GUESS[i][0].test(hay)) return RC_GUESS[i][2];
+    return "";
+  }
+  // "+" = income, "-" = not counted, "" = unknown store (the member picks), otherwise the category
+  function hSort(t, cats, anyCard) {
+    var d = t.desc || "";
+    if (HOLD.test(d)) return "-";                                     // a bank hold isn't spending (the deposit it holds is still income)
+    if (t.card) return t.c < 0 ? hGuess(d, cats) : "-";             // money onto a card is a payment or refund
+    if (t.c > 0) return "+";                                          // money coming in is income
+    if (RENT_PAY.test(d)) return rcGuessCat(d, merchantKey(d), cats) || "Rent";
+    if (isXferOut(d, t.c) || /\b(transfer|xfer|trnsfr) to\b/i.test(d)) { var xr = xferRule(d); return xr && wizHas(cats.map(function (c) { return c.name; }), xr) ? xr : XFER_CAT; }
+    if (CARD_PAY.test(d) && !CAR_PAY.test(d)) {
+      var known = rcGuessCat(d, merchantKey(d), cats); if (known && !/credit ?card/i.test(known)) return known;   // a bill paid by "epay" (AT&T and the like) is that bill
+      return anyCard ? "-" : "Credit Cards";   // the card's own purchases already count
+    }
+    return hGuess(d, cats);
+  }
+  function hCrunch() {
+    var months = hMonths(), n = months.length, cats = hCats(), anyCard = hist.tx.some(function (t) { return t.card; });
+    var zero = function () { return months.map(function () { return 0; }); };
+    var by = {}, inc = zero(), unk = {}, left = 0, isrc = {}; hist.ioff = hist.ioff || {};
+    hist.tx.forEach(function (t) {
+      var i = months.indexOf(t.d.slice(0, 7)); if (i < 0) return;
+      var c = hSort(t, cats, anyCard);
+      if (c === "-") return;
+      if (c === "+") {
+        var nm0 = hName(t.desc), pk = payerKey(t.desc) || nm0.toLowerCase(), src = isrc[pk] || (isrc[pk] = { key: pk, name: nm0, m: zero() });
+        src.m[i] += t.c; if (!hist.ioff[pk]) inc[i] += t.c; return;
+      }
+      if (!c) {
+        var k = merchantKey(t.desc) || cleanStore(t.desc).toLowerCase() || "unknown", u = unk[k] || (unk[k] = { key: k, name: hName(t.desc), tot: 0, n: 0 });
+        u.tot += -t.c; u.n++;
+        c = hist.pick[k]; if (!c) { left += -t.c; return; } if (c === "-") return;
+      }
+      (by[c] = by[c] || zero())[i] += -t.c;
+    });
+    var avg = function (L) { return n ? Math.round(L.reduce(function (s, x) { return s + x; }, 0) / n) : 0; };
+    var rows = Object.keys(by).map(function (k) { return { name: k, m: by[k], avg: avg(by[k]) }; }).filter(function (r) { return r.avg > 0; }).sort(function (a, b) { return b.avg - a.avg; });
+    var U = Object.keys(unk).map(function (k) { return unk[k]; }).sort(function (a, b) { return b.tot - a.tot; });
+    var I = Object.keys(isrc).map(function (k) { var x = isrc[k]; x.avg = avg(x.m); return x; }).sort(function (a, b) { return b.avg - a.avg; });
+    return { months: months, rows: rows, inc: inc, incAvg: avg(inc), isrc: I, unk: U, left: n ? Math.round(left / n) : 0, cats: cats };
+  }
+  function hReview() {
+    if (!hist.tx.length) { hist.msg = "There weren’t any transactions to read."; drawWizard(); return; }
+    if (!hMonths().length) {
+      hist.msg = hist.src === "bank" ? "Your bank hasn’t sent a whole month yet (it shares about the last 90 days, and Monerem only uses months from the 1st to the last day). Try again after this month ends, or use a file from your bank’s website." : "Those files don’t cover a whole month from the 1st to the last day. Download at least the last 4 months and try again.";
+      drawWizard(); return;
+    }
+    hist.msg = ""; wiz.step = "hr"; drawWizard(); window.scrollTo(0, 0);
+  }
+  function hMonthName(k) { var p = k.split("-"); return new Date(+p[0], +p[1] - 1, 1).toLocaleString("en-US", { month: "short" }); }
+  function hMonthsLabel(M) { var y = M[M.length - 1].slice(0, 4); return M.map(hMonthName).join(", ").replace(/, ([^,]*)$/, " and $1") + " " + y; }
+  function m$(c) { return money.format(c / 100); }
+  function histSrcHtml() {
+    var f = hist.files;
+    return '<div class="wizsteps">From your history</div><h2>Build it from your spending</h2>' +
+      '<p class="sub" style="margin-top:6px">Monerem adds up what came in and what you spent in each category over your last few months, then suggests a plan. You choose what stays. Nothing changes until you tap <b>Build my budget</b> at the end.</p>' +
+      '<div class="wizsum hsrc"><h3 class="wizh3">Your linked bank</h3><p class="sub">Uses what your bank already sent Monerem (about the last 90 days). Free: nothing new is asked of your bank.</p>' +
+      '<div class="wizbtns"><button type="button" class="btn" data-h="bank"' + (hist.busy ? " disabled" : "") + ">" + (hist.busy ? "Reading…" : "Use my linked bank") + "</button></div></div>" +
+      '<div class="wizsum hsrc"><h3 class="wizh3">A file from your bank</h3><p class="sub">On your bank’s website, download your transactions as a <b>CSV</b>, <b>OFX</b> or <b>QFX</b> file. Choose at least the last 4 months so 3 whole months are in it. Add one file for each account, like checking and each credit card.</p>' +
+      (f.length ? '<ul class="hfiles">' + f.map(function (x, i) { return '<li><span class="hfn">' + esc(x.name) + " <small>" + x.tx.length + ' transactions</small></span><select data-hf="' + i + '" aria-label="What kind of account is ' + esc(x.name) + '"><option value="bank"' + (x.card ? "" : " selected") + '>Bank account</option><option value="card"' + (x.card ? " selected" : "") + '>Credit card</option></select><button type="button" class="hx" data-hx="' + i + '" aria-label="Remove ' + esc(x.name) + '">×</button></li>'; }).join("") + "</ul>" : "") +
+      '<input type="file" id="hFile" accept=".csv,.ofx,.qfx,.qbo,.txt,text/csv" multiple hidden><div class="wizbtns"><button type="button" class="btn ghost" data-h="pick">' + (f.length ? "Add another file" : "Choose files") + "</button>" +
+      (f.length ? '<button type="button" class="btn" data-h="files">Read ' + (f.length === 1 ? "my file" : "my " + f.length + " files") + "</button>" : "") + "</div></div>" +
+      (hist.msg ? '<p class="hmsg" role="status">' + hist.msg + "</p>" : "") +
+      '<div class="wizbtns"><button type="button" class="btn ghost" data-h="back0">Back</button></div>';
+  }
+  function histReviewHtml() {
+    var R = hCrunch(), M = R.months, lab = hMonthsLabel(M), picked = 0;
+    var spent = R.rows.reduce(function (s, r) { if (!hist.off[r.name] && !(r.name === XFER_CAT && hist.off[r.name] !== false)) { s += r.avg; picked++; } return s; }, 0);
+    var h = '<div class="wizsteps">From your history</div><h2>Here’s what your money did</h2>' +
+      '<p class="sub" style="margin-top:6px">Based on <b>' + lab + "</b>: " + (M.length === 1 ? "the whole month" : "the whole months") + " " + (hist.src === "bank" ? "your bank sent" : "in your files") + ". Each suggestion is the monthly average, to the cent.</p>";
+    h += '<h3 class="wizh3">What came in <small>' + m$(R.incAvg) + ' a month on average</small></h3><p class="sub">All money coming in counts as income. Leave out anything that was only moved from your own account.</p><ul class="hcats">' +
+      R.isrc.map(function (x) {
+        return '<li><label><input type="checkbox" data-hi="' + esc(x.key) + '"' + (hist.ioff[x.key] ? "" : " checked") + '><span class="hfn">' + esc(x.name) +
+          (M.length > 1 ? " <small>" + M.map(function (k, i) { return hMonthName(k) + " " + m$(x.m[i]); }).join(" · ") + "</small>" : "") + "</span><b>" + m$(x.avg) + "</b></label></li>";
+      }).join("") + "</ul>";
+    if (R.unk.length) {
+      var opts = R.cats.map(function (c) { return c.name; }).sort();
+      h += '<h3 class="wizh3">Which category? <small>' + R.unk.length + (R.unk.length === 1 ? " store" : " stores") + " Monerem doesn’t know yet</small></h3>" +
+        '<p class="sub">Pick one and Monerem remembers it next time. Anything left unpicked isn’t in your plan.</p><ul class="hunk">' +
+        R.unk.slice(0, 40).map(function (u) {
+          var cur = hist.pick[u.key] || "";
+          return '<li><span class="hfn">' + esc(u.name) + " <small>" + m$(Math.round(u.tot / M.length)) + "/month · " + u.n + (u.n === 1 ? " charge" : " charges") + '</small></span><select data-hu="' + esc(u.key) + '" aria-label="Category for ' + esc(u.name) + '"><option value="">Pick a category…</option><option value="-"' + (cur === "-" ? " selected" : "") + ">Don’t count this</option>" +
+            opts.map(function (o) { return '<option value="' + esc(o) + '"' + (cur === o ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select></li>";
+        }).join("") + "</ul>" + (R.unk.length > 40 ? '<p class="sub">Plus ' + (R.unk.length - 40) + " smaller ones.</p>" : "") +
+        (R.left > 0 ? '<p class="sub">Not sorted yet: ' + m$(R.left) + " a month.</p>" : "");
+    }
+    h += '<h3 class="wizh3">Your spending by category <small>tap to include or leave out</small></h3><ul class="hcats">' +
+      R.rows.map(function (r) {
+        var on = r.name === XFER_CAT ? hist.off[r.name] === false : !hist.off[r.name];
+        return '<li><label><input type="checkbox" data-hc="' + esc(r.name) + '"' + (on ? " checked" : "") + '><span class="hfn">' + esc(r.name) +
+          (M.length > 1 ? " <small>" + M.map(function (k, i) { return hMonthName(k) + " " + m$(r.m[i]); }).join(" · ") + "</small>" : "") +
+          (r.name === XFER_CAT ? " <small>Money moved out (Zelle and the like). Leave it out if it went to your own savings.</small>" : "") + "</span><b>" + m$(r.avg) + "</b></label></li>";
+      }).join("") + "</ul>";
+    var diff = R.incAvg - spent;
+    h += '<div class="wizsum"><div class="kv"><span>Came in</span><b>' + m$(R.incAvg) + '</b></div><div class="kv"><span>Spent (what you picked)</span><b>− ' + m$(spent) + '</b></div><div class="kv ' + (diff < 0 ? "bad" : "tot") + '"><span>' + (diff < 0 ? "Over by" : "Left each month") + "</span><b>" + m$(Math.abs(diff)) + "</b></div></div>" +
+      (diff < 0 ? '<p class="wizwarn">On average you spent ' + m$(-diff) + " more than came in. Next you can lower a few amounts so your plan fits what you earn, and get ahead instead of catching up.</p>"
+        : diff > 0 ? '<p class="sub" style="margin-top:6px">Next you’ll choose how much of that goes to savings (Monerem suggests 20% of what comes in).</p>' : "");
+    h += '<div class="wizbtns"><button type="button" class="btn ghost" data-h="back1">Back</button><button type="button" class="btn" data-h="use"' + (picked ? "" : " disabled") + ">Use these and continue</button></div>";
+    return h;
+  }
+  function hUse() {
+    var R = hCrunch(), names = [];
+    R.rows.forEach(function (r) { var on = r.name === XFER_CAT ? hist.off[r.name] === false : !hist.off[r.name]; if (on && names.length < WIZ_EXPENSE_MAX) names.push(r); });
+    wiz.expense = names.map(function (r) { return r.name; }); wiz.amt = {};
+    names.forEach(function (r) { wiz.amt[r.name] = r.avg / 100; });
+    if (R.incAvg > 0) { wiz.freq = "monthly"; wiz.per = R.incAvg / 100; wiz.has2 = false; wiz.per2 = ""; }
+    wiz.fromHist = hMonthsLabel(R.months);
+    // learn the stores the member sorted, so bank transactions from them land in the same category later
+    var learned = 0; Object.keys(hist.pick).forEach(function (k) { var p = hist.pick[k]; if (p && p !== "-") { rcRules[nk(k)] = p; learned++; } });
+    if (learned) rcSave();
+    wiz.step = 1; drawWizard(); window.scrollTo(0, 0);
+  }
+  $("wizard").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("[data-h],[data-hx]") : null; if (!b || !hist) return;
+    var a = b.getAttribute("data-h"), x = b.getAttribute("data-hx");
+    if (x !== null) { hist.files.splice(+x, 1); hist.msg = ""; drawWizard(); return; }
+    if (a === "pick") { var fi = $("hFile"); if (fi) { fi.value = ""; fi.click(); } }
+    else if (a === "bank") hFromBank();
+    else if (a === "files") hFromFiles();
+    else if (a === "back0") { wiz.step = 0; drawWizard(); }
+    else if (a === "back1") { wiz.step = "h"; drawWizard(); }
+    else if (a === "use") hUse();
+  });
+  $("wizard").addEventListener("change", function (e) {
+    var t = e.target; if (!hist) return;
+    if (t.id === "hFile") { hFileAdd(t.files); return; }
+    if (t.hasAttribute("data-hf")) { hist.files[+t.getAttribute("data-hf")].card = t.value === "card"; return; }
+    var y = window.scrollY;
+    if (t.hasAttribute("data-hu")) { var k = t.getAttribute("data-hu"); if (t.value) hist.pick[k] = t.value; else delete hist.pick[k]; drawWizard(); window.scrollTo(0, y); return; }
+    if (t.hasAttribute("data-hi")) { hist.ioff[t.getAttribute("data-hi")] = !t.checked; drawWizard(); window.scrollTo(0, y); return; }
+    if (t.hasAttribute("data-hc")) { var c = t.getAttribute("data-hc"); hist.off[c] = !t.checked; drawWizard(); window.scrollTo(0, y); }
   });
   function goHome() { tool = TOOLS[0]; navPush("home"); makeTabs(); openTool(); }
 
