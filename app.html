@@ -6051,7 +6051,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return '<div class="nichk wait"><b>Getting your bank’s latest balance…</b><span>The balance your bank last sent (' + money.format(R.avail) + (t ? ", as of " + t : "") +
       ") is from before your newest transactions came in, so it doesn’t include them yet. Comparing it now would show a difference that isn’t real. The check runs as soon as your bank sends a newer balance.</span></div>";
   }
-  function reconCalc() { return reconCalc0().then(function (R) { if (R) { R.stale = balStale(); if (R.stale) balStaleWait(); } return R; }); }
+  function reconCalc() { return reconCalc0().then(function (R) { if (R) { R.stale = Math.abs(R.rest || 0) >= 0.005 ? balStale() : null; if (R.stale) balStaleWait(); } return R; }); }
   function reconCalc0() {
     if (!bankData) return Promise.resolve(null);
     var accts = (bankData.accounts || []).filter(function (a) { return a.status !== "disconnected"; });
@@ -6119,6 +6119,19 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var tSum = function (L) { return L.reduce(function (z, t) { return z + (t.inc ? t.d : -t.d); }, 0); };
       net = Math.round((incSum - expSum) * 100) / 100;   // only the categories that are there
       var sum = function (L) { return L.reduce(function (t, e) { return t + e.a; }, 0); };
+      /* the bank's balance is from a moment in time; transactions the bank stamped after that moment aren't in it yet.
+         Add exactly those (only ones your record counts, each once) so "Your bank, available" is what's there right now. */
+      var sinceL = [], sinceSum = 0, sinceIds = {};
+      cash.forEach(function (a) { (a.since || []).forEach(function (t) { sinceIds[t.id] = a; }); });
+      spend.forEach(function (e) {
+        var isCash = cashIds[e.acct] || (!e.acct && !Object.keys(credit).length);
+        if (e.src !== "bank" || !isCash || (e.kind === "skip" && goneByBank(e))) return;
+        if (!sinceIds[e.id] && !(e.fromPend && sinceIds[e.fromPend])) return;
+        var v = ((e.kind === "in" || (e.dir === "in" && e.kind !== "ex")) ? 1 : -1) * e.a; sinceSum += v; if (e.pend && v < 0 && !credit[e.acct]) pendOut -= e.a;   /* a pending charge made after the balance isn't in that balance's holds either */ sinceL.push({ s: e.s, a: v, d: e.d });
+      });
+      sinceSum = Math.round(sinceSum * 100) / 100;
+      var bankSays = Math.round(avail * 100) / 100;
+      if (sinceL.length) { avail = Math.round((avail + sinceSum) * 100) / 100; cur = Math.round((cur + sinceSum) * 100) / 100; }
       var held = Math.round((cur - avail) * 100) / 100, heldUnknown = Math.max(0, Math.round((held - pendOut) * 100) / 100);
       // your balance on the 1st: what you entered, or carried forward from the last month you entered one,
       // adding every transaction in or out of these accounts since then (late ones included as they arrive)
@@ -6177,7 +6190,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         var pl = c.addrs.reduce(function (t, a) { return t + (typeof st.doc[a] === "number" ? st.doc[a] : 0); }, 0), ac = c.addrs.reduce(function (t, a) { return t + (typeof st.doc["a:" + a] === "number" ? st.doc["a:" + a] : 0); }, 0);
         roomOf[c.name] = Math.round((pl - ac) * 100) / 100;
       });
-      var Rr = { roomOf: roomOf, cats: st.cats, incs: ents.income.filter(function (e) { return hid.indexOf(e.row) < 0; }), bankStart: bankStart, autoStart: autoStart, fresh: fresh, tot: tot, acts: acts, carried: carried, avail: avail, cur: cur, held: held, heldUnknown: heldUnknown, net: net, start: start, items: items, rest: rest, gap: gap, typedList: typedList, tAsk: tAsk, rows: rows, mon: mon, ym: ym, multi: cash.length > 1 };
+      var Rr = { sinceL: sinceL, sinceSum: sinceSum, bankSays: bankSays, roomOf: roomOf, cats: st.cats, incs: ents.income.filter(function (e) { return hid.indexOf(e.row) < 0; }), bankStart: bankStart, autoStart: autoStart, fresh: fresh, tot: tot, acts: acts, carried: carried, avail: avail, cur: cur, held: held, heldUnknown: heldUnknown, net: net, start: start, items: items, rest: rest, gap: gap, typedList: typedList, tAsk: tAsk, rows: rows, mon: mon, ym: ym, multi: cash.length > 1 };
       reconLog(Rr); return Rr;
     });
   }
@@ -6388,8 +6401,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var dups = rows.filter(function (e) { return e.maybeDup && spendFind(e.maybeDup) && spendFind(e.maybeDup).src !== "bank"; }).length;
       /* Monerem records what IS: what your bank shows, and how every dollar of it is accounted for. No "should be". */
       var ok = Math.abs(rest) < 0.005, record = Math.round((avail - rest) * 100) / 100;
+      var sinceNote = R.sinceL && R.sinceL.length ? '<p class="sub rsince">Your bank’s last balance was ' + money.format(R.bankSays)  + ". Since then: " + R.sinceL.map(function (x) { return esc(x.s) + " " + (x.a < 0 ? "− " : "+ ") + money.format(Math.abs(x.a)); }).join(", ") + ". So what’s in your account now is " + money.format(R.avail) + ".</p>" : "";
       var h = '<h3 class="dh3">Check against my bank</h3><div class="rtop"><div><small>Your bank, available</small><b>' + money.format(avail) + "</b></div><div><small>Monerem’s record adds up to</small><b>" + money.format(record) + "</b></div><div><small>Not accounted for</small><b>" + (ok ? '<span class="stgood">None ✓</span>' : money.format(Math.abs(rest))) + "</b></div></div>";
-      h += '<div id="niBox"></div>';   // Net Income vs. your bank: filled right after, with every dollar of any difference named
+      h += sinceNote + '<div id="niBox"></div>';   // Net Income vs. your bank: filled right after, with every dollar of any difference named
       h += ok ? '<p class="rok">&#10003; Every dollar in your bank is accounted for.</p>' : "";
       if (!ok) h += reconWhyHtml(R);   // name the exact transaction or change behind the difference
       else h += reconLookout(R);

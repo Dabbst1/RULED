@@ -165,6 +165,16 @@ async function view(userId: string, loading = false) {
     admin.from("bank_accounts").select("id,institution,name,last4,category,subcategory,status,status_action,balance,balance_at,updated_at").eq("user_id", userId).neq("status", "replaced").order("created_at"),
     admin.from("bank_transactions").select("id,account_id,amount_cents,description,transacted_at,status,dup_of").eq("user_id", userId).eq("state", "new").order("transacted_at", { ascending: false }).limit(300),
   ]);
+  /* For each account, the transactions the bank stamped AFTER the time of its balance. The bank's balance can't include
+     those yet (e.g. a second $50 transfer made after Chase last sent its balance), so the app adds them on top of that
+     balance to show exactly what's in the account now. Canceled (void) ones never count. */
+  for (const a of (accts || []) as Any[]) {
+    a.since = [];
+    if (!a.balance_at || a.status === "disconnected") continue;
+    const { data: after } = await admin.from("bank_transactions").select("id,amount_cents,transacted_at,status,dup_of")
+      .eq("user_id", userId).eq("account_id", a.id).gt("transacted_at", a.balance_at).neq("status", "void").limit(500);
+    a.since = (after || []).filter((t: Any) => !t.dup_of).map((t: Any) => ({ id: t.id, amount: t.amount_cents / 100, at: t.transacted_at, status: t.status }));
+  }
   return {
     accounts: accts || [],
     review: (tx || []).filter((t: Any) => (accts || []).some((a: Any) => a.id === t.account_id)).map((t: Any) => ({ id: t.id, account: t.account_id, amount: t.amount_cents / 100, description: t.description, date: t.transacted_at, status: t.status, dup_of: t.dup_of || null })),
