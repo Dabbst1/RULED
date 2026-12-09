@@ -4626,7 +4626,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function bankCall(action, extra) {
     if (testWs()) { var e0 = new Error("testing_budget"); e0.status = 404; return Promise.reject(e0); }   // bank linking belongs to the main budget only
     var h = function () { var x = authHeaders(); if (session) { x.Authorization = "Bearer " + session.access_token; x.apikey = CFG.supabaseAnonKey; } return x; };
-    return authFetch(fnUrl("bank"), { method: "POST", headers: h(), body: JSON.stringify(Object.assign({ action: action }, extra || {})) })
+    // tz: the member's time zone (minutes from UTC), so the twice-a-day bank checks land in their own morning and evening
+    return authFetch(fnUrl("bank"), { method: "POST", headers: h(), body: JSON.stringify(Object.assign({ action: action, tz: -new Date().getTimezoneOffset() }, extra || {})) })
       .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t); } catch (x) {} if (!r.ok) { var e = new Error(j.error || ("error " + r.status)); e.status = r.status; throw e; } return j; }); });
   }
   var stripeJsP = null;

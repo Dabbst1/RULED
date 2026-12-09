@@ -23,14 +23,17 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const MAX_ACCOUNTS = 12;            // per member, keeps costs predictable
-/* Monerem asks the bank on its own about once an hour while the app is open (there's no Refresh button, so members can't
-   trigger extra asks) for transactions, which are a flat monthly fee. Balance checks cost 10¢ each, so the balance is
-   checked once a day (about $3 a member a month); between checks the app adds every transaction since to it. If the bank refuses a check, the pace slows to every 2 hours until one is
-   accepted again. Stripe also updates every account once a day on its own. */
-const PACE_MIN = 60, PACE_MAX = 120;
-const BALANCE_REFRESH_HOURS = 24;   // balance checks cost 10c each: once a day. The app adds every transaction since to it.
-const MANUAL_REFRESH_MINUTES = 9999;   // no manual asks
-const TX_REFRESH_HOURS = PACE_MIN / 60;
+/* Bank checks: TWICE a day per account, at the times people check money apps most (banking apps peak late morning,
+   all apps peak around 8 PM). Each member's day, in their own time zone, has two windows:
+     morning  5 AM - 2 PM   (picks up everything from overnight; covers the 9 AM - 1 PM peak)
+     evening  2 PM - 5 AM   (picks up the day's spending; covers the 8 PM peak)
+   The first time the member opens Monerem in a window, it asks the bank once for transactions and the balance.
+   No Refresh button, so nothing else can ask. Plus one backup balance check a day if the numbers don't line up,
+   and Stripe's own daily transaction update. Cost per linked account: at most 2 balance checks a day (10c each). */
+function windowKey(tzMin: number, at = Date.now()) {
+  const local = new Date(at + tzMin * 60000 - 5 * 3600000);   // shift so a "day" runs 5 AM to 5 AM local
+  return local.toISOString().slice(0, 10) + (local.getUTCHours() < 9 ? "M" : "E");   // first 9 hours = morning
+}
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -73,7 +76,7 @@ async function customerFor(user: Any) {
 }
 
 // Pull new transactions + balances for every linked account, then return what the member should see.
-async function sync(userId: string, force = false, verify = false) {
+async function sync(userId: string, force = false, verify = false, tzMin = -300) {
   const { data: rows } = await admin.from("bank_accounts").select("id,tx_cursor,balance,balance_at,status").eq("user_id", userId);
   let loading = false, refreshing = false;
   const cutoff = new Date(); cutoff.setDate(1); cutoff.setMonth(cutoff.getMonth() - 1); cutoff.setHours(0, 0, 0, 0);   // start of last month
@@ -86,19 +89,20 @@ async function sync(userId: string, force = false, verify = false) {
     if (prev.tx_new_at) upd.balance.tx_new_at = prev.tx_new_at;   // when new transactions last came in (kept between syncs)
     if (prev.bal_try_at) upd.balance.bal_try_at = prev.bal_try_at;
     if (prev.backup_day) upd.balance.backup_day = prev.backup_day;
+    if (prev.tx_win) upd.balance.tx_win = prev.tx_win;
+    if (prev.bal_win) upd.balance.bal_win = prev.bal_win;
+    const win = windowKey(tzMin);
     const tr0 = acct.transaction_refresh;
     if (tr0?.last_attempted_at) upd.balance = { ...upd.balance, tx_at: new Date(tr0.last_attempted_at * 1000).toISOString() };   // when we last checked with the bank
     // make sure the daily automatic transaction updates are switched on
     if (acct.status === "active" && !(acct.subscriptions || []).includes("transactions")) {
       try { await stripe.financialConnections.accounts.subscribe(row.id, { features: ["transactions"] }); } catch { /* try again next time */ }
     }
-    // new transactions: ask the bank right away (opening the tab / Refresh), at most every few minutes
-    const txAge = tr0?.last_attempted_at ? (Date.now() / 1000 - tr0.last_attempted_at) / 60 : 9999;   // minutes
-    const pace = Math.min(PACE_MAX, Math.max(PACE_MIN, Number(prev.pace) || PACE_MIN));   // minutes between asks right now
-    upd.balance.pace = pace;
-    if (acct.status === "active" && tr0?.status !== "pending" && txAge > pace) {
-      try { await stripe.financialConnections.accounts.refresh(row.id, { features: ["transactions"] }); refreshing = true; upd.balance.tx_err = ""; upd.balance.pace = PACE_MIN; }
-      catch (err) { upd.balance.tx_err = String((err as Any)?.message || err).slice(0, 160); upd.balance.pace = Math.min(PACE_MAX, pace * 2); }   // bank pushed back: slow down   // shown on the Bank tab, so a refused check is never silent
+    // new transactions: once per morning / evening window
+    if (acct.status === "active" && tr0?.status !== "pending" && prev.tx_win !== win) {
+      upd.balance.tx_win = win;   // marked even if the bank refuses, so a refusal never turns into repeated asks
+      try { await stripe.financialConnections.accounts.refresh(row.id, { features: ["transactions"] }); refreshing = true; upd.balance.tx_err = ""; }
+      catch (err) { upd.balance.tx_err = String((err as Any)?.message || err).slice(0, 160); }   // shown on the Bank tab, so a refused check is never silent
     }
     // transactions
     const tr = acct.transaction_refresh;
@@ -122,11 +126,9 @@ async function sync(userId: string, force = false, verify = false) {
       upd.tx_cursor = tr.id;
       if (batch.length) upd.balance.tx_new_at = new Date().toISOString();   // new or changed transactions just came in
     }
-    /* balances: checked once a day (10c each); the app adds every transaction since to the last one. */
+    /* balances: once per morning / evening window (10c each); between checks the app adds every transaction since. */
     const balAt = upd.balance_at || row.balance_at, age = balAt ? (Date.now() - new Date(balAt).getTime()) / 36e5 : 999;
     const br = acct.balance_refresh, triedAt = Math.max(br?.last_attempted_at ? br.last_attempted_at * 1000 : 0, upd.balance.bal_try_at ? new Date(upd.balance.bal_try_at).getTime() : 0);
-    const newAt = upd.balance.tx_new_at ? new Date(upd.balance.tx_new_at).getTime() : 0;
-    const behind = newAt > 0 && (!balAt || new Date(balAt).getTime() < newAt) && triedAt < newAt;
     upd.balance.bal_state = br?.status || "";
     if (br?.status === "pending") refreshing = true;
     /* Backup check: when the app finds Monerem's numbers and the bank's balance don't line up, it asks for ONE extra balance
@@ -134,9 +136,10 @@ async function sync(userId: string, force = false, verify = false) {
        At most one a day per account, and never within an hour of the last balance. */
     const today = new Date().toISOString().slice(0, 10);
     const backup = verify && prev.backup_day !== today && age > 1 && (br?.last_attempted_at ? Date.now() / 1000 - br.last_attempted_at > 3600 : true);
-    if (br?.status !== "pending" && backup) upd.balance.backup_day = today;
+    const due = prev.bal_win !== win;
     if (br?.status === "pending") { /* already asked */ }
-    else if (acct.status === "active" && (age > BALANCE_REFRESH_HOURS || backup)) {
+    else if (acct.status === "active" && (due || backup)) {
+      if (due) upd.balance.bal_win = win; else upd.balance.backup_day = today;
       try {
         await stripe.financialConnections.accounts.refresh(row.id, { features: ["balance"] });
         refreshing = true; upd.balance.bal_try_at = new Date().toISOString(); upd.balance.bal_state = "pending";
@@ -267,7 +270,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "list") return json(await view(user.id));
-    if (action === "sync") return json(await sync(user.id, body.force === true, body.verify === true));
+    if (action === "sync") return json(await sync(user.id, body.force === true, body.verify === true, Number.isFinite(Number(body.tz)) ? Math.max(-720, Math.min(840, Number(body.tz))) : -300));
 
     // 3. the member reviewed transactions: mark them added or skipped
     if (action === "mark") {
