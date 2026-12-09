@@ -6170,6 +6170,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       flows += tSum(tThru);   // typed amounts you said went through this account are part of its money in and out
       var bankStart = Math.round((avail + heldUnknown - flows) * 100) / 100;
       start = bankStart; autoStart = true; carried = false;   // the bank's own figure: a typed starting balance can't throw this off
+      /* Once this month's check has matched your bank exactly, what your bank had on the 1st is LOCKED: a closed month never
+         changes after that. If today's bank number is ever off, the difference is shown as this month's, never pinned on a
+         closed month. (When everything is right, the figure worked out from today's numbers equals the locked one anyway.) */
+      var lockM = (reconFlags.lock || {})[ym];
+      if (typeof lockM === "number" && !fresh) start = lockM;
       if (fresh) { start = 0; autoStart = false; }
       /* "opened this month with $0" only makes sense in the account's first month: hide it once there are bank transactions from an earlier month */
       var firstMon = !spend.some(function (e) { return e.src === "bank" && (cashIds[e.acct] || !e.acct) && e.d && String(e.d).slice(0, 7) < ym; }) && !Object.keys(reconFlags.fresh || {}).some(function (k) { return k < ym; });             // you said this account opened this month with $0: nothing is assumed to have been there
@@ -6363,6 +6368,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var box = $("niBox"); if (!box || R.start === null || !niOn() || R.stale) return;
     niGap(R).then(function (g) {
       if (!$("niBox")) return;
+      if (Math.abs(g.gap) < 0.005 && R.autoStart && !R.fresh) { reconFlags.lock = reconFlags.lock || {}; if (reconFlags.lock[R.ym] !== R.bankStart) { reconFlags.lock[R.ym] = R.bankStart; reconSave(); } }
       if (Math.abs(g.gap) < 0.005) { paintKeep($("niBox"), '<div class="nichk ok"><b>&#10003; Your Net Income matches your bank exactly.</b><span>Monthly table: ' + money.format(g.ni) + " · Your bank, available: " + money.format(R.avail) + "</span></div>", []); return; }
       var L = [];   // [label, effect on Net Income vs. the bank, detail html]
       var dc = r2c(g.carry - R.start);
