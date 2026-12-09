@@ -250,6 +250,22 @@ h1{font-size:clamp(28px,4vw,38px);margin:14px 0 6px}
 :root[data-theme="dark"] .mstepb{background:#16213A;color:var(--ink);border-color:#2B3A5A}
 .picker select,.billform input,.billform select,dialog input,.acform input,#wizard input.wiztxt,.goalcard .row input[type=text],.card input{border:1px solid var(--line);border-radius:10px;box-shadow:inset 0 1px 2px rgba(11,31,77,.05)}
 .picker select:focus,.billform input:focus,.acform input:focus,.card input:focus,dialog input:focus,#wizard input.wiztxt:focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(29,78,216,.15);outline:0}
+/* Every form control matches the Monerem look by default (rounded, soft border, app font, blue focus ring), so nothing new
+   ever falls back to the browser's old-style box. :where() keeps this at zero priority, so a page's own styling still wins. */
+:where(#app,dialog) :where(select,textarea,input:not([type]),input[type=text],input[type=email],input[type=number],input[type=date],input[type=password],input[type=search],input[type=tel],input[type=url]):where(:not(table *,.in,.nm)){font:inherit;font-size:15px;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:inset 0 1px 2px rgba(11,31,77,.05);padding:0 12px;min-height:44px;box-sizing:border-box;transition:border-color .15s,box-shadow .15s}
+:where(#app,dialog) :where(textarea){display:block;width:100%;padding:12px 14px;line-height:1.5;resize:vertical;min-height:132px}
+#app select:not(table *):not([multiple]),dialog select:not([multiple]){appearance:none;-webkit-appearance:none;padding-right:40px;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%235C6A8A' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center}
+:where(#app,dialog) :where(select,textarea,input):where(:not(table *,.in,.nm,[type=checkbox],[type=radio],[type=range])):focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(29,78,216,.15);outline:0}
+:where(#app,dialog) :where(textarea)::placeholder{color:#8A97B4}
+:root[data-theme="dark"] #app select:not(table *):not([multiple]),:root[data-theme="dark"] dialog select:not([multiple]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239AABCF' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 16px center!important}
+:root[data-theme="dark"] textarea::placeholder{color:#6F80A6}
+/* Feedback form: one clean column, field widths that read well, Send under the message */
+#fbForm{display:flex;flex-direction:column;align-items:stretch;max-width:640px}
+#fbForm label{font-size:14px;font-weight:600;margin:14px 0 6px}#fbForm label:first-child{margin-top:4px}
+#fbForm label small{font-weight:500;color:var(--muted)}
+#fbForm select{max-width:360px;width:100%}
+#fbForm .btn{align-self:flex-start;margin-top:16px;border-radius:12px;padding:13px 28px}
+#fbForm .pickmsg{margin-top:10px}
 .scroller,.card,.stat,.panel,.goalcard,.bill,.billform,.due{border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
 .scroller{overflow-y:hidden}
 .card{box-shadow:var(--shadow-lg);padding:32px}
