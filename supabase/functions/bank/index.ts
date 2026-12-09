@@ -23,10 +23,11 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const MAX_ACCOUNTS = 12;            // per member, keeps costs predictable
-/* Monerem asks the bank on its own, at a pace banks accept: every 15 minutes while the app is open (there's no Refresh
-   button, so members can't trigger asks that make a bank push back). If the bank refuses a check, the pace slows to 30,
-   then 60 minutes, and goes back to 15 as soon as a check is accepted. Stripe also updates every account once a day. */
-const PACE_MIN = 15, PACE_MAX = 60;
+/* Monerem asks the bank on its own about once an hour while the app is open (there's no Refresh button, so members can't
+   trigger extra asks). Balance checks cost 10¢ each and transaction checks are a flat monthly fee, so this keeps the cost
+   to roughly $6 a member a month at most. If the bank refuses a check, the pace slows to every 2 hours until one is
+   accepted again. Stripe also updates every account once a day on its own. */
+const PACE_MIN = 60, PACE_MAX = 120;
 const BALANCE_REFRESH_HOURS = PACE_MIN / 60;
 const MANUAL_REFRESH_MINUTES = 9999;   // no manual asks
 const TX_REFRESH_HOURS = PACE_MIN / 60;
