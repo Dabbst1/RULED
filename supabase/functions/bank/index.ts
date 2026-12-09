@@ -23,13 +23,18 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const MAX_ACCOUNTS = 12;            // per member, keeps costs predictable
-/* Bank checks: TWICE a day per account, at the times people check money apps most (banking apps peak late morning,
-   all apps peak around 8 PM). Each member's day, in their own time zone, has two windows:
-     morning  5 AM - 2 PM   (picks up everything from overnight; covers the 9 AM - 1 PM peak)
-     evening  2 PM - 5 AM   (picks up the day's spending; covers the 8 PM peak)
-   The first time the member opens Monerem in a window, it asks the bank once for transactions and the balance.
-   No Refresh button, so nothing else can ask. Plus one backup balance check a day if the numbers don't line up,
-   and Stripe's own daily transaction update. Cost per linked account: at most 2 balance checks a day (10c each). */
+/* Bank checks. Bank linking is a paid add-on (Beta): $5/month or $50/year, on top of the membership.
+   Balance: ONCE a day per account (10c each), the first time the member opens Monerem that day (a "day" runs
+   5 AM to 5 AM in their own time zone). No backup checks, no Refresh button. Between checks the app adds every
+   transaction since. Worst case per account: about $3.00 a month in balance checks.
+   Transactions: once per morning (5 AM - 2 PM) and evening (2 PM - 5 AM) window, plus Stripe's own daily update.
+   Stripe bills transactions per bank per month (30c), not per check, so these cost nothing extra.
+   Members without the add-on (and not admins) can still see, sort and unlink what's already here, but nothing new
+   is asked of the bank, and Stripe's daily transaction updates are switched off for their accounts. */
+const ADMINS = (Deno.env.get("ADMIN_EMAILS") || "").split(",").map((s) => s.trim().toLowerCase().replace(/^["']|["']$/g, "")).filter(Boolean);
+function dayKey(tzMin: number, at = Date.now()) {
+  return new Date(at + tzMin * 60000 - 5 * 3600000).toISOString().slice(0, 10);
+}
 function windowKey(tzMin: number, at = Date.now()) {
   const local = new Date(at + tzMin * 60000 - 5 * 3600000);   // shift so a "day" runs 5 AM to 5 AM local
   return local.toISOString().slice(0, 10) + (local.getUTCHours() < 9 ? "M" : "E");   // first 9 hours = morning
@@ -88,9 +93,8 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
     const prev = row.balance || {};
     if (prev.tx_new_at) upd.balance.tx_new_at = prev.tx_new_at;   // when new transactions last came in (kept between syncs)
     if (prev.bal_try_at) upd.balance.bal_try_at = prev.bal_try_at;
-    if (prev.backup_day) upd.balance.backup_day = prev.backup_day;
     if (prev.tx_win) upd.balance.tx_win = prev.tx_win;
-    if (prev.bal_win) upd.balance.bal_win = prev.bal_win;
+    if (prev.bal_day) upd.balance.bal_day = prev.bal_day;
     const win = windowKey(tzMin);
     const tr0 = acct.transaction_refresh;
     if (tr0?.last_attempted_at) upd.balance = { ...upd.balance, tx_at: new Date(tr0.last_attempted_at * 1000).toISOString() };   // when we last checked with the bank
@@ -126,20 +130,16 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
       upd.tx_cursor = tr.id;
       if (batch.length) upd.balance.tx_new_at = new Date().toISOString();   // new or changed transactions just came in
     }
-    /* balances: once per morning / evening window (10c each); between checks the app adds every transaction since. */
+    /* balances: once a day (10c each); between checks the app adds every transaction since. */
     const balAt = upd.balance_at || row.balance_at, age = balAt ? (Date.now() - new Date(balAt).getTime()) / 36e5 : 999;
     const br = acct.balance_refresh, triedAt = Math.max(br?.last_attempted_at ? br.last_attempted_at * 1000 : 0, upd.balance.bal_try_at ? new Date(upd.balance.bal_try_at).getTime() : 0);
     upd.balance.bal_state = br?.status || "";
     if (br?.status === "pending") refreshing = true;
-    /* Backup check: when the app finds Monerem's numbers and the bank's balance don't line up, it asks for ONE extra balance
-       check that day (10c), so a balance the bank sent before it counted something (like a pending Zelle) gets replaced.
-       At most one a day per account, and never within an hour of the last balance. */
-    const today = new Date().toISOString().slice(0, 10);
-    const backup = verify && prev.backup_day !== today && age > 1 && (br?.last_attempted_at ? Date.now() / 1000 - br.last_attempted_at > 3600 : true);
-    const due = prev.bal_win !== win;
+    const day = dayKey(tzMin), due = prev.bal_day !== day;
+    void verify; void age; void triedAt;   // the old backup check is gone: one balance check a day, never more
     if (br?.status === "pending") { /* already asked */ }
-    else if (acct.status === "active" && (due || backup)) {
-      if (due) upd.balance.bal_win = win; else upd.balance.backup_day = today;
+    else if (acct.status === "active" && due) {
+      upd.balance.bal_day = day;   // marked even if the bank refuses, so a refusal never turns into repeated asks
       try {
         await stripe.financialConnections.accounts.refresh(row.id, { features: ["balance"] });
         refreshing = true; upd.balance.bal_try_at = new Date().toISOString(); upd.balance.bal_state = "pending";
@@ -178,6 +178,17 @@ async function carryOver(userId: string, accountId: string, batch: Any[]) {
   }
 }
 
+// No add-on: switch off Stripe's daily transaction updates (once), so a member who stopped paying costs nothing.
+async function pause(userId: string) {
+  const { data: rows } = await admin.from("bank_accounts").select("id,balance,status").eq("user_id", userId);
+  for (const r of rows || []) {
+    if (r.status === "disconnected" || r.status === "replaced" || (r.balance || {}).paused) continue;
+    try { await stripe.financialConnections.accounts.unsubscribe(r.id, { features: ["transactions"] }); } catch { /* already off */ }
+    await admin.from("bank_accounts").update({ balance: { ...(r.balance || {}), paused: true } }).eq("id", r.id).eq("user_id", userId);
+  }
+  return await view(userId);
+}
+
 async function view(userId: string, loading = false) {
   const [{ data: accts }, { data: tx }] = await Promise.all([
     admin.from("bank_accounts").select("id,institution,name,last4,category,subcategory,status,status_action,balance,balance_at,updated_at").eq("user_id", userId).neq("status", "replaced").order("created_at"),
@@ -212,11 +223,17 @@ Deno.serve(async (req) => {
     const { data: m } = await admin.from("members").select("status,current_period_end").eq("user_id", user.id).maybeSingle();
     const on = m && (m.status === "active" || m.status === "trialing") && (!m.current_period_end || new Date(m.current_period_end) > new Date());
     if (!on) return json({ error: "membership_inactive" }, 403);
+    // Bank Linking add-on: admins always have it; everyone else needs an active add-on subscription
+    const { data: bm } = await admin.from("members").select("bank_status,bank_period_end").eq("user_id", user.id).maybeSingle();
+    const addon = ADMINS.includes(String(user.email || "").toLowerCase()) ||
+      (!!bm && (bm.bank_status === "active" || bm.bank_status === "trialing") && (!bm.bank_period_end || new Date(bm.bank_period_end) > new Date()));
+    const reply = (b: Any, status = 200) => json({ ...b, addon }, status);
 
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || "");
 
     // 1. start linking: a short-lived session the Stripe pop-up uses
+    if ((action === "session" || action === "relink" || action === "save") && !addon) return reply({ error: "bank_addon_needed" }, 402);
     if (action === "session") {
       const { count } = await admin.from("bank_accounts").select("id", { count: "exact", head: true }).eq("user_id", user.id).neq("status", "disconnected");
       if ((count || 0) >= MAX_ACCOUNTS) return json({ error: "too_many_accounts" }, 409);
@@ -259,18 +276,21 @@ Deno.serve(async (req) => {
       const s: Any = await stripe.financialConnections.sessions.retrieve(String(body.session || ""));
       if (s.account_holder?.customer !== customer) return json({ error: "not_your_session" }, 403);
       const accounts: Any[] = s.accounts?.data || [];
+      const tzS = Number.isFinite(Number(body.tz)) ? Math.max(-720, Math.min(840, Number(body.tz))) : -300;
       for (const a of accounts) {
-        await admin.from("bank_accounts").upsert({ id: a.id, user_id: user.id, ...cleanAccount(a), updated_at: new Date().toISOString() }, { onConflict: "id" });
+        const c0 = cleanAccount(a); (c0.balance as Any).bal_day = dayKey(tzS);   // linking already fetched today's balance: no second check today
+        await admin.from("bank_accounts").upsert({ id: a.id, user_id: user.id, ...c0, updated_at: new Date().toISOString() }, { onConflict: "id" });
         try { await stripe.financialConnections.accounts.subscribe(a.id, { features: ["transactions"] }); } catch { /* prefetch already started */ }
         const c = cleanAccount(a);
         if (c.last4) await admin.from("bank_accounts").update({ status: "replaced", updated_at: new Date().toISOString() })
           .eq("user_id", user.id).neq("id", a.id).eq("institution", c.institution).eq("last4", c.last4).eq("subcategory", c.subcategory || "").neq("status", "active");
       }
-      return json({ linked: accounts.length, ...(await sync(user.id, true)) });
+      return reply({ linked: accounts.length, ...(await sync(user.id, true, false, tzS)) });
     }
 
-    if (action === "list") return json(await view(user.id));
-    if (action === "sync") return json(await sync(user.id, body.force === true, body.verify === true, Number.isFinite(Number(body.tz)) ? Math.max(-720, Math.min(840, Number(body.tz))) : -300));
+    if (action === "list") return reply(await view(user.id));
+    if (action === "sync" && !addon) return reply({ ...(await pause(user.id)), refreshing: false });
+    if (action === "sync") return reply(await sync(user.id, body.force === true, body.verify === true, Number.isFinite(Number(body.tz)) ? Math.max(-720, Math.min(840, Number(body.tz))) : -300));
 
     // 3. the member reviewed transactions: mark them added or skipped
     if (action === "mark") {
@@ -287,7 +307,7 @@ Deno.serve(async (req) => {
       if (!row) return json({ error: "not_found" }, 404);
       try { await stripe.financialConnections.accounts.disconnect(id); } catch { /* already disconnected */ }
       await admin.from("bank_accounts").delete().eq("id", id).eq("user_id", user.id);   // transactions are deleted with it
-      return json({ ok: true, ...(await view(user.id)) });
+      return reply({ ok: true, ...(await view(user.id)) });
     }
 
     return json({ error: "unknown_action" }, 400);

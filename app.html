@@ -469,7 +469,7 @@ tr.carryrow td{background:#F1FBF6}tr.carryrow .carrynm{font-weight:600;color:#0F
 .dgoal.dbank{background:#DCFCE7;color:#15803D}
 .betab{display:inline-block;font:700 11px/18px inherit;font-family:inherit;padding:0 7px;border-radius:99px;background:#FEF3C7;color:#92400E;vertical-align:2px;margin-left:6px;letter-spacing:.02em}
 :root[data-theme="dark"] .betab{background:#3A2A0A;color:#FCD34D}
-.bnote{border-left:3px solid #F59E0B;padding:8px 12px;margin:0 0 14px;background:transparent}
+.addonbtns{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 6px}.bnote{border-left:3px solid #F59E0B;padding:8px 12px;margin:0 0 14px;background:transparent}
 @media (max-width:700px){.brow{grid-template-columns:24px 1fr auto;row-gap:6px}.brow > span:nth-child(2){display:none}.brow > span:last-child{grid-column:2/-1}.brow.bhd{display:none}.bacct{grid-template-columns:1fr auto}.bacct .sm{grid-column:1/-1;justify-self:start}}
 .leftline{margin:10px 0 0;font-size:14px;color:var(--ink)}
 .gw{display:flex;align-items:center;gap:8px;padding-left:6px;flex-wrap:wrap;row-gap:0}
@@ -4652,7 +4652,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function bankCall(action, extra) {
     if (testWs()) { var e0 = new Error("testing_budget"); e0.status = 404; return Promise.reject(e0); }   // bank linking belongs to the main budget only
     var h = function () { var x = authHeaders(); if (session) { x.Authorization = "Bearer " + session.access_token; x.apikey = CFG.supabaseAnonKey; } return x; };
-    // tz: the member's time zone (minutes from UTC), so the twice-a-day bank checks land in their own morning and evening
+    // tz: the member's time zone (minutes from UTC), so the once-a-day balance check and the morning/evening transaction checks follow their own day
     return authFetch(fnUrl("bank"), { method: "POST", headers: h(), body: JSON.stringify(Object.assign({ action: action, tz: -new Date().getTimezoneOffset() }, extra || {})) })
       .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t); } catch (x) {} if (!r.ok) { var e = new Error(j.error || ("error " + r.status)); e.status = r.status; throw e; } return j; }); });
   }
@@ -4860,6 +4860,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return g ? "ex:" + g : "";
   }
   var bankPoll = 0;
+  var addonWait = /[?&]bank=added/.test(location.search) ? 8 : 0;
   function bankLoad(doSync, force) {
     bankMsg = ""; $("bankView").innerHTML = '<h1>Bank accounts<span class="betab">Beta</span></h1><p class="sub">' + (force ? "Asking your bank for the latest balance…" : "Loading…") + "</p>";
     return Promise.all([rcLoad(), loadDebts(), inBankQ(function () { return guessUndo().then(holdUndo).then(fixBadIncome).then(depositRescue).then(xferRescue).then(unZelle).then(rentRescue); }), bankCall(doSync ? "sync" : "list", force ? { force: true } : null)]).then(function (a) {
@@ -4867,6 +4868,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }).then(function () {
       return inBankQ(function () { return autoImport(bankData.review, true).then(function (r) { return countWaiting().then(keepInSync).then(function () { return r; }); }); }).then(function (r) { if (r && (r.added || r.matched)) spendMsg = (r.added ? "Added " + r.added + (r.added === 1 ? " new transaction" : " new transactions") + " to your Actual numbers." : "") + (r.matched ? " " + r.matched + (r.matched === 1 ? " matched something" : " matched things") + " you already logged, so " + (r.matched === 1 ? "it wasn’t" : "they weren’t") + " added twice." : ""); }).catch(function () {}).then(holdRelease);
     }).then(function () {
+      if (addonWait && bankData.addon === false) { addonWait--; bankMsg = "Payment received. Turning on bank linking…"; renderBank(); setTimeout(function () { bankLoad(true, false); }, 2500); return; }
+      if (addonWait && bankData.addon) { addonWait = 0; noBank = false; bankMsg = "Bank linking is on. Link your bank below."; try { history.replaceState(null, "", location.pathname + "#bank"); } catch (x) {} }
       renderBank();
       // a fresh balance takes a few seconds to arrive from the bank; check back a few times, then stop
       clearTimeout(bankPoll);
@@ -4902,13 +4905,36 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var n = new Date();
     return rcMonthState(n.getFullYear(), n.getMonth()).then(function (s) { return { ex: s.cats, inc: activeEntries(s.Lm, s.st).income }; }).catch(function () { return { ex: [], inc: [] }; });
   }
+  /* Bank linking is an add-on (Beta): $5/month or $50/year on top of the membership. It pays for the bank's data
+     (one balance check a day per account), so manual-only members never pay for something they don't use. */
+  function addonPanel(paused) {
+    return '<div class="panel bintro" id="bankAddon"><h2>Bank linking add-on <span class="betab">Beta</span></h2>' +
+      (paused ? '<p class="sub bnote"><b>Bank updates are paused.</b> What’s already here stays, and you can still sort or unlink it. Add bank linking to turn updates back on.</p>' : "") +
+      '<ul class="bperks"><li><b>Spending fills in for you.</b> Purchases come into your Actual numbers on their own, sorted by category.</li>' +
+      '<li><b>Your balance, checked once a day</b>, plus every transaction since.</li><li><b>Credit card balances stay current</b> on your Debt tab.</li>' +
+      '<li><b>Read-only.</b> You sign in through Stripe. Monerem never sees your bank password and can never move money.</li></ul>' +
+      '<p class="sub">Optional. Monerem works fully without it: log with <b>+ Log</b> and your Actual is exact to the cent.</p>' +
+      '<p class="addonbtns"><button type="button" class="btn" data-bankbuy="monthly">Add for $5/month</button> <button type="button" class="btn ghost" data-bankbuy="annual">$50/year (2 months free)</button></p>' +
+      '<p class="sub">Billed separately from your membership. Cancel anytime from Account → Manage billing.</p><p class="msg" id="bankBuyMsg" role="alert"></p></div>';
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-bankbuy]"); if (!b) return;
+    var msg = $("bankBuyMsg"); if (!msg) return;
+    msg.style.color = ""; msg.textContent = "Opening the payment page…";
+    callFn("stripe-checkout", { addon: "bank", interval: b.getAttribute("data-bankbuy") }).then(function (u) { location.href = u; }).catch(function (err) {
+      msg.textContent = /already_has_bank/.test(err.message) ? "You already have bank linking. Refresh the page." : "Couldn’t open the payment page (" + err.message + "). Try again in a moment.";
+    });
+  });
   function renderBank() {
     return Promise.all([bankMonthCats(), spendLoad()]).then(function (CC) { var C = CC[0];
       var v = $("bankView"), A = bankData.accounts || [], R = bankData.review || [], h = "";
       h += '<h1>Bank accounts<span class="betab">Beta</span></h1><p class="sub">Optional. Monerem works fully without a bank: what you log with <b>+ Log</b> is your Actual, to the cent. Linking is read-only, so Monerem can never move money.</p>';
       h += '<p class="sub bnote"><b>Bank linking is in beta.</b> Banks don’t always send everything right away or the same way, so check what comes in against your bank’s app. If something looks off, you can unlink anytime and keep logging by hand.</p>';
       if (bankMsg) h += '<p class="bmsg">' + bankMsg + "</p>";
-      if (!A.length) {
+      if (bankData.addon === false) {   // bank linking is a paid add-on: show the offer (and keep anything already linked readable)
+        h += addonPanel(A.length > 0);
+        if (!A.length) { v.innerHTML = h; return; }
+      } else if (!A.length) {
         h += '<div class="panel bintro"><h2>Want transactions to come in on their own? <small class="sub">(optional)</small></h2><ul class="bperks"><li><b>Spending fills in for you.</b> Purchases go straight into your budget’s Actual numbers, sorted by category, with a record of every one: where, when and how much.</li>' +
           '<li><b>Credit card balances stay current</b> on your Debt tab.</li><li><b>Safe and private.</b> You sign in to your bank through Stripe. Monerem never sees your bank password, and you can unlink anytime.</li></ul>' +
           '<button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "Link a bank") + '</button><p class="sub" style="margin-top:10px">See our <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> for how bank data is handled.</p></div>';
@@ -4916,7 +4942,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       }
       // accounts
       h += deadBanner(A, true) + heldBanner(true);
-      h += '<div class="panel"><div class="bhead"><h2>Linked accounts</h2><span><button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "+ Link another") + "</button></span></div>";
+      h += '<div class="panel"><div class="bhead"><h2>Linked accounts</h2><span>' + (bankData.addon === false ? "" : '<button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "+ Link another") + "</button>") + "</span></div>";
       h += A.map(function (a) {
         var b = a.balance || {}, bal = b.kind === "credit" ? (b.owed !== null && b.owed !== undefined ? money.format(b.owed) + " owed" : "—") : (b.current !== null && b.current !== undefined ? money.format(b.current) : "—");
         var nCash = A.filter(function (x) { return (x.balance || {}).kind === "cash"; }).length, av = b.kind === "cash" ? availNow(a, nCash) : null;
@@ -4972,7 +4998,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       bankBusy = false;
       if (r) { bankData = r; bankMsg = "Linked " + r.linked + (r.linked === 1 ? " account." : " accounts.") + (r.loading ? " Your transactions are on their way." : " Review what it brought below before anything is added to your budget."); return Promise.resolve(syncCardsToDebt(r.accounts)).then(function () { return autoImport(r.review || [], true).catch(function () {}); }); }
     }).then(renderBank).catch(function (e) {
-      bankBusy = false; bankMsg = e.message === "too_many_accounts" ? "You’ve linked the most accounts we allow (12). Unlink one first." : "Couldn’t link your bank (" + esc(e.message) + "). Please try again."; renderBank();
+      bankBusy = false; bankMsg = e.message === "bank_addon_needed" ? "Bank linking is an add-on. Add it below to link an account." : e.message === "too_many_accounts" ? "You’ve linked the most accounts we allow (12). Unlink one first." : "Couldn’t link your bank (" + esc(e.message) + "). Please try again."; renderBank();
     });
   }
   // a bank stops sharing (Stripe marks the account "inactive") until the member signs in to the bank again.
@@ -5240,7 +5266,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         return Promise.resolve(syncCardsToDebt(r.accounts)).then(function () { return autoImport(r.review || [], true).catch(function () {}); });
       }
     }).then(renderBank).then(bankMsgShow).catch(function (e) {
-      bankBusy = false; bankMsg = "Couldn’t reconnect (" + esc(e.message) + "). Please try again."; renderBank().then(bankMsgShow);
+      bankBusy = false; bankMsg = e.message === "bank_addon_needed" ? "Reconnecting needs the bank linking add-on. Add it below." : "Couldn’t reconnect (" + esc(e.message) + "). Please try again."; renderBank().then(bankMsgShow);
     });
   }
   function bankSelected() { return Array.prototype.filter.call(document.querySelectorAll("#bankView .bsel"), function (c) { return c.checked; }).map(function (c) { return c.getAttribute("data-id"); }); }
@@ -5850,7 +5876,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var sig = function (d) { return JSON.stringify((d.review || []).map(function (t) { return t.id + t.status + t.amount; })); };
     var pull = function (action) {
       return bankCall(action).then(function (d) {
-        if (!d || !(d.accounts || []).length) { noBank = true; quietBusy = false; return; }
+        if (!d || !(d.accounts || []).length || d.addon === false) { noBank = true; quietBusy = false; if (d && d.addon === false && (d.accounts || []).length) { bankData = d; } return; }
         noBank = false;
         var deadWas = deadAccts(bankData && bankData.accounts).length;
         bankData = d; orphanSweep();
