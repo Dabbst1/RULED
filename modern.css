@@ -1,0 +1,81 @@
+/* Monerem modern look for every public page (landing, calculators, terms, privacy...).
+   Loaded after each page's own styles, so it replaces the old "ruled notebook" look (square ink borders, ruled-paper
+   lines, the red margin line, blocky offset shadows) with the app's style: soft blue backdrop, rounded cards with soft
+   shadows, the app's font, rounded buttons and blue focus rings. Change the look of the public pages here. */
+:root{
+  --line:#D6E3F8;--r:18px;--r-sm:12px;
+  --shadow:0 1px 2px rgba(11,31,77,.06),0 8px 24px rgba(11,31,77,.08);
+  --shadow-lg:0 2px 4px rgba(11,31,77,.06),0 18px 44px rgba(11,31,77,.14);
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+html,body{font-family:var(--font)}
+body{
+  background:radial-gradient(1100px 520px at 12% -8%,#DCE9FF 0%,rgba(220,233,255,0) 60%),
+             radial-gradient(900px 480px at 100% 0%,#E4ECFF 0%,rgba(228,236,255,0) 55%),#F2F7FF !important;
+  background-attachment:fixed !important;
+  line-height:1.6;
+}
+body::before{display:none !important}                         /* the old notebook margin line */
+h1,h2,h3,.logo,.price,.fc-title{font-family:var(--font) !important;letter-spacing:-.025em}
+h1{line-height:1.08 !important}
+h2{line-height:1.15 !important}
+
+/* focus: the app's soft blue ring */
+:focus-visible{outline:none !important;box-shadow:0 0 0 3px rgba(29,78,216,.35) !important;border-radius:10px}
+
+/* buttons */
+.btn{font-family:var(--font) !important;border-radius:var(--r-sm) !important;border:1px solid var(--blue) !important;
+  box-shadow:0 1px 2px rgba(11,31,77,.08),0 6px 16px rgba(29,78,216,.22);transition:background .15s,box-shadow .15s,transform .15s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 2px 4px rgba(11,31,77,.08),0 10px 24px rgba(29,78,216,.28)}
+.btn.ghost{background:#fff !important;color:var(--blue) !important;border-color:var(--line) !important;box-shadow:var(--shadow)}
+.btn.ghost:hover{background:#F5F8FF !important;color:var(--blue) !important;border-color:#B8CEF2 !important}
+
+/* cards and panels */
+.sheet,.plan,.freecalc,.promise div,.doc,.scroller,.card,.ph{
+  border:1px solid var(--line) !important;border-radius:var(--r) !important;box-shadow:var(--shadow-lg) !important;background:#fff}
+.ph{border-radius:36px !important}
+.card.blue,.plan.best,.freecalc{box-shadow:var(--shadow-lg) !important}
+.plan{padding:32px !important;display:flex;flex-direction:column;transition:transform .15s,box-shadow .15s}
+.plan:hover,.freecalc:hover{transform:translateY(-2px)}
+.plan .btn{margin-top:auto;align-self:flex-start}
+.plan.best{border:2px solid var(--blue) !important;position:relative}
+.plan.best::before{content:"Best value";position:absolute;top:-13px;left:28px;background:var(--blue);color:#fff;font:700 12px/1 var(--font);
+  letter-spacing:.04em;text-transform:uppercase;padding:7px 12px;border-radius:99px;box-shadow:0 4px 12px rgba(29,78,216,.3)}
+.plan b{font-size:15px;color:var(--muted);font-weight:700;letter-spacing:.01em}
+.price{line-height:1.1 !important;margin:8px 0 4px}
+.plan ul{line-height:1.5 !important;display:grid;gap:10px}
+.plan li{padding-left:28px;position:relative}
+.plan li::before{content:"" !important;position:absolute;left:0;top:3px;width:18px;height:18px;border-radius:99px;
+  background:#E8F0FF url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%231D4ED8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat}
+.sheet-head{border-radius:var(--r) var(--r) 0 0}
+.sheet .row:last-child,.sheet .row.total:last-child{border-radius:0 0 var(--r) var(--r)}
+.row.total{border-top:1px solid var(--line) !important}
+
+/* lists, steps, questions, footers: soft hairlines instead of heavy ink rules */
+.list,.steps li,details,details:first-of-type,footer,.bucket,.bucket:first-of-type,.item{border-color:var(--line) !important}
+.list,.steps li,details:first-of-type,.bucket:first-of-type,footer{border-top-width:1px !important}
+details{background:#fff;border:1px solid var(--line) !important;border-radius:var(--r-sm);padding:0 18px;margin-bottom:10px;box-shadow:var(--shadow)}
+summary{padding:14px 0 !important}
+
+/* small bars, meters and chips */
+.bar,.meter,.stack,.fc-split{border-radius:99px !important}
+.stack,.fc-split{border:1px solid var(--line) !important}
+.summary,.fc-tag{border-radius:var(--r-sm) !important}
+.seg button{border:1px solid var(--line) !important;font-family:var(--font) !important}
+
+/* form fields */
+.money,select,.card input,input[type=text],input[type=number],input[type=email],textarea{
+  border:1px solid var(--line) !important;border-radius:var(--r-sm) !important;box-shadow:inset 0 1px 2px rgba(11,31,77,.05);font-family:var(--font) !important}
+.money:focus-within,select:focus,.card input:focus,input:focus,textarea:focus{border-color:var(--blue) !important;box-shadow:0 0 0 3px rgba(29,78,216,.25) !important;outline:none}
+.money input{border:0 !important;box-shadow:none !important}
+
+/* three-column explainers (50/30/20 rule, paycheck split): soft cards instead of thick ink bars */
+.trio div{border-top:0 !important;background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:22px !important}
+/* "What's inside" list and "How it works" steps: soft cards */
+.list{border:1px solid var(--line) !important;border-radius:var(--r);background:#fff;box-shadow:var(--shadow);padding:4px 24px}
+.list .item:last-child{border-bottom:0 !important}
+.steps li{border-top:0 !important;background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:22px 22px 24px !important}
+/* question rows: the + sits on the same line as the question */
+summary{display:flex;justify-content:space-between;align-items:center;gap:16px}
+summary::after{float:none !important;line-height:1;color:var(--blue);font-weight:600}
+.price small{margin-left:4px;font-size:16px !important}
