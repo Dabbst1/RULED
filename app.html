@@ -6119,23 +6119,24 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var tSum = function (L) { return L.reduce(function (z, t) { return z + (t.inc ? t.d : -t.d); }, 0); };
       net = Math.round((incSum - expSum) * 100) / 100;   // only the categories that are there
       var sum = function (L) { return L.reduce(function (t, e) { return t + e.a; }, 0); };
-      /* Available = your balance minus every charge still pending, the way your bank's own app shows it. Some banks' data
-         feeds leave pending charges out of "available" (Chase's left out a pending Zelle: its app said $389.41, the feed
-         $439.41). Monerem has every pending charge from the bank, so it subtracts them itself. If the bank's own available
-         is lower (a hold Monerem can't see, like one on a deposit), the bank's number stands. Each pending charge once. */
-      var bankSays = Math.round(avail * 100) / 100, pendL = [], pendAll = 0;
+      /* Bank data feeds subtract pending CARD charges from "available" (they're card holds), but Chase's leaves out pending
+         Zelle and other transfer payments that its own app does subtract (app $389.41, feed $439.41: a pending $50 Zelle).
+         So Monerem subtracts those pending payments itself, each once, and shows the math. Card charges are already in the
+         bank's number and are never subtracted twice. When the payment posts, the bank's number includes it and it drops off. */
+      var bankSays = Math.round(avail * 100) / 100, sinceL = [], sinceSum = 0;
+      var CARD = /\b(pos|debit card|card purchase|purchase authorized|recurring card|visa|mastercard|apple pay|google pay)\b/i;
+      var XFER = /zelle|\bach\b|transfer|xfer|online payment|payment to|bill ?pay|withdrawal|\bcheck\b|venmo|cash app|paypal|wire/i;
       spend.forEach(function (e) {
         var isCash = cashIds[e.acct] || (!e.acct && !Object.keys(credit).length);
         if (e.src !== "bank" || !e.pend || e.restored || !isCash || e.kind === "skip") return;
-        if (e.kind === "in" || (e.dir === "in" && e.kind !== "ex")) return;   // a pending deposit isn't spendable yet either way
-        pendAll += e.a; pendL.push({ s: e.s, a: e.a, d: e.d });
+        if (e.kind === "in" || (e.dir === "in" && e.kind !== "ex")) return;
+        var t = (e.raw || "") + " " + (e.s || "");
+        if (CARD.test(t) || !XFER.test(t)) return;
+        sinceSum -= e.a; sinceL.push({ s: e.s, a: e.a, d: e.d });
+        pendOut -= e.a;   // it isn't in the feed's holds either
       });
-      pendAll = Math.round(pendAll * 100) / 100;
-      var mine = Math.round((cur - pendAll) * 100) / 100, sinceL = [], sinceSum = 0;
-      if (mine < avail - 0.005) {
-        sinceSum = Math.round((mine - avail) * 100) / 100; avail = mine;
-        sinceL = pendL;   // shown under "Your bank, available" so the math is visible
-      }
+      sinceSum = Math.round(sinceSum * 100) / 100;
+      if (sinceL.length) { avail = Math.round((avail + sinceSum) * 100) / 100; cur = Math.round((cur + sinceSum) * 100) / 100; }
       var held = Math.round((cur - avail) * 100) / 100, heldUnknown = Math.max(0, Math.round((held - pendOut) * 100) / 100);
       // your balance on the 1st: what you entered, or carried forward from the last month you entered one,
       // adding every transaction in or out of these accounts since then (late ones included as they arrive)
@@ -6405,7 +6406,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var dups = rows.filter(function (e) { return e.maybeDup && spendFind(e.maybeDup) && spendFind(e.maybeDup).src !== "bank"; }).length;
       /* Monerem records what IS: what your bank shows, and how every dollar of it is accounted for. No "should be". */
       var ok = Math.abs(rest) < 0.005, record = Math.round((avail - rest) * 100) / 100;
-      var sinceNote = R.sinceL && R.sinceL.length ? '<p class="sub rsince">Your bank’s balance is ' + money.format(R.cur) + ". Minus what’s still pending (" + R.sinceL.map(function (x) { return esc(x.s) + " " + money.format(x.a); }).join(", ") + ") leaves " + money.format(R.avail) + " available, the same as your bank’s app. (The bank’s data feed said " + money.format(R.bankSays) + ": it leaves some pending charges out.)</p>" : "";
+      var sinceNote = R.sinceL && R.sinceL.length ? '<p class="sub rsince">Your bank’s data feed says ' + money.format(R.bankSays) + " available, but it leaves out pending payments that your bank’s app subtracts: " + R.sinceL.map(function (x) { return esc(x.s) + " − " + money.format(x.a); }).join(", ") + ". So what’s available now is " + money.format(R.avail) + ".</p>" : "";
       var h = '<h3 class="dh3">Check against my bank</h3><div class="rtop"><div><small>Your bank, available</small><b>' + money.format(avail) + "</b></div><div><small>Monerem’s record adds up to</small><b>" + money.format(record) + "</b></div><div><small>Not accounted for</small><b>" + (ok ? '<span class="stgood">None ✓</span>' : money.format(Math.abs(rest))) + "</b></div></div>";
       h += sinceNote + '<div id="niBox"></div>';   // Net Income vs. your bank: filled right after, with every dollar of any difference named
       h += ok ? '<p class="rok">&#10003; Every dollar in your bank is accounted for.</p>' : "";
