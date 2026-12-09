@@ -4,3 +4,5 @@
 -- Code MONEREMBETA: 20 people, 60 days each. To make another code:
 --   insert into public.gift_codes (code, days, max_uses) values ('NEWCODE', 30, 10);
 -- To turn a code off:  update public.gift_codes set active = false where code = 'MONEREMBETA';
+-- 2026-12-09 (migration "gift_includes_bank_linking"): a gift code also turns on bank linking
+-- (members.bank_status / bank_period_end) for the same dates; a paid bank add-on is left alone.
