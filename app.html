@@ -30,9 +30,10 @@ window.RULED_CONFIG = {
   homeUrl: "index.html",
   // Stripe publishable key (safe to be public). Live key = real banks. For testing, swap in the pk_test_... key.
   stripePk: "pk_live_51UVYB6PplLhzExkPeIpHzYK5312EmVm9hgDj1tfoNbdUg2D4GG1KkepeZDrWD7GfqyNTpCse3RZWaKBR8k9MpKVk00W1iD70wS",
-  // Accounts that see the hidden Admin tools on the Account page. Every test account (anything@monerem.test) also sees them.
-  // Business numbers are protected separately on the server by the ADMIN_EMAILS secret.
-  admins: ["taylordavid0911@gmail.com"]
+  // The ONLY accounts that see the Admin tab: David's email plus the @monerem.test logins he created and authorized.
+  // Any other account (beta testers, members, any other @monerem.test address) never sees Admin.
+  // To authorize another test login, add its full address here. Business numbers are also protected on the server (ADMIN_EMAILS).
+  admins: ["taylordavid0911@gmail.com", "tester@monerem.test", "tester1@monerem.test", "tester2@monerem.test"]
 };
 
 /* ---------- PHONE SPEED ---------- */
@@ -7490,7 +7491,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function currentUser() { return CFG.devMode ? { email: "you@example.com", created_at: new Date().toISOString(), user_metadata: {} } : (session && session.user); }
   function isAdmin() {
     var u = currentUser(), em = u && u.email ? String(u.email).toLowerCase() : "";
-    return CFG.devMode || /@monerem\.test$/.test(em) || (!!em && (CFG.admins || []).some(function (a) { return String(a).toLowerCase() === em; }));
+    return CFG.devMode || (!!em && (CFG.admins || []).some(function (a) { return String(a).toLowerCase() === em; }));   // only the accounts listed in CFG.admins
   }
   $("clearConfirm").addEventListener("input", function () { $("clearAll").disabled = this.value.trim().toUpperCase() !== "CLEAR"; });
   $("clearAll").addEventListener("click", function () {
