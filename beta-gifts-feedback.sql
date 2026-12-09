@@ -1,0 +1,6 @@
+-- Applied to the MONEREM Supabase project on 2026-12-09 (migration "gift_codes_and_feedback").
+-- Gift codes (free access, no card) and member feedback. Kept here as a record.
+-- Tables: gift_codes, gift_redemptions, feedback.  Function: redeem_gift(code) -> access end date.
+-- Code MONEREMBETA: 20 people, 60 days each. To make another code:
+--   insert into public.gift_codes (code, days, max_uses) values ('NEWCODE', 30, 10);
+-- To turn a code off:  update public.gift_codes set active = false where code = 'MONEREMBETA';

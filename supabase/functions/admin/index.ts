@@ -1,5 +1,5 @@
 // Monerem admin tools: business numbers and member help for the Account > Admin tools panel.
-// One POST endpoint, { action: "stats" | "lookup" | "grant" | "revoke" | "extend" | "export", ... }.
+// One POST endpoint, { action: "stats" | "lookup" | "grant" | "revoke" | "extend" | "export" | "feedback" | "feedback_set" | "gifts", ... }.
 //
 // Who can call it: only a logged-in user whose email is in the ADMIN_EMAILS secret (comma separated).
 // The function checks the login itself, so deploy it with "Verify JWT" turned OFF (same as bill-reminders).
@@ -251,6 +251,30 @@ async function exportCsv(filter: string) {
   return { csv: [head.join(",")].concat(lines).join("\n"), count: keep.length };
 }
 
+/* ---------- beta: feedback and gift codes ---------- */
+async function feedbackList(status: string) {
+  let q = db.from("feedback").select("id,email,kind,page,message,status,created_at").order("created_at", { ascending: false }).limit(200);
+  if (["new", "seen", "done"].includes(status)) q = q.eq("status", status);
+  const { data, error } = await q;
+  if (error) throw error;
+  const { count } = await db.from("feedback").select("id", { count: "exact", head: true }).eq("status", "new");
+  return { items: data || [], newCount: count || 0 };
+}
+async function feedbackSet(id: string, status: string) {
+  if (!["new", "seen", "done"].includes(status)) throw new Fail("bad_status", 400);
+  const { error } = await db.from("feedback").update({ status }).eq("id", String(id || ""));
+  if (error) throw error;
+  return { ok: true };
+}
+async function gifts() {
+  const { data: codes, error } = await db.from("gift_codes").select("code,days,max_uses,uses,active").order("created_at");
+  if (error) throw error;
+  const { data: red } = await db.from("gift_redemptions").select("code,user_id,redeemed_at,access_until").order("redeemed_at", { ascending: false });
+  const users = await allUsers(), byId: Record<string, string> = {};
+  users.forEach((u) => { byId[u.id] = u.email; });
+  return { codes: codes || [], redeemed: (red || []).map((r: any) => ({ code: r.code, email: byId[r.user_id] || "", redeemed: r.redeemed_at, until: r.access_until })) };
+}
+
 /* ---------- entry ---------- */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
@@ -271,6 +295,9 @@ Deno.serve(async (req) => {
       case "grant": return reply(req, await grant(b.email, b.until || null));
       case "revoke": return reply(req, await revoke(b.email));
       case "extend": return reply(req, await extend(b.email, Number(b.days)));
+      case "feedback": return reply(req, await feedbackList(String(b.status || "")));
+      case "feedback_set": return reply(req, await feedbackSet(b.id, String(b.status || "")));
+      case "gifts": return reply(req, await gifts());
       case "export": return reply(req, await exportCsv(["paying", "trial", "free", "inactive"].includes(b.filter) ? b.filter : "all"));
       default: return reply(req, { error: "unknown_action" }, 400);
     }
