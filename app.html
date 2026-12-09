@@ -534,7 +534,7 @@ button,a,.tab,input,select,label,summary{touch-action:manipulation;-webkit-tap-h
 #calendarView .calfilt button[aria-pressed="true"]{background:var(--cal-cell);color:var(--ink);border-color:var(--ink)}
 #calendarView .calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--line);gap:1px;box-shadow:var(--shadow)}
 #calendarView .calhd{background:var(--cal-out);text-align:center;font:700 12px/1 inherit;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:9px 0}
-#calendarView .calday{position:relative;background:var(--cal-cell);min-height:112px;padding:6px 6px 22px;text-align:left;border:0;font:inherit;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;gap:3px;min-width:0}
+#calendarView .calday{position:relative;background:var(--cal-cell);min-height:112px;padding:6px 6px 6px;text-align:left;border:0;font:inherit;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;gap:3px;min-width:0}
 #calendarView .calday.out{background:var(--cal-out)}
 #calendarView .calday.out .dn{opacity:.45}
 #calendarView .calday:hover{box-shadow:inset 0 0 0 2px var(--hl)}
@@ -547,7 +547,9 @@ button,a,.tab,input,select,label,summary{touch-action:manipulation;-webkit-tap-h
 #calendarView .cpill.cb-late{color:var(--cal-late);background:var(--cal-late-bg);border-color:var(--cal-late)}
 #calendarView .cpill.cb-goal{color:var(--cal-goal);background:var(--cal-goal-bg);border-color:var(--cal-goal)}
 #calendarView .cmore{font:600 11px/1 inherit;color:var(--muted);padding-left:2px}
-#calendarView .cspend{position:absolute;left:8px;right:6px;bottom:5px;font:600 11.5px/1 inherit;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#calendarView .cspend{display:flex;flex-direction:column;gap:2px;margin-top:auto;font:600 11px/1.25 inherit;color:var(--muted);min-width:0}
+#calendarView .cline{display:flex;justify-content:space-between;gap:4px;min-width:0}#calendarView .cline .cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}#calendarView .cline .ca{flex:none;color:var(--ink)}
+#calendarView .cline.ci .ca{color:var(--cal-in)}
 #calendarView .cspend .ci{color:var(--cal-in)}
 #calendarView .cdots{display:none;gap:3px;flex-wrap:wrap}
 #calendarView .cdots i{width:7px;height:7px;border-radius:50%;display:block}
@@ -3458,7 +3460,13 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var dots = items.slice(0, 4).map(function (it) { return '<i class="' + calDot(it) + '"></i>'; });
       if (sp && sp.out) dots.push('<i class="cd-spend"></i>'); if (sp && sp.inc) dots.push('<i class="cd-in"></i>');
       if (dots.length) h += '<span class="cdots" aria-hidden="true">' + dots.slice(0, 5).join("") + "</span>";
-      if (sp && (sp.out || sp.inc)) h += '<span class="cspend">' + (sp.out ? money.format(sp.out).replace(".00", exactOn() ? ".00" : "") + " spent" : "") + (sp.inc ? (sp.out ? " · " : "") + '<span class="ci">+' + money.format(sp.inc).replace(".00", exactOn() ? ".00" : "") + "</span>" : "") + "</span>";
+      if (sp && sp.list && sp.list.length) {   // every charge on its own line with its own amount, never one lumped total
+        var shownL = sp.list.slice().sort(function (a, b) { return (b.a || 0) - (a.a || 0); });
+        h += '<span class="cspend">' + shownL.slice(0, 4).map(function (e) {
+          var inc = e.kind === "in";
+          return '<span class="cline' + (inc ? " ci" : "") + '"><span class="cn">' + esc(e.s || "Charge") + "</span><span class=\"ca\">" + (inc ? "+" : "") + money.format(+e.a || 0) + "</span></span>";
+        }).join("") + (shownL.length > 4 ? '<span class="cline cmore2">+' + (shownL.length - 4) + " more</span>" : "") + "</span>";
+      }
       h += "</button>";
     }
     h += "</div>";
