@@ -10923,6 +10923,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var em = $("email").value.trim(), pw = $("password").value;
     if (mode === "signup") {
       if (em.indexOf("@") < 0) { $("loginMsg").textContent = "Enter your email address to create an account."; return; }
+      if (/@monerem\.test$/i.test(em)) { $("loginMsg").textContent = "Enter your own email address to create an account."; return; }   // @monerem.test is only for David's test logins (they see Admin)
       if (pw.length < 8) { $("loginMsg").textContent = "Use at least 8 characters for your password."; return; }
       supa.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: location.origin + location.pathname, data: signupSource() } }).then(function (r) {
         if (r.error) { $("loginMsg").textContent = r.error.message; return; }
