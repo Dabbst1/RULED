@@ -467,6 +467,9 @@ tr.carryrow td{background:#F1FBF6}tr.carryrow .carrynm{font-weight:600;color:#0F
 .brow select{width:100%;height:36px;border:1px solid var(--line,#D6E3F8);border-radius:8px;padding:0 6px;font:inherit;font-size:13px;background:#fff}
 .brow input[type=checkbox]{width:18px;height:18px;accent-color:var(--blue)}
 .dgoal.dbank{background:#DCFCE7;color:#15803D}
+.betab{display:inline-block;font:700 11px/18px inherit;font-family:inherit;padding:0 7px;border-radius:99px;background:#FEF3C7;color:#92400E;vertical-align:2px;margin-left:6px;letter-spacing:.02em}
+:root[data-theme="dark"] .betab{background:#3A2A0A;color:#FCD34D}
+.bnote{border-left:3px solid #F59E0B;padding:8px 12px;margin:0 0 14px;background:transparent}
 @media (max-width:700px){.brow{grid-template-columns:24px 1fr auto;row-gap:6px}.brow > span:nth-child(2){display:none}.brow > span:last-child{grid-column:2/-1}.brow.bhd{display:none}.bacct{grid-template-columns:1fr auto}.bacct .sm{grid-column:1/-1;justify-self:start}}
 .leftline{margin:10px 0 0;font-size:14px;color:var(--ink)}
 .gw{display:flex;align-items:center;gap:8px;padding-left:6px;flex-wrap:wrap;row-gap:0}
@@ -4858,7 +4861,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   var bankPoll = 0;
   function bankLoad(doSync, force) {
-    bankMsg = ""; $("bankView").innerHTML = '<h1>Bank accounts</h1><p class="sub">' + (force ? "Asking your bank for the latest balance…" : "Loading…") + "</p>";
+    bankMsg = ""; $("bankView").innerHTML = '<h1>Bank accounts<span class="betab">Beta</span></h1><p class="sub">' + (force ? "Asking your bank for the latest balance…" : "Loading…") + "</p>";
     return Promise.all([rcLoad(), loadDebts(), inBankQ(function () { return guessUndo().then(holdUndo).then(fixBadIncome).then(depositRescue).then(xferRescue).then(unZelle).then(rentRescue); }), bankCall(doSync ? "sync" : "list", force ? { force: true } : null)]).then(function (a) {
       bankData = a[3]; orphanSweep(); recordTx(bankData.review).catch(function () {}); return syncCardsToDebt(bankData.accounts);
     }).then(function () {
@@ -4870,7 +4873,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (bankData && bankData.refreshing) { var tries = 0; (function again() { bankPoll = setTimeout(function () { if ($("bankView").hidden) return; var sig = function (x) { return JSON.stringify([(x.review || []).map(function (t) { return t.id + t.status; }), (x.accounts || []).map(function (a) { return a.balance_at + (a.balance && a.balance.current); })]); }, before = sig(bankData);
             bankCall("sync").then(function (d) { var changed = sig(d) !== before; bankData = d; if (changed) { syncCardsToDebt(d.accounts); autoImport(d.review, true).catch(function () {}).then(renderBank); } else if (!d.refreshing) renderBank(); if (d.refreshing && ++tries < 9) again(); }).catch(function () {}); }, 6000); })(); }
     }).catch(function (e) {
-      $("bankView").innerHTML = '<h1>Bank accounts</h1><div class="panel"><p>' + (e.status === 404 ? "Bank linking isn’t set up yet. Deploy the <b>bank</b> function in Supabase to turn it on." : "Couldn’t load your bank accounts (" + esc(e.message) + "). Try again in a moment.") + "</p></div>";
+      $("bankView").innerHTML = '<h1>Bank accounts<span class="betab">Beta</span></h1><div class="panel"><p>' + (e.status === 404 ? "Bank linking isn’t set up yet. Deploy the <b>bank</b> function in Supabase to turn it on." : "Couldn’t load your bank accounts (" + esc(e.message) + "). Try again in a moment.") + "</p></div>";
     });
   }
   // linked credit cards and loans keep the Debt tab up to date
@@ -4902,10 +4905,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function renderBank() {
     return Promise.all([bankMonthCats(), spendLoad()]).then(function (CC) { var C = CC[0];
       var v = $("bankView"), A = bankData.accounts || [], R = bankData.review || [], h = "";
-      h += '<h1>Bank accounts</h1><p class="sub">Link your accounts so your spending and balances fill in for you. Read-only: Monerem can never move money.</p>';
+      h += '<h1>Bank accounts<span class="betab">Beta</span></h1><p class="sub">Optional. Monerem works fully without a bank: what you log with <b>+ Log</b> is your Actual, to the cent. Linking is read-only, so Monerem can never move money.</p>';
+      h += '<p class="sub bnote"><b>Bank linking is in beta.</b> Banks don’t always send everything right away or the same way, so check what comes in against your bank’s app. If something looks off, you can unlink anytime and keep logging by hand.</p>';
       if (bankMsg) h += '<p class="bmsg">' + bankMsg + "</p>";
       if (!A.length) {
-        h += '<div class="panel bintro"><h2>Link a bank or credit card</h2><ul class="bperks"><li><b>Spending fills in for you.</b> Purchases go straight into your budget’s Actual numbers, sorted by category, with a record of every one: where, when and how much.</li>' +
+        h += '<div class="panel bintro"><h2>Want transactions to come in on their own? <small class="sub">(optional)</small></h2><ul class="bperks"><li><b>Spending fills in for you.</b> Purchases go straight into your budget’s Actual numbers, sorted by category, with a record of every one: where, when and how much.</li>' +
           '<li><b>Credit card balances stay current</b> on your Debt tab.</li><li><b>Safe and private.</b> You sign in to your bank through Stripe. Monerem never sees your bank password, and you can unlink anytime.</li></ul>' +
           '<button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "Link a bank") + '</button><p class="sub" style="margin-top:10px">See our <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> for how bank data is handled.</p></div>';
         v.innerHTML = h; return;
@@ -5836,16 +5840,18 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   $("logDlg").addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.id === "logAmt") { e.preventDefault(); if (logS.dir === "ask") return; var c = $("logDlg").querySelector("[data-cat]"); if (c && !c.disabled) c.focus(); } });
   // after you log in: quietly pull in anything new from linked banks
   // ask the bank for anything new as soon as you open Monerem or come back to it, and every few minutes while it's open
-  var quietAt = 0, quietBusy = false;
+  var quietAt = 0, quietBusy = false, noBank = false;   // noBank: no linked accounts, so don't keep asking (checks again when the Bank page opens or after linking)
   function quietBankImport(force) {
     if (!session || CFG.devMode || quietBusy) return;
+    if (noBank && !force && !(bankData && (bankData.accounts || []).length)) return;
     if (!force && Date.now() - quietAt < 90 * 1000) return;
     quietBusy = true; quietAt = Date.now(); inBankQ(function () { return guessUndo().then(holdUndo).then(fixBadIncome).then(depositRescue).then(xferRescue).then(unZelle).then(rentRescue).then(countWaiting).then(keepInSync); });
     var tries = 0, last = "";
     var sig = function (d) { return JSON.stringify((d.review || []).map(function (t) { return t.id + t.status + t.amount; })); };
     var pull = function (action) {
       return bankCall(action).then(function (d) {
-        if (!d || !(d.accounts || []).length) { quietBusy = false; return; }
+        if (!d || !(d.accounts || []).length) { noBank = true; quietBusy = false; return; }
+        noBank = false;
         var deadWas = deadAccts(bankData && bankData.accounts).length;
         bankData = d; orphanSweep();
         if (deadAccts(d.accounts).length !== deadWas && tool && tool.type === "home") openTool();   // show (or clear) the "sign in again" warning
@@ -8194,7 +8200,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         chain = chain.then(function () {
           var before = stErrs.length; goTool(t.id);
           return stUntil(function () {
-            if (ids[t.id]) { var v = $(ids[t.id]); return !v.hidden && v.textContent.length > 60 && !/^\s*(Loading…|Bank accounts\s*Loading…)/.test(v.textContent); }
+            if (ids[t.id]) { var v = $(ids[t.id]); return !v.hidden && v.textContent.length > 60 && !/^\s*(Loading…|Bank accounts\s*(Beta\s*)?Loading…)/.test(v.textContent); }
             return !$("sheetView").hidden && document.querySelectorAll("#sheet tr").length > 5;
           }, 15000).then(function () { return stWait(400); }).then(function () {
             if (stErrs.length > before) throw new Error(t.name + " showed an error: " + stErrs[stErrs.length - 1]);
@@ -9301,7 +9307,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var h = '<div class="panel"><h2>Your ' + term("subscription", "subscriptions") + "</h2>";
       if (!list.length) {
         h += linked ? '<p class="sub">Nothing repeating found yet. Monerem looks at your bank transactions as they come in, so it gets better after a month or two.</p>'
-          : '<p class="sub">Link your bank and Monerem will spot charges that repeat, like streaming, apps and gyms, and add up what they cost you each year.</p><button type="button" class="btn" data-gotool="bank">Link a bank</button>';
+          : '<p class="sub">Add the subscriptions you pay to <button type="button" class="linkbtn" data-gotool="bills">Bills</button> so they’re planned and you get a reminder. Or, if you link a bank (optional, in beta), Monerem spots charges that repeat, like streaming, apps and gyms, and adds up what they cost you each year.</p>';
       } else {
         h += '<p class="sub">We found <b>' + list.length + "</b> charges that repeat. Together they cost about <b>" + money.format(tot).replace(".00", exactOn() ? ".00" : "") + " a year</b>. Cancel anything you don’t use and that money goes back into your budget.</p>";
         h += list.map(function (s) {
@@ -9347,7 +9353,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       h += '<div class="panel"><h2>What you owe · ' + money.format(O) + "</h2>" + (debts.length || mineO.length ? debts.map(function (d) { return row(d.name, +d.balance); }).join("") + mineO.map(function (x) { return row(x.name, +x.value || 0, rm(x)); }).join("") + '<p class="sub" style="margin-top:6px">Loans and cards come from your <button type="button" class="linkbtn" data-gotool="debt">Debt tab</button>.</p>' : '<p class="sub">Nothing owed. Add loans and cards on the <button type="button" class="linkbtn" data-gotool="debt">Debt tab</button>.</p>') + "</div>";
       h += '<form class="panel" id="nwForm"><h2>Add something</h2><div class="dfields">' + fld("What it is", '<input name="name" maxlength="40" required placeholder="Savings at Ally, my car, 401(k)…">') +
         fld("Value", '<input name="value" inputmode="decimal" required placeholder="$0.00">') + fld("Type", '<select name="kind"><option value="asset">Something I own</option><option value="owe">Something I owe (not on Debt tab)</option></select>') + "</div>" +
-        '<button class="btn" type="submit">Add</button>' + (accts.length ? "" : '<p class="sub" style="margin-top:10px">Or <button type="button" class="linkbtn" data-gotool="bank">link your bank</button> so balances update on their own.</p>') + "</form>";
+        '<button class="btn" type="submit">Add</button>' + (accts.length ? "" : '<p class="sub" style="margin-top:10px">Or <button type="button" class="linkbtn" data-gotool="bank">link your bank</button> (optional, in beta) so balances update on their own.</p>') + "</form>";
       mBody(h);
       $("nwForm").onsubmit = function (e) { e.preventDefault(); var f = e.target; grow.nw.push({ id: newId(), name: f.name.value.trim(), value: num(f.value.value), kind: f.kind.value }); saveGrowth(); drawNetWorth(loadSeq); };
       $("mBody").onclick = function (e) { var id = e.target.getAttribute && e.target.getAttribute("data-nwrm"); if (!id) return; grow.nw = grow.nw.filter(function (x) { return x.id !== id; }); saveGrowth(); drawNetWorth(loadSeq); };
@@ -10367,7 +10373,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   /* Testing budget: a look-only Bank page, so the layout can be checked without touching real linked accounts */
   function renderBankPreview() {
     var row = function (t, s, b) { return '<li class="nyi"><div class="nyt">' + t + "<span>" + s + "</span></div>" + (b ? '<button type="button" class="linkbtn" disabled>' + b + "</button>" : "") + "</li>"; };
-    $("bankprevView").innerHTML = "<h1>Bank accounts</h1>" +
+    $("bankprevView").innerHTML = "<h1>Bank accounts<span class=\"betab\">Beta</span></h1>" +
       '<p class="sub">Preview only. In your main budget, this is where you link accounts and sort new transactions. Nothing here is real or clickable.</p>' +
       '<div class="panel"><h2>Link a bank or credit card</h2><p class="sub">Transactions come in on their own, so you don’t have to type them.</p><button type="button" class="btn" disabled>Link an account</button></div>' +
       '<div class="panel ny"><h2>Linked accounts</h2><ul class="nyl">' + row("Example Checking ••1234", "Updated today", "Unlink") + row("Example Credit Card ••5678", "Updated today", "Unlink") + "</ul></div>" +
@@ -10601,7 +10607,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var el = $("subSeg"); if (!el) return;
     var g = navGroup(tool.id), M = g.tools.filter(function (id) { return SUB_NAMES[id] && navOk(id); });
     if (!newNav() || M.length < 2 || M.indexOf(tool.id) < 0) { el.hidden = true; el.innerHTML = ""; return; }
-    el.innerHTML = M.map(function (id) { return '<button type="button" data-t="' + id + '"' + (id === tool.id ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + ">" + (id === "goals" && sdOn() ? "Goals" : SUB_NAMES[id]) + "</button>"; }).join("");
+    el.innerHTML = M.map(function (id) { return '<button type="button" data-t="' + id + '"' + (id === tool.id ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + ">" + (id === "goals" && sdOn() ? "Goals" : SUB_NAMES[id]) + (id === "bank" || id === "bank-preview" ? ' <span class="betab">Beta</span>' : "") + "</button>"; }).join("");
     el.hidden = false;
   }
   function makeTabs() {
