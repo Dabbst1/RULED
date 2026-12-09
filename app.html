@@ -6060,13 +6060,24 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   var FEED_CARD = /\b(pos|debit card|card purchase|purchase authorized|recurring card|visa|mastercard|apple pay|google pay)\b/i;
   var FEED_XFER = /zelle|\bach\b|transfer|xfer|online payment|payment to|bill ?pay|withdrawal|\bcheck\b|venmo|cash app|paypal|wire/i;
   function feedLeftOut(a, nCash) {
-    var b = (a && a.balance) || {}; if (b.kind !== "cash") return [];
-    return (spend || []).filter(function (e) {
+    /* A pending Zelle/transfer payment is subtracted ONLY while the bank's feed still shows the exact available it showed when
+       Monerem first saw that payment (the feed hasn't counted it yet). The moment the feed's number moves, the bank has
+       counted it and Monerem stops, so it is never taken out twice. Card charges are always already in the feed's number. */
+    var b = (a && a.balance) || {}; if (b.kind !== "cash" || typeof b.available !== "number" || !reconFlags || !reconOk || !spendLoaded) return [];
+    var seen = reconFlags.seen = reconFlags.seen || {}, first = !reconFlags.seenInit, changed = false, feed = Math.round(b.available * 100) / 100, live = {};
+    var L = (spend || []).filter(function (e) {
       if (e.src !== "bank" || !e.pend || e.restored || e.kind === "skip") return false;
       if (!(e.acct === a.id || (!e.acct && nCash === 1))) return false;
       if (e.kind === "in" || (e.dir === "in" && e.kind !== "ex")) return false;
-      var t = (e.raw || "") + " " + (e.s || ""); return !FEED_CARD.test(t) && FEED_XFER.test(t);
+      var t = (e.raw || "") + " " + (e.s || ""); if (FEED_CARD.test(t) || !FEED_XFER.test(t)) return false;
+      live[e.id] = 1;
+      if (!seen[e.id]) { seen[e.id] = first ? { inc: 1 } : { v: feed }; changed = true; }   // already here before this rule existed: trust the bank's number
+      return !seen[e.id].inc && seen[e.id].v === feed;
     });
+    Object.keys(seen).forEach(function (id) { var e = spendFind(id); if (!e || !e.pend) { delete seen[id]; changed = true; } });   // posted or gone: no longer needed
+    if (first) { reconFlags.seenInit = 1; changed = true; }
+    if (changed) reconSave();
+    return L;
   }
   function availNow(a, nCash) { var b = a.balance || {}, v = typeof b.available === "number" ? b.available : b.current; if (typeof v !== "number") return null; var L = feedLeftOut(a, nCash); return { v: Math.round((v - L.reduce(function (t, e) { return t + e.a; }, 0)) * 100) / 100, feed: v, L: L }; }
   function reconCalc0() {
