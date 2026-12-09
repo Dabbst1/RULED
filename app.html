@@ -7801,7 +7801,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var box = $("betaPanel"); box.textContent = "Loading…";
     Promise.all([adminCall("gifts"), adminCall("feedback")]).then(function (a) {
       var g = a[0], f = a[1], h = "";
-      h += '<h4 class="admh4" style="margin-top:0">Gift codes</h4>' + (g.codes || []).map(function (c) {
+      h += '<h4 class="admh4" style="margin-top:0">Add a beta tester</h4><p class="sub">They sign up at monerem.com first (no plan needed), then enter their email here. They get the same as the code: 2 months free with bank linking, and the welcome video. It uses one of the 20 spots.</p>' +
+        '<form id="betaAdd" class="admrow"><input id="betaEmail" type="email" placeholder="Their email" autocomplete="off" style="flex:1;min-width:200px" required><button class="btn" type="submit">Add as beta tester</button></form><p class="pickmsg" id="betaAddMsg" role="status"></p>';
+      h += '<h4 class="admh4">Gift codes</h4>' + (g.codes || []).map(function (c) {
         return "<p><b>" + esc(c.code) + "</b>: " + c.uses + " of " + c.max_uses + " used · " + c.days + " days free each" + (c.active ? "" : " · turned off") + "</p>";
       }).join("") + ((g.redeemed || []).length ? '<div class="rlist">' + g.redeemed.map(function (r) { return '<div class="rrow"><span>' + esc(r.email) + "<small>" + esc(r.code) + " · used " + fmtD(r.redeemed) + "</small></span><b>until " + fmtD(r.until) + "</b></div>"; }).join("") + "</div>" : '<p class="sub">No one has used a code yet.</p>');
       h += '<h4 class="admh4">Feedback <small>' + (f.newCount ? f.newCount + " new" : "nothing new") + "</small></h4>";
@@ -7812,6 +7814,19 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       box.innerHTML = h;
     }).catch(function (e) { box.textContent = "Couldn’t load this (" + e.message + ")."; });
   }
+  document.addEventListener("submit", function (e) {
+    if (!e.target || e.target.id !== "betaAdd") return; e.preventDefault();
+    var em = $("betaEmail").value.trim(), msg = $("betaAddMsg"), btn = e.target.querySelector("button"); if (!em) return;
+    btn.disabled = true; msg.textContent = "Adding…";
+    adminCall("beta_grant", { email: em }).then(function (r) {
+      msg.textContent = em + " is in the beta until " + fmtD(r.until) + ", with bank linking. " + r.spotsLeft + (r.spotsLeft === 1 ? " spot" : " spots") + " left.";
+      setTimeout(betaLoad, 1500);
+    }).catch(function (er) {
+      btn.disabled = false;
+      var w = er.message;
+      msg.textContent = w === "no_such_member" ? "No account with that email yet. Ask them to sign up at monerem.com first, then try again." : w === "already_beta" ? "They’re already in the beta." : w === "code_full" ? "All 20 beta spots are used." : w === "has_paid_plan" ? "They already have a paid plan." : w === "test_login" ? "Test logins can’t be beta testers." : "That didn’t work (" + w + ").";
+    });
+  });
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-fbset]"); if (!b) return;
     b.disabled = true; adminCall("feedback_set", { id: b.getAttribute("data-fbset"), status: b.getAttribute("data-st") }).then(betaLoad, function () { b.disabled = false; });

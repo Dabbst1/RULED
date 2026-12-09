@@ -312,6 +312,31 @@ async function traffic(days: number) {
   };
 }
 
+// Add someone to the beta by hand: the same as them entering the code (uses one of its spots, gives membership AND
+// bank linking for the code's days, and they see the beta welcome video). They must have signed up first.
+async function betaGrant(email: string, code: string) {
+  const u = await findUser(email), { m, sub } = await memberOf(u);
+  if (/@monerem\.test$/i.test(u.email)) throw new Fail("test_login", 400);
+  if (sub && (sub.status === "active" || sub.status === "trialing" || sub.status === "past_due")) throw new Fail("has_paid_plan", 409);
+  const c = String(code || "MONEREMBETA").trim().toUpperCase();
+  const { data: g } = await db.from("gift_codes").select("code,days,max_uses,uses,active").eq("code", c).maybeSingle();
+  if (!g || !g.active) throw new Fail("invalid_code", 400);
+  const { data: had } = await db.from("gift_redemptions").select("code").eq("code", c).eq("user_id", u.id).maybeSingle();
+  if (had) throw new Fail("already_beta", 409);
+  if (g.uses >= g.max_uses) throw new Fail("code_full", 409);
+  const now = Date.now(), base = m && m.status === "active" && m.current_period_end ? Math.max(new Date(m.current_period_end).getTime(), now) : now;
+  const until = new Date(base + g.days * DAY).toISOString();
+  const { data: cur } = await db.from("members").select("bank_status,bank_sub_id,bank_period_end").eq("user_id", u.id).maybeSingle();
+  const paidBank = !!cur?.bank_sub_id && (cur.bank_status === "active" || cur.bank_status === "trialing");
+  const row: Record<string, unknown> = { user_id: u.id, status: "active", current_period_end: until, updated_at: new Date().toISOString() };
+  if (!paidBank) { row.bank_status = "active"; row.bank_period_end = until; }
+  const { error } = await db.from("members").upsert(row, { onConflict: "user_id" });
+  if (error) throw error;
+  await db.from("gift_redemptions").insert({ code: c, user_id: u.id, access_until: until });
+  await db.from("gift_codes").update({ uses: g.uses + 1 }).eq("code", c);
+  return { until, spotsLeft: g.max_uses - g.uses - 1 };
+}
+
 /* ---------- entry ---------- */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
@@ -335,6 +360,7 @@ Deno.serve(async (req) => {
       case "feedback": return reply(req, await feedbackList(String(b.status || "")));
       case "feedback_set": return reply(req, await feedbackSet(b.id, String(b.status || "")));
       case "gifts": return reply(req, await gifts());
+      case "beta_grant": return reply(req, await betaGrant(b.email, b.code));
       case "traffic": return reply(req, await traffic([7, 30, 90].includes(Number(b.days)) ? Number(b.days) : 30));
       case "export": return reply(req, await exportCsv(["paying", "trial", "free", "inactive"].includes(b.filter) ? b.filter : "all"));
       default: return reply(req, { error: "unknown_action" }, 400);
