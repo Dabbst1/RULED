@@ -4883,9 +4883,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       h += '<div class="panel"><div class="bhead"><h2>Linked accounts</h2><span><button type="button" class="btn ghost" data-bank="sync">Refresh</button> <button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "+ Link another") + "</button></span></div>";
       h += A.map(function (a) {
         var b = a.balance || {}, bal = b.kind === "credit" ? (b.owed !== null && b.owed !== undefined ? money.format(b.owed) + " owed" : "—") : (b.current !== null && b.current !== undefined ? money.format(b.current) : "—");
-        var sub = b.kind === "cash" && b.available !== null && b.available !== undefined && b.available !== b.current ? money.format(b.available) + " available" : "";
+        var nCash = A.filter(function (x) { return (x.balance || {}).kind === "cash"; }).length, av = b.kind === "cash" ? availNow(a, nCash) : null;
+        var sub = av && (av.v !== b.current || av.L.length) ? money.format(av.v) + " available" + (av.L.length ? " (" + esc(a.institution || "your bank") + "’s feed says " + money.format(av.feed) + "; it leaves out pending " + av.L.map(function (e) { return esc(e.s) + " " + money.format(e.a); }).join(", ") + ")" : "") : "";
+        var errs = b.tx_err || b.bal_err ? '<br><span class="bdead">' + esc(a.institution || "Your bank") + " didn’t take the last check: " + esc(b.tx_err || b.bal_err) + "</span>" : "";
         return '<div class="bacct"><div><b>' + esc(a.name || "Account") + (a.last4 ? " ••" + esc(a.last4) : "") + "</b><small>" + esc(a.institution || "") + (a.subcategory ? " · " + esc(String(a.subcategory).replace(/_/g, " ")) : "") + (a.category === "credit" ? " · on your Debt tab" : "") + (a.status && a.status !== "active" ? ' · <span class="bdead">' + (a.status === "inactive" ? "not sharing — sign in again" : esc(a.status)) + "</span>" : "") + "</small></div>" +
-          '<div class="bbal"><b>' + bal + "</b><small>" + (sub ? sub + " · " : "") + (bankData && bankData.refreshing ? "checking with " + esc(a.institution || "your bank") + "…" : (a.balance_at ? "as of " + new Date(a.balance_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "") + (a.balance && a.balance.tx_at ? '<br><span class="btxat">transactions checked ' + new Date(a.balance.tx_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + "</span>" : "")) + "</small></div>" +
+          '<div class="bbal"><b>' + bal + "</b><small>" + (sub ? sub + " · " : "") + (bankData && bankData.refreshing ? "checking with " + esc(a.institution || "your bank") + "…" : (a.balance_at ? "as of " + new Date(a.balance_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "") + (a.balance && a.balance.tx_at ? '<br><span class="btxat">transactions checked ' + new Date(a.balance.tx_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + "</span>" : "")) + errs + "</small></div>" +
           '<span class="bbtns">' + (a.status === "inactive" ? '<button type="button" class="sm brelink" data-bank="relink" data-id="' + esc(a.id) + '"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "Reconnect") + "</button> " : "") +
           '<button type="button" class="sm" data-bank="unlink" data-id="' + esc(a.id) + '" data-name="' + esc((a.name || "this account") + (a.last4 ? " ••" + a.last4 : "")) + '">Unlink</button></span></div>';
       }).join("") + "</div>";
@@ -6052,6 +6054,20 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       ") is from before your newest transactions came in, so it doesn’t include them yet. Comparing it now would show a difference that isn’t real. The check runs as soon as your bank sends a newer balance.</span></div>";
   }
   function reconCalc() { return reconCalc0().then(function (R) { if (R) { R.stale = Math.abs(R.rest || 0) >= 0.005 ? balStale() : null; if (R.stale) balStaleWait(); } return R; }); }
+  /* Pending Zelle / transfer payments the bank's data feed leaves out of "available" (its app subtracts them; card holds are
+     already in the feed's number). Used by the account row and the check, so both always show the same exact number. */
+  var FEED_CARD = /\b(pos|debit card|card purchase|purchase authorized|recurring card|visa|mastercard|apple pay|google pay)\b/i;
+  var FEED_XFER = /zelle|\bach\b|transfer|xfer|online payment|payment to|bill ?pay|withdrawal|\bcheck\b|venmo|cash app|paypal|wire/i;
+  function feedLeftOut(a, nCash) {
+    var b = (a && a.balance) || {}; if (b.kind !== "cash") return [];
+    return (spend || []).filter(function (e) {
+      if (e.src !== "bank" || !e.pend || e.restored || e.kind === "skip") return false;
+      if (!(e.acct === a.id || (!e.acct && nCash === 1))) return false;
+      if (e.kind === "in" || (e.dir === "in" && e.kind !== "ex")) return false;
+      var t = (e.raw || "") + " " + (e.s || ""); return !FEED_CARD.test(t) && FEED_XFER.test(t);
+    });
+  }
+  function availNow(a, nCash) { var b = a.balance || {}, v = typeof b.available === "number" ? b.available : b.current; if (typeof v !== "number") return null; var L = feedLeftOut(a, nCash); return { v: Math.round((v - L.reduce(function (t, e) { return t + e.a; }, 0)) * 100) / 100, feed: v, L: L }; }
   function reconCalc0() {
     if (!bankData) return Promise.resolve(null);
     var accts = (bankData.accounts || []).filter(function (a) { return a.status !== "disconnected"; });
@@ -6124,17 +6140,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
          So Monerem subtracts those pending payments itself, each once, and shows the math. Card charges are already in the
          bank's number and are never subtracted twice. When the payment posts, the bank's number includes it and it drops off. */
       var bankSays = Math.round(avail * 100) / 100, sinceL = [], sinceSum = 0;
-      var CARD = /\b(pos|debit card|card purchase|purchase authorized|recurring card|visa|mastercard|apple pay|google pay)\b/i;
-      var XFER = /zelle|\bach\b|transfer|xfer|online payment|payment to|bill ?pay|withdrawal|\bcheck\b|venmo|cash app|paypal|wire/i;
-      spend.forEach(function (e) {
-        var isCash = cashIds[e.acct] || (!e.acct && !Object.keys(credit).length);
-        if (e.src !== "bank" || !e.pend || e.restored || !isCash || e.kind === "skip") return;
-        if (e.kind === "in" || (e.dir === "in" && e.kind !== "ex")) return;
-        var t = (e.raw || "") + " " + (e.s || "");
-        if (CARD.test(t) || !XFER.test(t)) return;
-        sinceSum -= e.a; sinceL.push({ s: e.s, a: e.a, d: e.d });
-        pendOut -= e.a;   // it isn't in the feed's holds either
-      });
+      cash.forEach(function (a) { feedLeftOut(a, cash.length).forEach(function (e) { sinceSum -= e.a; sinceL.push({ s: e.s, a: e.a, d: e.d }); if (!credit[e.acct]) pendOut -= e.a; }); });
       sinceSum = Math.round(sinceSum * 100) / 100;
       if (sinceL.length) { avail = Math.round((avail + sinceSum) * 100) / 100; cur = Math.round((cur + sinceSum) * 100) / 100; }
       var held = Math.round((cur - avail) * 100) / 100, heldUnknown = Math.max(0, Math.round((held - pendOut) * 100) / 100);

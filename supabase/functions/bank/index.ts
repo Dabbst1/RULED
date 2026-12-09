@@ -89,7 +89,8 @@ async function sync(userId: string, force = false) {
     // new transactions: ask the bank right away (opening the tab / Refresh), at most every few minutes
     const txAge = tr0?.last_attempted_at ? (Date.now() / 1000 - tr0.last_attempted_at) / 60 : 9999;   // minutes
     if (acct.status === "active" && tr0?.status !== "pending" && (txAge > TX_REFRESH_HOURS * 60 || (force && txAge > MANUAL_REFRESH_MINUTES))) {
-      try { await stripe.financialConnections.accounts.refresh(row.id, { features: ["transactions"] }); refreshing = true; } catch { /* not available right now */ }
+      try { await stripe.financialConnections.accounts.refresh(row.id, { features: ["transactions"] }); refreshing = true; upd.balance.tx_err = ""; }
+      catch (err) { upd.balance.tx_err = String((err as Any)?.message || err).slice(0, 160); }   // shown on the Bank tab, so a refused check is never silent
     }
     // transactions
     const tr = acct.transaction_refresh;
@@ -126,7 +127,8 @@ async function sync(userId: string, force = false) {
       try {
         await stripe.financialConnections.accounts.refresh(row.id, { features: ["balance"] });
         refreshing = true; upd.balance.bal_try_at = new Date().toISOString(); upd.balance.bal_state = "pending";
-      } catch { /* not available yet */ }
+        upd.balance.bal_err = "";
+      } catch (err) { upd.balance.bal_err = String((err as Any)?.message || err).slice(0, 160); }
     }
     await admin.from("bank_accounts").update(upd).eq("id", row.id).eq("user_id", userId);
   }
