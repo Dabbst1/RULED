@@ -24,11 +24,11 @@ const json = (body: unknown, status = 200) =>
 
 const MAX_ACCOUNTS = 12;            // per member, keeps costs predictable
 /* Monerem asks the bank on its own about once an hour while the app is open (there's no Refresh button, so members can't
-   trigger extra asks). Balance checks cost 10¢ each and transaction checks are a flat monthly fee, so this keeps the cost
-   to roughly $6 a member a month at most. If the bank refuses a check, the pace slows to every 2 hours until one is
+   trigger extra asks) for transactions, which are a flat monthly fee. Balance checks cost 10¢ each, so the balance is
+   checked once a day (about $3 a member a month); between checks the app adds every transaction since to it. If the bank refuses a check, the pace slows to every 2 hours until one is
    accepted again. Stripe also updates every account once a day on its own. */
 const PACE_MIN = 60, PACE_MAX = 120;
-const BALANCE_REFRESH_HOURS = PACE_MIN / 60;
+const BALANCE_REFRESH_HOURS = 24;   // balance checks cost 10c each: once a day. The app adds every transaction since to it.
 const MANUAL_REFRESH_MINUTES = 9999;   // no manual asks
 const TX_REFRESH_HOURS = PACE_MIN / 60;
 
@@ -130,7 +130,7 @@ async function sync(userId: string, force = false) {
     const behind = newAt > 0 && (!balAt || new Date(balAt).getTime() < newAt) && triedAt < newAt;
     upd.balance.bal_state = br?.status || "";
     if (br?.status === "pending") refreshing = true;
-    else if (acct.status === "active" && (behind || age * 60 > upd.balance.pace)) {
+    else if (acct.status === "active" && (age > BALANCE_REFRESH_HOURS)) {
       try {
         await stripe.financialConnections.accounts.refresh(row.id, { features: ["balance"] });
         refreshing = true; upd.balance.bal_try_at = new Date().toISOString(); upd.balance.bal_state = "pending";

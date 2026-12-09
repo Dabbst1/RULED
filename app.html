@@ -6062,32 +6062,38 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return '<div class="nichk wait"><b>Getting your bank’s latest balance…</b><span>The balance your bank last sent (' + money.format(R.avail) + (t ? ", as of " + t : "") +
       ") is from before your newest transactions came in, so it doesn’t include them yet. Comparing it now would show a difference that isn’t real. The check runs as soon as your bank sends a newer balance.</span></div>";
   }
-  function reconCalc() { return reconCalc0().then(function (R) { if (R) { R.stale = Math.abs(R.rest || 0) >= 0.005 ? balStale() : null; if (R.stale) balStaleWait(); } return R; }); }
+  function reconCalc() { return reconCalc0().then(function (R) { if (R) { R.stale = null; } return R; }); }
   /* Pending Zelle / transfer payments the bank's data feed leaves out of "available" (its app subtracts them; card holds are
      already in the feed's number). Used by the account row and the check, so both always show the same exact number. */
   var FEED_CARD = /\b(pos|debit card|card purchase|purchase authorized|recurring card|visa|mastercard|apple pay|google pay)\b/i;
   var FEED_XFER = /zelle|\bach\b|transfer|xfer|online payment|payment to|bill ?pay|withdrawal|\bcheck\b|venmo|cash app|paypal|wire/i;
   function feedLeftOut(a, nCash) {
-    /* A pending Zelle/transfer payment is subtracted ONLY while the bank's feed still shows the exact available it showed when
-       Monerem first saw that payment (the feed hasn't counted it yet). The moment the feed's number moves, the bank has
-       counted it and Monerem stops, so it is never taken out twice. Card charges are always already in the feed's number. */
+    /* Your bank's balance is checked once a day (each check costs money); transactions come in about hourly. So the exact
+       available right now = the bank's last balance, plus or minus every transaction that balance doesn't include yet.
+       A transaction isn't in it while the bank's number is still exactly what it was when Monerem first saw that
+       transaction. Once the bank sends a new balance, that balance includes it and the adjustment stops: never twice.
+       Pending money in isn't spendable yet, so only pending money OUT counts (counted as spent, like the bank's app). */
     var b = (a && a.balance) || {}; if (b.kind !== "cash" || typeof b.available !== "number" || !reconFlags || !reconOk || !spendLoaded) return [];
-    var seen = reconFlags.seen = reconFlags.seen || {}, first = !reconFlags.seenInit, changed = false, feed = Math.round(b.available * 100) / 100, live = {};
-    var L = (spend || []).filter(function (e) {
-      if (e.src !== "bank" || !e.pend || e.restored || e.kind === "skip") return false;
-      if (!(e.acct === a.id || (!e.acct && nCash === 1))) return false;
-      if (e.kind === "in" || (e.dir === "in" && e.kind !== "ex")) return false;
-      var t = (e.raw || "") + " " + (e.s || ""); if (FEED_CARD.test(t) || !FEED_XFER.test(t)) return false;
-      live[e.id] = 1;
-      if (!seen[e.id]) { seen[e.id] = first ? { inc: 1 } : { v: feed }; changed = true; }   // already here before this rule existed: trust the bank's number
-      return !seen[e.id].inc && seen[e.id].v === feed;
+    var seen = reconFlags.seen = reconFlags.seen || {}, first = !reconFlags.seenInit2, changed = false, feed = Math.round(b.available * 100) / 100;
+    var cut = iso(new Date(Date.now() - 75 * 864e5)), keep = {};
+    var L = [];
+    (spend || []).forEach(function (e) {
+      if (e.src !== "bank" || e.restored || (e.kind === "skip" && goneByBank(e))) return;
+      if (!(e.acct === a.id || (!e.acct && nCash === 1))) return;
+      var isIn = e.kind === "in" || (e.dir === "in" && e.kind !== "ex");
+      var key = seen[e.id] !== undefined ? e.id : e.fromPend && seen[e.fromPend] !== undefined ? e.fromPend : e.id;
+      keep[key] = 1;
+      if (seen[key] === undefined || typeof seen[key] === "object") { seen[key] = first ? 1 : feed; changed = true; }   // 1 = already in the bank's number
+      if (seen[key] === 1 || seen[key] !== feed) return;
+      if (isIn && e.pend) return;
+      L.push({ s: e.s, a: e.a, d: e.d, v: isIn ? e.a : -e.a, pend: !!e.pend, acct: e.acct });
     });
-    Object.keys(seen).forEach(function (id) { var e = spendFind(id); if (!e || !e.pend) { delete seen[id]; changed = true; } });   // posted or gone: no longer needed
-    if (first) { reconFlags.seenInit = 1; changed = true; }
+    Object.keys(seen).forEach(function (id) { if (!keep[id]) { var e = spendFind(id); if (!e || (e.d && e.d < cut)) { delete seen[id]; changed = true; } } });
+    if (first) { reconFlags.seenInit2 = 1; changed = true; }
     if (changed) reconSave();
     return L;
   }
-  function availNow(a, nCash) { var b = a.balance || {}, v = typeof b.available === "number" ? b.available : b.current; if (typeof v !== "number") return null; var L = feedLeftOut(a, nCash); return { v: Math.round((v - L.reduce(function (t, e) { return t + e.a; }, 0)) * 100) / 100, feed: v, L: L }; }
+  function availNow(a, nCash) { var b = a.balance || {}, v = typeof b.available === "number" ? b.available : b.current; if (typeof v !== "number") return null; var L = feedLeftOut(a, nCash); return { v: Math.round((v + L.reduce(function (t, e) { return t + e.v; }, 0)) * 100) / 100, feed: v, L: L }; }
   function reconCalc0() {
     if (!bankData) return Promise.resolve(null);
     var accts = (bankData.accounts || []).filter(function (a) { return a.status !== "disconnected"; });
@@ -6160,7 +6166,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
          So Monerem subtracts those pending payments itself, each once, and shows the math. Card charges are already in the
          bank's number and are never subtracted twice. When the payment posts, the bank's number includes it and it drops off. */
       var bankSays = Math.round(avail * 100) / 100, sinceL = [], sinceSum = 0;
-      cash.forEach(function (a) { feedLeftOut(a, cash.length).forEach(function (e) { sinceSum -= e.a; sinceL.push({ s: e.s, a: e.a, d: e.d }); if (!credit[e.acct]) pendOut -= e.a; }); });
+      cash.forEach(function (a) { feedLeftOut(a, cash.length).forEach(function (e) { sinceSum += e.v; sinceL.push({ s: e.s, a: e.a, d: e.d }); if (e.pend && e.v < 0) pendOut -= e.a; }); });
       sinceSum = Math.round(sinceSum * 100) / 100;
       if (sinceL.length) { avail = Math.round((avail + sinceSum) * 100) / 100; cur = Math.round((cur + sinceSum) * 100) / 100; }
       var held = Math.round((cur - avail) * 100) / 100, heldUnknown = Math.max(0, Math.round((held - pendOut) * 100) / 100);
