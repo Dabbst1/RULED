@@ -23,9 +23,13 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const MAX_ACCOUNTS = 12;            // per member, keeps costs predictable
-const BALANCE_REFRESH_HOURS = 1;    // automatic: ask the bank for a fresh balance at most once an hour (when you open the Bank tab)
-const MANUAL_REFRESH_MINUTES = 5;   // opening the Bank tab / pressing Refresh: ask the bank again if the last check is older than this
-const TX_REFRESH_HOURS = 1;         // automatic: ask for new transactions at least hourly (on top of Stripe's daily update)
+/* Monerem asks the bank on its own, at a pace banks accept: every 15 minutes while the app is open (there's no Refresh
+   button, so members can't trigger asks that make a bank push back). If the bank refuses a check, the pace slows to 30,
+   then 60 minutes, and goes back to 15 as soon as a check is accepted. Stripe also updates every account once a day. */
+const PACE_MIN = 15, PACE_MAX = 60;
+const BALANCE_REFRESH_HOURS = PACE_MIN / 60;
+const MANUAL_REFRESH_MINUTES = 9999;   // no manual asks
+const TX_REFRESH_HOURS = PACE_MIN / 60;
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -88,9 +92,11 @@ async function sync(userId: string, force = false) {
     }
     // new transactions: ask the bank right away (opening the tab / Refresh), at most every few minutes
     const txAge = tr0?.last_attempted_at ? (Date.now() / 1000 - tr0.last_attempted_at) / 60 : 9999;   // minutes
-    if (acct.status === "active" && tr0?.status !== "pending" && (txAge > TX_REFRESH_HOURS * 60 || (force && txAge > MANUAL_REFRESH_MINUTES))) {
-      try { await stripe.financialConnections.accounts.refresh(row.id, { features: ["transactions"] }); refreshing = true; upd.balance.tx_err = ""; }
-      catch (err) { upd.balance.tx_err = String((err as Any)?.message || err).slice(0, 160); }   // shown on the Bank tab, so a refused check is never silent
+    const pace = Math.min(PACE_MAX, Math.max(PACE_MIN, Number(prev.pace) || PACE_MIN));   // minutes between asks right now
+    upd.balance.pace = pace;
+    if (acct.status === "active" && tr0?.status !== "pending" && txAge > pace) {
+      try { await stripe.financialConnections.accounts.refresh(row.id, { features: ["transactions"] }); refreshing = true; upd.balance.tx_err = ""; upd.balance.pace = PACE_MIN; }
+      catch (err) { upd.balance.tx_err = String((err as Any)?.message || err).slice(0, 160); upd.balance.pace = Math.min(PACE_MAX, pace * 2); }   // bank pushed back: slow down   // shown on the Bank tab, so a refused check is never silent
     }
     // transactions
     const tr = acct.transaction_refresh;
@@ -123,7 +129,7 @@ async function sync(userId: string, force = false) {
     const behind = newAt > 0 && (!balAt || new Date(balAt).getTime() < newAt) && triedAt < newAt;
     upd.balance.bal_state = br?.status || "";
     if (br?.status === "pending") refreshing = true;
-    else if (acct.status === "active" && (behind || age > BALANCE_REFRESH_HOURS || (force && age * 60 > MANUAL_REFRESH_MINUTES))) {
+    else if (acct.status === "active" && (behind || age * 60 > upd.balance.pace)) {
       try {
         await stripe.financialConnections.accounts.refresh(row.id, { features: ["balance"] });
         refreshing = true; upd.balance.bal_try_at = new Date().toISOString(); upd.balance.bal_state = "pending";

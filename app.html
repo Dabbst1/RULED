@@ -4888,7 +4888,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       }
       // accounts
       h += deadBanner(A, true) + heldBanner(true);
-      h += '<div class="panel"><div class="bhead"><h2>Linked accounts</h2><span><button type="button" class="btn ghost" data-bank="sync">Refresh</button> <button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "+ Link another") + "</button></span></div>";
+      h += '<div class="panel"><div class="bhead"><h2>Linked accounts</h2><span><button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "+ Link another") + "</button></span></div>";
       h += A.map(function (a) {
         var b = a.balance || {}, bal = b.kind === "credit" ? (b.owed !== null && b.owed !== undefined ? money.format(b.owed) + " owed" : "—") : (b.current !== null && b.current !== undefined ? money.format(b.current) : "—");
         var nCash = A.filter(function (x) { return (x.balance || {}).kind === "cash"; }).length, av = b.kind === "cash" ? availNow(a, nCash) : null;
@@ -4902,7 +4902,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       }).join("") + "</div>";
       // pending ones wait until they post (amounts can still change); everything else is already in the record
       var P = R.filter(function (t) { return t.status === "pending"; });
-      if (bankData.loading) h += '<p class="bmsg">Your bank is still sending transactions. This can take a minute after you link. Tap <b>Refresh</b> shortly.</p>';
+      if (bankData.loading) h += '<p class="bmsg">Your bank is still sending transactions. This can take a minute after you link. Monerem checks again on its own in a few minutes.</p>';
       h += spendPanel(C);
       if (P.length) h += '<div class="panel"><h2>Pending (' + P.length + ')</h2><p class="sub">Already counted in your Actual numbers. If the amount changes when it posts (like a tip or a gas hold), Monerem updates it. If the bank cancels it, it’s taken back out.</p>' + P.map(function (t) { return '<div class="srow"><span class="sd">' + txDay(t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) + '</span><span class="ss"><b title="' + esc(t.description || "") + '">' + esc(cleanStore(t.description || "Transaction")) + '</b><small>pending · ' + (function (e) { return !e ? "being added now" : e.kind === "ex" || e.kind === "in" ? "counted in <b>" + esc(e.cat) + "</b>" : e.kind === "none" ? '<b class="bdead">needs a category (pick it above)</b>' : "not counted"; })(spendFind(t.id)) + '</small></span><span class="sa">' + (t.amount > 0 ? "+" : "") + money.format(Math.abs(t.amount)) + '</span><span class="sc"></span></div>'; }).join("") + "</div>";
       h += rulesPanel();
