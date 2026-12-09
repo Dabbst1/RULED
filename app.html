@@ -1494,6 +1494,9 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 .nichk>span{font-size:13.5px;color:var(--muted)}.nichk .rlist{margin-top:4px}.nichk .admh4{margin:8px 0 0}
 #niDrift{display:block;margin-top:4px;line-height:1.55}
 :root[data-theme="dark"] .nichk.ok{background:rgba(21,128,61,.14);border-color:rgba(21,128,61,.4)}:root[data-theme="dark"] .nichk.bad{background:rgba(180,35,24,.14);border-color:rgba(180,35,24,.45)}
+.betadlg{max-width:440px;width:calc(100% - 28px);border:1px solid var(--line,#D6E3F8);border-radius:18px;padding:20px;background:var(--card,#fff);color:var(--ink)}.betadlg::backdrop{background:rgba(5,10,25,.6)}
+.betadlg video{display:block;width:100%;max-height:62vh;aspect-ratio:9/16;object-fit:contain;background:#0B1220;border-radius:12px;margin-top:12px}.betadlg h2{margin:0}
+:root[data-theme="dark"] .betadlg{background:#121B2E;border-color:#2B3A5A}
 .nichk.wait{background:#EEF4FF;border:1px solid #B8CEF2}.nichk.wait>b{color:#14307F}:root[data-theme="dark"] .nichk.wait{background:#16213A;border-color:#2B3A5A}:root[data-theme="dark"] .nichk.wait>b{color:#8FB2FF}
 :root[data-theme="dark"] .nichk.ok b{color:#6EE7A0}:root[data-theme="dark"] .nichk.bad>b{color:#FF8A9A}:root[data-theme="dark"] .nichk .bdead{color:#FF8A9A}
 :root[data-theme="dark"] .dangerbox{background:#2E1218;border-color:#7A2B35}:root[data-theme="dark"] .wizbar{background:#1C2B4A}:root[data-theme="dark"] .mstepb:hover{background:#1C2B4A}
@@ -1594,6 +1597,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 </section>
 
 <dialog id="logDlg" aria-labelledby="logTitle"><div id="logBody"></div></dialog>
+<dialog id="betaDlg" aria-labelledby="betaTitle" class="betadlg"><h2 id="betaTitle">Welcome to the Monerem beta</h2>
+  <p class="sub">A 50-second look at what to test and how to send feedback.</p>
+  <video id="betaVid" src="beta-welcome.mp4" poster="beta-welcome.jpg" controls playsinline preload="metadata"></video>
+  <p class="sub" style="margin-top:10px">You can watch this again any time from <b>More → Feedback</b>.</p>
+  <div class="wizbtns"><button class="btn" type="button" id="betaClose">Got it, let’s start</button></div></dialog>
 <dialog id="projDlg" aria-labelledby="projTitle">
   <h2 id="projTitle" style="margin:0 0 6px">Project my year</h2>
   <p class="sub" id="projLead" style="margin:0 0 14px"></p>
@@ -1727,7 +1735,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   </section>
   <section id="feedbackView" hidden>
     <h1>Feedback</h1>
-    <p class="sub">Tell me what’s broken, what doesn’t match your bank, or what would make Monerem better. Every message is read.</p>
+    <p class="sub">Tell me what’s broken, what doesn’t match your bank, or what would make Monerem better. Every message is read. <button type="button" class="linkbtn" id="betaReplay">Watch the beta welcome video</button></p>
     <div class="panel acform"><h2>Send feedback</h2>
       <form id="fbForm">
         <label for="fbKind">What is it about?</label>
@@ -7734,6 +7742,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       }).join("");
     });
   }
+  $("betaReplay").addEventListener("click", function () { betaWelcome(true); });
   $("fbForm").addEventListener("submit", function (e) {
     e.preventDefault();
     var txt = $("fbText").value.trim(); if (!txt) return;
@@ -10828,10 +10837,25 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (r.error) $("loginMsg").textContent = "Couldn’t send the email. Try again."; else { $("loginMsg").style.color = "var(--ink, #111)"; $("loginMsg").textContent = "Check your email for a link to set a new password."; }
     });
   });
+  /* Beta testers (signed in with a gift code) see the welcome video once, the first time they get in. */
+  function betaWelcome(force) {
+    var key = "monerem-beta-video-" + (session && session.user ? session.user.id : "");
+    var seen = false; try { seen = !!localStorage.getItem(key); } catch (e) {}
+    if (!force && seen) return;
+    (force ? Promise.resolve({ data: [1] }) : supa.from("gift_redemptions").select("code").limit(1)).then(function (r) {
+      if (!r || !r.data || !r.data.length) return;
+      var d = $("betaDlg"); if (!d || d.open) return;
+      try { d.showModal(); } catch (e) { d.setAttribute("open", ""); }
+      var v = $("betaVid"); try { v.currentTime = 0; var pl = v.play(); if (pl && pl.catch) pl.catch(function () {}); } catch (e) {}
+      try { localStorage.setItem(key, "1"); } catch (e) {}
+    });
+  }
+  $("betaClose").addEventListener("click", function () { var v = $("betaVid"); try { v.pause(); } catch (e) {} $("betaDlg").close(); });
+  $("betaDlg").addEventListener("close", function () { try { $("betaVid").pause(); } catch (e) {} });
   function start(h) {
     loadBills(); Promise.all([loadSetup(), loadPlaced(), loadPrefs(), spendLoad()]).then(function () {
       if (!setup && !h) tool = TOOLS.filter(function (t) { return t.id === "setup"; })[0];
-      seedNav(); makeTabs(); openTool(); setTimeout(quietBankImport, 1500); liveStart(); stAutoStart();
+      seedNav(); makeTabs(); openTool(); setTimeout(quietBankImport, 1500); liveStart(); stAutoStart(); betaWelcome(false);
     });
   }
 
