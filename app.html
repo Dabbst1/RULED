@@ -10819,6 +10819,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return s ? { signup_source: s.s || null, signup_medium: s.m || null, signup_campaign: s.c || null } : {};
   }
   function afterLogin() {
+    var em0 = String((session && session.user && session.user.email) || "").toLowerCase();
+    if (/@monerem\.test$/.test(em0) && !(CFG.admins || []).some(function (x) { return String(x).toLowerCase() === em0; })) {   // unauthorized test address: no access at all
+      supa.auth.signOut().then(function () { location.reload(); }); return;
+    }
     try { if (isAdmin()) localStorage.setItem("mon_noTrack", "1"); } catch (e) {}   // your own (and test) visits are never counted
     $("who").textContent = displayName(session.user) || session.user.email; $("signout").hidden = false;
     var paid = /[?&]paid=1/.test(location.search), tries = 0;

@@ -6,3 +6,7 @@
 -- To turn a code off:  update public.gift_codes set active = false where code = 'MONEREMBETA';
 -- 2026-12-09 (migration "gift_includes_bank_linking"): a gift code also turns on bank linking
 -- (members.bank_status / bank_period_end) for the same dates; a paid bank add-on is left alone.
+-- 2026-12-09 (migration "block_unauthorized_test_accounts"): @monerem.test addresses are only David's test logins.
+-- public.test_logins lists the authorized ones (tester, tester1, tester2). The database refuses any other @monerem.test
+-- account (sign-up or email change) and never gives one membership. To authorize another, add it to test_logins AND to
+-- CFG.admins in app.html.
