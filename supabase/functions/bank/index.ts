@@ -73,7 +73,7 @@ async function customerFor(user: Any) {
 }
 
 // Pull new transactions + balances for every linked account, then return what the member should see.
-async function sync(userId: string, force = false) {
+async function sync(userId: string, force = false, verify = false) {
   const { data: rows } = await admin.from("bank_accounts").select("id,tx_cursor,balance,balance_at,status").eq("user_id", userId);
   let loading = false, refreshing = false;
   const cutoff = new Date(); cutoff.setDate(1); cutoff.setMonth(cutoff.getMonth() - 1); cutoff.setHours(0, 0, 0, 0);   // start of last month
@@ -85,6 +85,7 @@ async function sync(userId: string, force = false) {
     const prev = row.balance || {};
     if (prev.tx_new_at) upd.balance.tx_new_at = prev.tx_new_at;   // when new transactions last came in (kept between syncs)
     if (prev.bal_try_at) upd.balance.bal_try_at = prev.bal_try_at;
+    if (prev.backup_day) upd.balance.backup_day = prev.backup_day;
     const tr0 = acct.transaction_refresh;
     if (tr0?.last_attempted_at) upd.balance = { ...upd.balance, tx_at: new Date(tr0.last_attempted_at * 1000).toISOString() };   // when we last checked with the bank
     // make sure the daily automatic transaction updates are switched on
@@ -121,16 +122,21 @@ async function sync(userId: string, force = false) {
       upd.tx_cursor = tr.id;
       if (batch.length) upd.balance.tx_new_at = new Date().toISOString();   // new or changed transactions just came in
     }
-    /* balances: the bank sends the balance separately from transactions. A balance taken before the newest transactions
-       came in doesn't include them (a $50 transfer shows in the record while the balance is still from before it left),
-       so whenever transactions arrive after the balance, ask the bank for a fresh balance right away, once. */
+    /* balances: checked once a day (10c each); the app adds every transaction since to the last one. */
     const balAt = upd.balance_at || row.balance_at, age = balAt ? (Date.now() - new Date(balAt).getTime()) / 36e5 : 999;
     const br = acct.balance_refresh, triedAt = Math.max(br?.last_attempted_at ? br.last_attempted_at * 1000 : 0, upd.balance.bal_try_at ? new Date(upd.balance.bal_try_at).getTime() : 0);
     const newAt = upd.balance.tx_new_at ? new Date(upd.balance.tx_new_at).getTime() : 0;
     const behind = newAt > 0 && (!balAt || new Date(balAt).getTime() < newAt) && triedAt < newAt;
     upd.balance.bal_state = br?.status || "";
     if (br?.status === "pending") refreshing = true;
-    else if (acct.status === "active" && (age > BALANCE_REFRESH_HOURS)) {
+    /* Backup check: when the app finds Monerem's numbers and the bank's balance don't line up, it asks for ONE extra balance
+       check that day (10c), so a balance the bank sent before it counted something (like a pending Zelle) gets replaced.
+       At most one a day per account, and never within an hour of the last balance. */
+    const today = new Date().toISOString().slice(0, 10);
+    const backup = verify && prev.backup_day !== today && age > 1 && (br?.last_attempted_at ? Date.now() / 1000 - br.last_attempted_at > 3600 : true);
+    if (br?.status !== "pending" && backup) upd.balance.backup_day = today;
+    if (br?.status === "pending") { /* already asked */ }
+    else if (acct.status === "active" && (age > BALANCE_REFRESH_HOURS || backup)) {
       try {
         await stripe.financialConnections.accounts.refresh(row.id, { features: ["balance"] });
         refreshing = true; upd.balance.bal_try_at = new Date().toISOString(); upd.balance.bal_state = "pending";
@@ -261,7 +267,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "list") return json(await view(user.id));
-    if (action === "sync") return json(await sync(user.id, body.force === true));
+    if (action === "sync") return json(await sync(user.id, body.force === true, body.verify === true));
 
     // 3. the member reviewed transactions: mark them added or skipped
     if (action === "mark") {

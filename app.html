@@ -6062,6 +6062,22 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return '<div class="nichk wait"><b>Getting your bank’s latest balance…</b><span>The balance your bank last sent (' + money.format(R.avail) + (t ? ", as of " + t : "") +
       ") is from before your newest transactions came in, so it doesn’t include them yet. Comparing it now would show a difference that isn’t real. The check runs as soon as your bank sends a newer balance.</span></div>";
   }
+  /* Backup balance check: if Monerem's numbers and the bank's balance don't line up, ask the bank (through the bank
+     function) for one extra balance that day. The function allows at most one a day per account, so this never runs up
+     the cost; the app asks at most once per hour from this device. */
+  var backupAsk = 0;
+  function backupCheck() {
+    if (testWs() || Date.now() - backupAsk < 3600000) return; backupAsk = Date.now();
+    var tries = 0;
+    (function go() {
+      bankCall("sync", { verify: tries === 0 }).then(function (d) {
+        bankData = d;
+        if (d.refreshing && ++tries < 10) { setTimeout(go, 6000); return; }
+        if (tool && tool.id === "bank") renderBank(); else reconFill();
+        if (typeof drawActRecon === "function") drawActRecon(); if (typeof fillNeedsWarn === "function") fillNeedsWarn();
+      }).catch(function () {});
+    })();
+  }
   function reconCalc() { return reconCalc0().then(function (R) { if (R) { R.stale = null; } return R; }); }
   /* Pending Zelle / transfer payments the bank's data feed leaves out of "available" (its app subtracts them; card holds are
      already in the feed's number). Used by the account row and the check, so both always show the same exact number. */
@@ -6400,6 +6416,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var box = $("niBox"); if (!box || R.start === null || !niOn() || R.stale) return;
     niGap(R).then(function (g) {
       if (!$("niBox")) return;
+      if (Math.abs(g.gap) >= 0.005) backupCheck();   // off from the bank: get the bank's newest balance once before anyone hunts for it
       if (Math.abs(g.gap) < 0.005 && R.autoStart && !R.fresh) { reconFlags.lock = reconFlags.lock || {}; if (reconFlags.lock[R.ym] !== R.bankStart) { reconFlags.lock[R.ym] = R.bankStart; reconSave(); } }
       if (Math.abs(g.gap) < 0.005) { paintKeep($("niBox"), '<div class="nichk ok"><b>&#10003; Your Net Income matches your bank exactly.</b><span>Monthly table: ' + money.format(g.ni) + " · Your bank, available: " + money.format(R.avail) + "</span></div>", []); return; }
       var L = [];   // [label, effect on Net Income vs. the bank, detail html]
