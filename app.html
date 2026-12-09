@@ -1495,6 +1495,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 #niDrift{display:block;margin-top:4px;line-height:1.55}
 :root[data-theme="dark"] .nichk.ok{background:rgba(21,128,61,.14);border-color:rgba(21,128,61,.4)}:root[data-theme="dark"] .nichk.bad{background:rgba(180,35,24,.14);border-color:rgba(180,35,24,.45)}
 .betadlg{max-width:440px;width:calc(100% - 28px);border:1px solid var(--line,#D6E3F8);border-radius:18px;padding:20px;background:var(--card,#fff);color:var(--ink)}.betadlg::backdrop{background:rgba(5,10,25,.6)}
+.betainline{display:block;width:100%;max-width:360px;aspect-ratio:9/16;background:#0B1220;border-radius:12px;margin-top:12px}
 .betadlg video{display:block;width:100%;max-height:62vh;aspect-ratio:9/16;object-fit:contain;background:#0B1220;border-radius:12px;margin-top:12px}.betadlg h2{margin:0}
 :root[data-theme="dark"] .betadlg{background:#121B2E;border-color:#2B3A5A}
 .nichk.wait{background:#EEF4FF;border:1px solid #B8CEF2}.nichk.wait>b{color:#14307F}:root[data-theme="dark"] .nichk.wait{background:#16213A;border-color:#2B3A5A}:root[data-theme="dark"] .nichk.wait>b{color:#8FB2FF}
@@ -1599,7 +1600,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 <dialog id="logDlg" aria-labelledby="logTitle"><div id="logBody"></div></dialog>
 <dialog id="betaDlg" aria-labelledby="betaTitle" class="betadlg"><h2 id="betaTitle">Welcome to the Monerem beta</h2>
   <p class="sub">A 50-second look at what to test and how to send feedback.</p>
-  <video id="betaVid" src="beta-welcome.mp4" poster="beta-welcome.jpg" controls playsinline preload="metadata"></video>
+  <video id="betaVid" src="beta-welcome.mp4?v=2" poster="beta-welcome.jpg" controls playsinline preload="metadata"></video>
   <p class="sub" style="margin-top:10px">You can watch this again any time from <b>More → Feedback</b>.</p>
   <div class="wizbtns"><button class="btn" type="button" id="betaClose">Got it, let’s start</button></div></dialog>
 <dialog id="projDlg" aria-labelledby="projTitle">
@@ -1735,7 +1736,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   </section>
   <section id="feedbackView" hidden>
     <h1>Feedback</h1>
-    <p class="sub">Tell me what’s broken, what doesn’t match your bank, or what would make Monerem better. Every message is read. <button type="button" class="linkbtn" id="betaReplay">Watch the beta welcome video</button></p>
+    <p class="sub">Tell me what’s broken, what doesn’t match your bank, or what would make Monerem better. Every message is read.</p>
+    <div class="panel" id="betaVidPanel" hidden><h2>Beta welcome video</h2><p class="sub">What to test and how to send feedback, in 50 seconds. Watch it again any time.</p>
+      <video class="betainline" src="beta-welcome.mp4?v=2" poster="beta-welcome.jpg" controls playsinline preload="none"></video></div>
     <div class="panel acform"><h2>Send feedback</h2>
       <form id="fbForm">
         <label for="fbKind">What is it about?</label>
@@ -7734,6 +7737,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   var fbFrom = "";
   var FB_KIND = { bug: "Something isn’t working", numbers: "A number doesn’t match my bank", idea: "Idea", other: "Something else" };
   function renderFeedback() {
+    supa.from("gift_redemptions").select("code").limit(1).then(function (r) { $("betaVidPanel").hidden = !(r && r.data && r.data.length) && !isAdmin(); });
     $("fbWhere").textContent = fbFrom ? "(you came from " + fbFrom + ")" : "";
     supa.from("feedback").select("kind,message,status,created_at").order("created_at", { ascending: false }).limit(20).then(function (r) {
       var L = r.data || [];
@@ -7742,7 +7746,6 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       }).join("");
     });
   }
-  $("betaReplay").addEventListener("click", function () { betaWelcome(true); });
   $("fbForm").addEventListener("submit", function (e) {
     e.preventDefault();
     var txt = $("fbText").value.trim(); if (!txt) return;
