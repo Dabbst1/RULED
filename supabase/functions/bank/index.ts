@@ -69,7 +69,7 @@ async function customerFor(user: Any) {
 
 // Pull new transactions + balances for every linked account, then return what the member should see.
 async function sync(userId: string, force = false) {
-  const { data: rows } = await admin.from("bank_accounts").select("id,tx_cursor,balance_at,status").eq("user_id", userId);
+  const { data: rows } = await admin.from("bank_accounts").select("id,tx_cursor,balance,balance_at,status").eq("user_id", userId);
   let loading = false, refreshing = false;
   const cutoff = new Date(); cutoff.setDate(1); cutoff.setMonth(cutoff.getMonth() - 1); cutoff.setHours(0, 0, 0, 0);   // start of last month
   for (const row of rows || []) {
@@ -77,6 +77,9 @@ async function sync(userId: string, force = false) {
     let acct: Any;
     try { acct = await stripe.financialConnections.accounts.retrieve(row.id); } catch { continue; }
     const upd: Any = { ...cleanAccount(acct), updated_at: new Date().toISOString() };
+    const prev = row.balance || {};
+    if (prev.tx_new_at) upd.balance.tx_new_at = prev.tx_new_at;   // when new transactions last came in (kept between syncs)
+    if (prev.bal_try_at) upd.balance.bal_try_at = prev.bal_try_at;
     const tr0 = acct.transaction_refresh;
     if (tr0?.last_attempted_at) upd.balance = { ...upd.balance, tx_at: new Date(tr0.last_attempted_at * 1000).toISOString() };   // when we last checked with the bank
     // make sure the daily automatic transaction updates are switched on
@@ -87,12 +90,6 @@ async function sync(userId: string, force = false) {
     const txAge = tr0?.last_attempted_at ? (Date.now() / 1000 - tr0.last_attempted_at) / 60 : 9999;   // minutes
     if (acct.status === "active" && tr0?.status !== "pending" && (txAge > TX_REFRESH_HOURS * 60 || (force && txAge > MANUAL_REFRESH_MINUTES))) {
       try { await stripe.financialConnections.accounts.refresh(row.id, { features: ["transactions"] }); refreshing = true; } catch { /* not available right now */ }
-    }
-    // balances: ask for a fresh one now and then (it arrives asynchronously)
-    const age = row.balance_at ? (Date.now() - new Date(row.balance_at).getTime()) / 36e5 : 999;
-    if (acct.balance_refresh?.status === "pending") refreshing = true;
-    else if (acct.status === "active" && (age > BALANCE_REFRESH_HOURS || (force && age * 60 > MANUAL_REFRESH_MINUTES))) {
-      try { await stripe.financialConnections.accounts.refresh(row.id, { features: ["balance"] }); refreshing = true; } catch { /* not available yet */ }
     }
     // transactions
     const tr = acct.transaction_refresh;
@@ -114,6 +111,22 @@ async function sync(userId: string, force = false) {
       for (let i = 0; i < plain.length; i += 500) await admin.from("bank_transactions").upsert(plain.slice(i, i + 500), { onConflict: "id", defaultToNull: false });
       for (let i = 0; i < dups.length; i += 500) await admin.from("bank_transactions").upsert(dups.slice(i, i + 500), { onConflict: "id", defaultToNull: false });
       upd.tx_cursor = tr.id;
+      if (batch.length) upd.balance.tx_new_at = new Date().toISOString();   // new or changed transactions just came in
+    }
+    /* balances: the bank sends the balance separately from transactions. A balance taken before the newest transactions
+       came in doesn't include them (a $50 transfer shows in the record while the balance is still from before it left),
+       so whenever transactions arrive after the balance, ask the bank for a fresh balance right away, once. */
+    const balAt = upd.balance_at || row.balance_at, age = balAt ? (Date.now() - new Date(balAt).getTime()) / 36e5 : 999;
+    const br = acct.balance_refresh, triedAt = Math.max(br?.last_attempted_at ? br.last_attempted_at * 1000 : 0, upd.balance.bal_try_at ? new Date(upd.balance.bal_try_at).getTime() : 0);
+    const newAt = upd.balance.tx_new_at ? new Date(upd.balance.tx_new_at).getTime() : 0;
+    const behind = newAt > 0 && (!balAt || new Date(balAt).getTime() < newAt) && triedAt < newAt;
+    upd.balance.bal_state = br?.status || "";
+    if (br?.status === "pending") refreshing = true;
+    else if (acct.status === "active" && (behind || age > BALANCE_REFRESH_HOURS || (force && age * 60 > MANUAL_REFRESH_MINUTES))) {
+      try {
+        await stripe.financialConnections.accounts.refresh(row.id, { features: ["balance"] });
+        refreshing = true; upd.balance.bal_try_at = new Date().toISOString(); upd.balance.bal_state = "pending";
+      } catch { /* not available yet */ }
     }
     await admin.from("bank_accounts").update(upd).eq("id", row.id).eq("user_id", userId);
   }

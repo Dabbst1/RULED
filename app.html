@@ -1489,6 +1489,7 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 .nichk>span{font-size:13.5px;color:var(--muted)}.nichk .rlist{margin-top:4px}.nichk .admh4{margin:8px 0 0}
 #niDrift{display:block;margin-top:4px;line-height:1.55}
 :root[data-theme="dark"] .nichk.ok{background:rgba(21,128,61,.14);border-color:rgba(21,128,61,.4)}:root[data-theme="dark"] .nichk.bad{background:rgba(180,35,24,.14);border-color:rgba(180,35,24,.45)}
+.nichk.wait{background:#EEF4FF;border:1px solid #B8CEF2}.nichk.wait>b{color:#14307F}:root[data-theme="dark"] .nichk.wait{background:#16213A;border-color:#2B3A5A}:root[data-theme="dark"] .nichk.wait>b{color:#8FB2FF}
 :root[data-theme="dark"] .nichk.ok b{color:#6EE7A0}:root[data-theme="dark"] .nichk.bad>b{color:#FF8A9A}:root[data-theme="dark"] .nichk .bdead{color:#FF8A9A}
 :root[data-theme="dark"] .dangerbox{background:#2E1218;border-color:#7A2B35}:root[data-theme="dark"] .wizbar{background:#1C2B4A}:root[data-theme="dark"] .mstepb:hover{background:#1C2B4A}
 :root[data-theme="dark"] #planTip button.userec:hover{background:#12351F}:root[data-theme="dark"] #planTip button.untype:hover{background:#3A2312}
@@ -6017,7 +6018,41 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return '<details class="rhist"><summary>History of this check (' + L.length + ")</summary>" +
       '<p class="sub">Each time your bank balance or an Actual amount changes, Monerem records it here, so you can see what moved and when.</p><div class="rlist">' + rows.join("") + "</div></details>";
   }
-  function reconCalc() {
+  /* Your bank sends its balance separately from your transactions. When transactions came in after the balance was taken,
+     that balance doesn't include them yet (a $50 transfer is in the record, the balance is from before it left), so comparing
+     the two would show a difference that isn't real. Until the bank sends a balance from after them, nothing is compared:
+     Monerem asks the bank for a fresh one and says so. (If the bank can't send one within 30 minutes, the check runs with the
+     balance it has, and says how old it is.) */
+  function balStale() {
+    var L = ((bankData && bankData.accounts) || []).filter(function (a) {
+      var b = a.balance || {}; if (a.status === "disconnected" || b.kind !== "cash" || !b.tx_new_at) return false;
+      var newAt = Date.parse(b.tx_new_at), balAt = a.balance_at ? Date.parse(a.balance_at) : 0, tried = b.bal_try_at ? Date.parse(b.bal_try_at) : 0;
+      if (!(newAt > balAt)) return false;                                   // the balance is from after the newest transactions
+      if (tried >= newAt && b.bal_state && b.bal_state !== "pending") return false;   // the bank already sent its newest balance
+      return Date.now() - newAt < 30 * 60000;                               // waiting on the bank (not forever)
+    });
+    return L.length ? { accts: L, at: L.map(function (a) { return a.balance_at; }).filter(Boolean).sort()[0] || null } : null;
+  }
+  var staleAsk = 0;
+  function balStaleWait() {   // ask the bank for a fresh balance (at most once a minute) and redraw when it's in
+    if (Date.now() - staleAsk < 60000 || testWs()) return; staleAsk = Date.now();
+    var tries = 0;
+    (function go() {
+      bankCall("sync", { force: tries === 0 }).then(function (d) {
+        bankData = d;
+        if (balStale() && d.refreshing && ++tries < 10) { setTimeout(go, 6000); return; }
+        if (tool && tool.id === "bank") renderBank(); else reconFill();
+        if (typeof drawActRecon === "function") drawActRecon(); if (typeof fillNeedsWarn === "function") fillNeedsWarn();
+      }).catch(function () {});
+    })();
+  }
+  function staleHtml(R) {
+    var t = R.stale.at ? new Date(R.stale.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+    return '<div class="nichk wait"><b>Getting your bank’s latest balance…</b><span>The balance your bank last sent (' + money.format(R.avail) + (t ? ", as of " + t : "") +
+      ") is from before your newest transactions came in, so it doesn’t include them yet. Comparing it now would show a difference that isn’t real. The check runs as soon as your bank sends a newer balance.</span></div>";
+  }
+  function reconCalc() { return reconCalc0().then(function (R) { if (R) { R.stale = balStale(); if (R.stale) balStaleWait(); } return R; }); }
+  function reconCalc0() {
     if (!bankData) return Promise.resolve(null);
     var accts = (bankData.accounts || []).filter(function (a) { return a.status !== "disconnected"; });
     var cash = accts.filter(function (a) { return (a.balance || {}).kind === "cash"; }), credit = {}, cashIds = {};
@@ -6307,7 +6342,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return chain.then(function () { return L; });
   }
   function niFill(R, names, sgn) {
-    var box = $("niBox"); if (!box || R.start === null || !niOn()) return;
+    var box = $("niBox"); if (!box || R.start === null || !niOn() || R.stale) return;
     niGap(R).then(function (g) {
       if (!$("niBox")) return;
       if (Math.abs(g.gap) < 0.005) { paintKeep($("niBox"), '<div class="nichk ok"><b>&#10003; Your Net Income matches your bank exactly.</b><span>Monthly table: ' + money.format(g.ni) + " · Your bank, available: " + money.format(R.avail) + "</span></div>", []); return; }
@@ -6345,6 +6380,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var box = $("recon"); if (!box) return;
     reconCalc().then(function (R) {
       if (!R) { box.innerHTML = ""; return; }
+      if (R.stale) { box.innerHTML = '<h3 class="dh3">Check against my bank</h3>' + staleHtml(R); return; }
       var avail = R.avail, net = R.net, items = R.items, rest = R.rest, gap = R.gap, typedList = R.typedList, rows = R.rows, mon = R.mon, start = R.start;
       var sgn = function (x) { return (x < 0 ? "− " : "+ ") + money.format(Math.abs(x)); };
       var names = function (L) { var all = L && L.some(function (e) { return e.thru || e.unthru || e.unout; }); return L && L.length ? "<small>" + (all ? L : L.slice(0, 4)).map(function (e) { return esc(e.s) + " " + money.format(e.a) + (e.fix ? ' <button type="button" class="linkbtn" data-recfix="' + esc(e.fix) + '" data-amt="' + e.a + '">Fix</button>' : "") + (e.thru ? ' <button type="button" class="linkbtn" data-thru="' + esc(e.thru) + '">It went through this account</button>' : "") + (e.unthru ? ' <button type="button" class="linkbtn" data-unthru="' + esc(e.unthru) + '">Undo</button>' : "") + (e.unout ? ' <button type="button" class="linkbtn" data-unout="' + esc(e.unout) + '">Undo</button>' : ""); }).join(" · ") + (!all && L.length > 4 ? " · and " + (L.length - 4) + " more" : "") + "</small>" : ""; };
@@ -6385,6 +6421,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     box.hidden = false; box.innerHTML = '<p class="sub">Checking against your bank…</p>';
     Promise.all([spendLoad(), reconCalc()]).then(function (a) {
       var R = a[1]; if (!R) { box.hidden = true; return; }
+      if (R.stale) { box.innerHTML = "<h2>Your money, reconciled with your bank</h2>" + staleHtml(R); return; }
       var row = function (lab, v, cls, sub) { return '<div class="rrow' + (cls ? " " + cls : "") + '"><span>' + lab + (sub ? "<small>" + sub + "</small>" : "") + "</span><b>" + v + "</b></div>"; };
       var sgn = function (x) { return (x < 0 ? "− " : "+ ") + money.format(Math.abs(x)); };
       var h = '<h2>Your money, reconciled with your bank</h2><p class="sub">Net Income is what came in minus what went out this month. Here’s how it adds up to what’s in your account right now.</p><div class="rlist">';
@@ -10119,7 +10156,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function fillNeedsWarn() {
     var n = new Date();
-    var niP = niOn() && bankData && (bankData.accounts || []).length ? reconCalc().then(function (R) { return R && R.start !== null ? niGap(R).then(function (g) { g.avail = R.avail; return g; }) : null; }).catch(function () { return null; }) : Promise.resolve(null);
+    var niP = niOn() && bankData && (bankData.accounts || []).length ? reconCalc().then(function (R) { return R && R.start !== null && !R.stale ? niGap(R).then(function (g) { g.avail = R.avail; return g; }) : null; }).catch(function () { return null; }) : Promise.resolve(null);
     Promise.all([monthWarnings(n.getFullYear(), n.getMonth()), niP]).then(function (A) {
       var W = A[0], g = A[1];
       if (g && Math.abs(g.gap) >= 0.005) nyBase = nyBase.filter(function (x) { return !x.ni; }).concat([Object.assign(nyItem("bad", "Net Income is " + money.format(Math.abs(g.gap)) + " off from your bank", "Your budget says " + money.format(g.ni) + "; your bank has " + money.format(g.avail) + ".", '<button type="button" class="linkbtn" data-gotool="bank">Find it</button>'), { ni: 1 })]);
