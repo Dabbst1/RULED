@@ -6126,7 +6126,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       spend.forEach(function (e) {
         var isCash = cashIds[e.acct] || (!e.acct && !Object.keys(credit).length);
         if (e.src !== "bank" || !isCash || (e.kind === "skip" && goneByBank(e))) return;
-        if (!sinceIds[e.id] && !(e.fromPend && sinceIds[e.fromPend])) return;
+        var ac = cash.filter(function (a) { return a.id === e.acct; })[0] || (cash.length === 1 ? cash[0] : null);
+        var balDay = ac && ac.balance_at ? iso(new Date(ac.balance_at)) : "";
+        var later = balDay && e.d && e.d > balDay && !e.restored;   // dated a later day than the bank's balance: can't be in it
+        if (!later && !sinceIds[e.id] && !(e.fromPend && sinceIds[e.fromPend])) return;
         var v = ((e.kind === "in" || (e.dir === "in" && e.kind !== "ex")) ? 1 : -1) * e.a; sinceSum += v; if (e.pend && v < 0 && !credit[e.acct]) pendOut -= e.a;   /* a pending charge made after the balance isn't in that balance's holds either */ sinceL.push({ s: e.s, a: v, d: e.d });
       });
       sinceSum = Math.round(sinceSum * 100) / 100;
