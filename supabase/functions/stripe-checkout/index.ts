@@ -1,16 +1,18 @@
 // Supabase Edge Function: stripe-checkout
-// Opens a Stripe Checkout page for the signed-in member.
-// Monthly plan ($9) gets a 14-day free trial, once per customer. Annual ($99) has no trial.
+// Opens a Stripe Checkout page for the signed-in member, or switches a member between the two monthly plans.
 //
-// Prices are found in Stripe by their lookup keys, so changing a price only needs Stripe:
-//   monerem_monthly   the $9/month price
-//   monerem_annual    the $99/year price
-//   monerem_bank_monthly  the $5/month Bank Linking add-on (Beta)
-//   monerem_bank_annual   the $50/year Bank Linking add-on (Beta)
-// Send { addon: "bank", interval: "monthly" | "annual" } to open Checkout for the add-on. It needs an active
-// membership (paid, trial, gift or admin), is its own small subscription, and has no free trial.
+// Plans (prices are found in Stripe by their lookup keys, so changing a price only needs Stripe):
+//   monthly  monerem_monthly       $9/month   every tool, no bank linking          14-day free trial
+//   plus     monerem_plus_monthly  $14/month  every tool + bank linking (Beta)     14-day free trial
+//   annual   monerem_annual        $99/year   every tool, bank linking included    no trial
 // (To change a price later: make the new price in Stripe and move the lookup key to it.)
-// If a lookup key isn't found, the older secrets STRIPE_PRICE_MONTHLY / STRIPE_PRICE_ANNUAL are used.
+// The free trial is once per customer: anyone who has had a Monerem plan before doesn't get another.
+//
+// Body:
+//   { plan: "monthly" | "plus" | "annual" }   -> { url } of a Stripe Checkout page (new or returning members)
+//   { switchTo: "plus" | "monthly" }          -> switches a member's existing monthly subscription right away.
+//      Up to $14: the difference for the rest of this month is charged now (nothing during a free trial).
+//      Back to $9: the unused part of $14 comes off the next bill. Returns { url } back into the app.
 //
 // Secrets this function needs (Supabase > Edge Functions > Secrets):
 //   STRIPE_SECRET_KEY      sk_live_...
@@ -22,12 +24,14 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!, { httpClient: Stripe.createFetchHttpClient() });
 const SITE = (Deno.env.get("SITE_URL") || "https://dabbst1.github.io/RULED").replace(/\/$/, "");
-const LOOKUP: Record<string, string> = { monthly: "monerem_monthly", annual: "monerem_annual", bank_monthly: "monerem_bank_monthly", bank_annual: "monerem_bank_annual" };
+const LOOKUP: Record<string, string> = { monthly: "monerem_monthly", plus: "monerem_plus_monthly", annual: "monerem_annual" };
 const FALLBACK: Record<string, string | undefined> = {
   monthly: Deno.env.get("STRIPE_PRICE_MONTHLY"),
   annual: Deno.env.get("STRIPE_PRICE_ANNUAL"),
 };
 const TRIAL_DAYS = 14;
+const TRIAL_PLANS = ["monthly", "plus"];
+const MONTHLY_KEYS = ["monerem_monthly", "monerem_plus_monthly"];
 
 async function priceFor(plan: string): Promise<string | undefined> {
   const key = LOOKUP[plan]; if (!key) return undefined;
@@ -59,30 +63,41 @@ Deno.serve(async (req) => {
     const { data: { user } } = await userClient.auth.getUser();
     if (!user) return json({ error: "not_signed_in" }, 401);
 
-    // 2. Which plan? (or the Bank Linking add-on)
     const body = await req.json().catch(() => ({}));
-    const addon = body.addon === "bank";
-    const plan = addon ? (body.interval === "annual" ? "bank_annual" : "bank_monthly") : String(body.plan || "");
-    const price = await priceFor(plan);
-    if (!price) return json({ error: "unknown_plan" }, 400);
-
-    // 3. Look up their member row (service role can read every row)
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { data: member } = await admin
       .from("members")
-      .select("status, current_period_end, stripe_customer_id, bank_status, bank_period_end")
+      .select("status, current_period_end, stripe_customer_id, plan")
       .eq("user_id", user.id)
       .maybeSingle();
-
     const isActive =
       member && (member.status === "active" || member.status === "trialing") &&
       (!member.current_period_end || new Date(member.current_period_end) > new Date());
-    if (addon) {
-      if (!isActive) return json({ error: "membership_inactive" }, 403);
-      const bankOn = (member.bank_status === "active" || member.bank_status === "trialing") &&
-        (!member.bank_period_end || new Date(member.bank_period_end) > new Date());
-      if (bankOn) return json({ error: "already_has_bank" }, 409);
-    } else if (isActive) return json({ error: "already_member" }, 409);
+
+    // 2. Switch between $9 and $14 on the subscription they already have
+    if (body.switchTo === "plus" || body.switchTo === "monthly") {
+      const to = String(body.switchTo);
+      if (!isActive || !member?.stripe_customer_id) return json({ error: "no_paid_plan" }, 409);
+      const newPrice = await priceFor(to); if (!newPrice) return json({ error: "unknown_plan" }, 400);
+      const subs = await stripe.subscriptions.list({ customer: member.stripe_customer_id, status: "all", limit: 10 });
+      const live = subs.data.filter((s) => s.status === "active" || s.status === "trialing");
+      const sub = live.find((s) => (s.items?.data || []).some((i) => MONTHLY_KEYS.includes(String(i.price?.lookup_key || ""))));
+      if (!sub) return json({ error: live.length ? "annual_includes_bank" : "no_paid_plan" }, 409);
+      const item = sub.items.data[0];
+      if (item.price.id === newPrice) return json({ url: `${SITE}/app.html#bank` });
+      await stripe.subscriptions.update(sub.id, {
+        items: [{ id: item.id, price: newPrice }],
+        proration_behavior: to === "plus" ? "always_invoice" : "create_prorations",
+        metadata: { ...sub.metadata, user_id: user.id, plan: to },
+      });
+      return json({ url: to === "plus" ? `${SITE}/app.html?bank=added#bank` : `${SITE}/app.html#account` });
+    }
+
+    // 3. Checkout for a plan
+    const plan = String(body.plan || "");
+    const price = await priceFor(plan);
+    if (!price) return json({ error: "unknown_plan" }, 400);
+    if (isActive) return json({ error: "already_member" }, 409);
 
     // 4. Reuse their Stripe customer if they've subscribed before, otherwise create one
     let customerId: string | null = member?.stripe_customer_id ?? null;
@@ -95,14 +110,13 @@ Deno.serve(async (req) => {
       );
     }
 
-    // 5. Free trial: monthly plan only, and only for people who have never had a membership
-    //    (a Bank add-on bought on a gift membership doesn't count). The add-on never has a trial.
-    let giveTrial = plan === "monthly";
+    // 5. Free trial: monthly plans only, and only for people who have never had a Monerem plan
+    let giveTrial = TRIAL_PLANS.includes(plan);
     if (giveTrial && customerId) {
-      const past = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 20 });
-      if (past.data.some((s) => s.metadata?.kind !== "bank_addon" && !(s.items?.data || []).some((i) => String(i.price?.lookup_key || "").startsWith("monerem_bank_")))) giveTrial = false;
+      const past = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 1 });
+      if (past.data.length) giveTrial = false;
     }
-    const meta: Record<string, string> = { user_id: user.id, plan, ...(addon ? { kind: "bank_addon" } : {}) };
+    const meta: Record<string, string> = { user_id: user.id, plan };
 
     // 6. Build the Checkout page
     const session = await stripe.checkout.sessions.create({
@@ -116,8 +130,8 @@ Deno.serve(async (req) => {
         ...(giveTrial ? { trial_period_days: TRIAL_DAYS } : {}),
       },
       metadata: meta,
-      success_url: addon ? `${SITE}/app.html?bank=added#bank` : `${SITE}/app.html?checkout=success`,
-      cancel_url: addon ? `${SITE}/app.html#bank` : `${SITE}/app.html?checkout=cancelled`,
+      success_url: `${SITE}/app.html?checkout=success`,
+      cancel_url: `${SITE}/app.html?checkout=cancelled`,
     });
 
     return json({ url: session.url });

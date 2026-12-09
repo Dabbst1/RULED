@@ -23,13 +23,14 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const MAX_ACCOUNTS = 12;            // per member, keeps costs predictable
-/* Bank checks. Bank linking is a paid add-on (Beta): $5/month or $50/year, on top of the membership.
+/* Bank checks. Bank linking (Beta) comes with two plans: Monerem + Bank ($14/month) and Annual ($99/year).
+   The $9/month plan has no bank linking. Gift codes and admins also get it.
    Balance: ONCE a day per account (10c each), the first time the member opens Monerem that day (a "day" runs
    5 AM to 5 AM in their own time zone). No backup checks, no Refresh button. Between checks the app adds every
    transaction since. Worst case per account: about $3.00 a month in balance checks.
    Transactions: once per morning (5 AM - 2 PM) and evening (2 PM - 5 AM) window, plus Stripe's own daily update.
    Stripe bills transactions per bank per month (30c), not per check, so these cost nothing extra.
-   Members without the add-on (and not admins) can still see, sort and unlink what's already here, but nothing new
+   Members whose plan doesn't include it can still see, sort and unlink what's already here, but nothing new
    is asked of the bank, and Stripe's daily transaction updates are switched off for their accounts. */
 const ADMINS = (Deno.env.get("ADMIN_EMAILS") || "").split(",").map((s) => s.trim().toLowerCase().replace(/^["']|["']$/g, "")).filter(Boolean);
 function dayKey(tzMin: number, at = Date.now()) {
@@ -223,11 +224,13 @@ Deno.serve(async (req) => {
     const { data: m } = await admin.from("members").select("status,current_period_end").eq("user_id", user.id).maybeSingle();
     const on = m && (m.status === "active" || m.status === "trialing") && (!m.current_period_end || new Date(m.current_period_end) > new Date());
     if (!on) return json({ error: "membership_inactive" }, 403);
-    // Bank Linking add-on: admins always have it; everyone else needs an active add-on subscription
-    const { data: bm } = await admin.from("members").select("bank_status,bank_period_end").eq("user_id", user.id).maybeSingle();
-    const addon = ADMINS.includes(String(user.email || "").toLowerCase()) ||
-      (!!bm && (bm.bank_status === "active" || bm.bank_status === "trialing") && (!bm.bank_period_end || new Date(bm.bank_period_end) > new Date()));
-    const reply = (b: Any, status = 200) => json({ ...b, addon }, status);
+    // Bank linking: on the Plus ($14/month) and Annual plans, with a gift code, and for admins
+    const { data: bm } = await admin.from("members").select("plan,bank_status,bank_period_end,stripe_customer_id").eq("user_id", user.id).maybeSingle();
+    const gift = !!bm && (bm.bank_status === "active" || bm.bank_status === "trialing") && (!bm.bank_period_end || new Date(bm.bank_period_end) > new Date());
+    const addon = ADMINS.includes(String(user.email || "").toLowerCase()) || gift || bm?.plan === "plus" || bm?.plan === "annual";
+    // which plan the app should offer: "plus" (switch $9 -> $14) when they pay monthly, otherwise "choose"
+    const offer = addon ? null : (bm?.plan === "monthly" && bm?.stripe_customer_id ? "plus" : "choose");
+    const reply = (b: Any, status = 200) => json({ ...b, addon, plan: bm?.plan || null, offer }, status);
 
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || "");

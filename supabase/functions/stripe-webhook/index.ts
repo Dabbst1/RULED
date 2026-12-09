@@ -2,12 +2,13 @@
 // Stripe calls this whenever a subscription starts, changes, renews, or ends,
 // and it keeps the `members` table in sync. Trial members are saved as "trialing".
 //
-// Two kinds of subscription:
-//   Membership ($9/month or $99/year)      -> members.status / current_period_end
-//   Bank Linking add-on ($5/month, $50/yr) -> members.bank_status / bank_period_end / bank_sub_id
-//     (prices with lookup keys starting "monerem_bank_"). The add-on never touches the membership columns.
-// When the add-on ends, Monerem stops Stripe's daily transaction updates for that member's linked accounts,
-// so no bank-data fees keep running. When the membership ends, any add-on still running is canceled too.
+// Plans (Stripe lookup keys -> members.plan):
+//   monerem_monthly       -> "monthly"  $9/month, every tool, no bank linking
+//   monerem_plus_monthly  -> "plus"     $14/month, every tool + bank linking
+//   monerem_annual        -> "annual"   $99/year, every tool, bank linking included
+// When a member's plan stops including bank linking (switched to $9, or the membership ended), Monerem stops
+// Stripe's daily transaction updates for their linked accounts, so no bank-data fees keep running.
+// (Gift codes turn bank linking on through members.bank_status; that's left alone here.)
 //
 // Secrets this function needs (Supabase > Edge Functions > Secrets):
 //   STRIPE_SECRET_KEY       sk_live_...
@@ -41,10 +42,14 @@ function periodEnd(sub: Stripe.Subscription): string | null {
   return secs ? new Date(secs * 1000).toISOString() : null;
 }
 
-function isBankAddon(sub: Stripe.Subscription): boolean {
-  if (sub.metadata?.kind === "bank_addon") return true;
-  return (sub.items?.data || []).some((it) => String(it.price?.lookup_key || "").startsWith("monerem_bank_"));
+const PLAN_OF: Record<string, string> = { monerem_monthly: "monthly", monerem_plus_monthly: "plus", monerem_annual: "annual" };
+function planOf(sub: Stripe.Subscription): string | null {
+  for (const it of sub.items?.data || []) { const p = PLAN_OF[String(it.price?.lookup_key || "")]; if (p) return p; }
+  // a price without a lookup key: tell them apart by how often it bills
+  const iv = sub.items?.data?.[0]?.price?.recurring?.interval;
+  return iv === "year" ? "annual" : iv === "month" ? "monthly" : null;
 }
+const hasBank = (plan: string | null, status: string) => on(status) && (plan === "plus" || plan === "annual");
 
 // Find which Monerem account a Stripe customer belongs to.
 async function userIdFor(customerId: string, hint?: string | null): Promise<string | null> {
@@ -56,7 +61,7 @@ async function userIdFor(customerId: string, hint?: string | null): Promise<stri
   return (customer as any)?.metadata?.user_id ?? null;
 }
 
-// Add-on ended: stop the daily transaction updates (30c per bank per month) on every account this member linked.
+// Plan no longer includes bank linking: stop the daily transaction updates (30c per bank per month) on every account this member linked.
 async function stopBankData(userId: string) {
   const { data: rows } = await admin.from("bank_accounts").select("id").eq("user_id", userId).not("status", "in", "(disconnected,replaced)");
   for (const r of rows || []) {
@@ -69,18 +74,8 @@ async function saveSubscription(sub: Stripe.Subscription) {
   const userId = await userIdFor(customerId, sub.metadata?.user_id);
   if (!userId) { console.warn("No user for customer", customerId); return; }
 
-  if (isBankAddon(sub)) {
-    const { data: cur } = await admin.from("members").select("bank_sub_id,bank_status").eq("user_id", userId).maybeSingle();
-    // an older, ended add-on must not overwrite a newer running one
-    if (cur?.bank_sub_id && cur.bank_sub_id !== sub.id && on(cur.bank_status) && !on(sub.status)) return;
-    const { error } = await admin.from("members").update({
-      bank_status: sub.status, bank_period_end: periodEnd(sub), bank_sub_id: sub.id, updated_at: new Date().toISOString(),
-    }).eq("user_id", userId);
-    if (error) throw error;
-    if (!on(sub.status)) await stopBankData(userId);
-    return;
-  }
-
+  const plan = planOf(sub);
+  const { data: before } = await admin.from("members").select("plan,status,bank_status,bank_period_end").eq("user_id", userId).maybeSingle();
   // Stripe statuses: trialing, active, past_due, unpaid, canceled, incomplete, incomplete_expired, paused.
   // The app only lets in "active" and "trialing", so everything else locks the tools.
   const { error } = await admin.from("members").upsert(
@@ -89,19 +84,16 @@ async function saveSubscription(sub: Stripe.Subscription) {
       stripe_customer_id: customerId,
       status: sub.status,
       current_period_end: periodEnd(sub),
+      plan,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "user_id" },
   );
   if (error) throw error;
 
-  // membership over: cancel a bank add-on that's still billing
-  if (sub.status === "canceled" || sub.status === "incomplete_expired" || sub.status === "unpaid") {
-    const { data: m } = await admin.from("members").select("bank_sub_id,bank_status").eq("user_id", userId).maybeSingle();
-    if (m?.bank_sub_id && on(m.bank_status)) {
-      try { await stripe.subscriptions.cancel(m.bank_sub_id); } catch (e) { console.error("cancel add-on", e); }
-    }
-  }
+  // bank linking no longer included (and no gift covering it): stop the bank data so it costs nothing
+  const giftBank = on(before?.bank_status) && (!before?.bank_period_end || new Date(before.bank_period_end) > new Date());
+  if (!hasBank(plan, sub.status) && !giftBank) await stopBankData(userId);
 }
 
 Deno.serve(async (req) => {

@@ -486,6 +486,10 @@ tr.carryrow td{background:#F1FBF6}tr.carryrow .carrynm{font-weight:600;color:#0F
 .dgoal.dbank{background:#DCFCE7;color:#15803D}
 .betab{display:inline-block;font:700 11px/18px inherit;font-family:inherit;padding:0 7px;border-radius:99px;background:#FEF3C7;color:#92400E;vertical-align:2px;margin-left:6px;letter-spacing:.02em}
 :root[data-theme="dark"] .betab{background:#3A2A0A;color:#FCD34D}
+.planpick{display:grid;gap:10px;margin-top:14px}.planopt{display:grid;grid-template-columns:1fr auto;gap:2px 12px;text-align:left;font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;cursor:pointer;box-shadow:var(--shadow);transition:border-color .15s,box-shadow .15s}
+.planopt:hover,.planopt:focus-visible{border-color:var(--blue);box-shadow:0 0 0 4px rgba(29,78,216,.15);outline:0}.planopt b{font-size:16px}.planopt .pp{grid-row:span 2;align-self:center;font-weight:800;font-size:22px;color:var(--blue)}.planopt .pp small{font-size:13px;font-weight:600;color:var(--muted)}.planopt>span:last-child{font-size:13.5px;color:var(--muted);line-height:1.4}
+.planopt.best{border-color:var(--blue)}.planopt .betab{font-size:11px;vertical-align:3px}.planopt em{font-style:normal;font-size:11px;font-weight:700;background:var(--blue);color:#fff;border-radius:99px;padding:2px 8px;margin-left:6px;vertical-align:2px}
+:root[data-theme="dark"] .planopt{background:#121B2E;border-color:var(--line)}:root[data-theme="dark"] .planopt.best{border-color:var(--blue)}.planopt .betab{font-size:11px;vertical-align:3px}:root[data-theme="dark"] .planopt em{color:#0B1220}
 .addonbtns{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 6px}.bnote{border-left:3px solid #F59E0B;padding:8px 12px;margin:0 0 14px;background:transparent}
 @media (max-width:700px){.brow{grid-template-columns:24px 1fr auto;row-gap:6px}.brow > span:nth-child(2){display:none}.brow > span:last-child{grid-column:2/-1}.brow.bhd{display:none}.bacct{grid-template-columns:1fr auto}.bacct .sm{grid-column:1/-1;justify-self:start}}
 .leftline{margin:10px 0 0;font-size:14px;color:var(--ink)}
@@ -1605,8 +1609,12 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   <p id="previewNote" hidden style="margin:0 0 10px;font:600 13px/1.4 inherit;color:#9A3412">Admin preview. <button type="button" class="linkbtn" id="exitPreview">Back to my tools</button></p>
   <h2>Your membership isn&rsquo;t active</h2>
   <p id="inactiveMsg">Choose a plan to get into your tools. Any numbers you’ve saved are still here.</p>
-  <div class="wizbtns" style="margin-top:14px"><button class="btn" type="button" data-plan="monthly">Monthly — $9</button><button class="btn" type="button" data-plan="annual">Annual — $99</button></div>
-  <p style="margin-top:10px;font-size:13px;line-height:1.5;color:var(--muted)">Monthly starts with a 14-day free trial, then $9 a month. Annual is $99 a year. Plans renew automatically until you cancel, and you can cancel anytime from your Account page. See the <a href="terms.html" target="_blank" rel="noopener">Terms</a>.</p>
+  <div class="planpick">
+    <button type="button" class="planopt" data-plan="monthly"><b>Monthly</b><span class="pp">$9<small>/month</small></span><span>Every tool. You log what comes in and goes out.</span></button>
+    <button type="button" class="planopt" data-plan="plus"><b>Monerem + Bank <span class="betab">Beta</span></b><span class="pp">$14<small>/month</small></span><span>Every tool, plus bank linking: transactions come in on their own.</span></button>
+    <button type="button" class="planopt best" data-plan="annual"><b>Annual <em>Best value</em></b><span class="pp">$99<small>/year</small></span><span>Every tool, bank linking included.</span></button>
+  </div>
+  <p style="margin-top:10px;font-size:13px;line-height:1.5;color:var(--muted)">Both monthly plans start with a 14-day free trial. Annual is $99 a year. Plans renew automatically until you cancel, and you can cancel anytime from your Account page. See the <a href="terms.html" target="_blank" rel="noopener">Terms</a>.</p>
   <p class="msg" id="planMsg" role="alert"></p>
   <form id="giftForm" class="giftform" style="margin-top:14px"><label for="giftCode" style="font-weight:600">Have a gift code?</label>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="giftCode" autocomplete="off" autocapitalize="characters" placeholder="Enter your code" style="flex:1;min-width:160px;text-transform:uppercase"><button class="btn ghost" type="submit">Use code</button></div>
@@ -4901,7 +4909,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }).then(function () {
       return inBankQ(function () { return autoImport(bankData.review, true).then(function (r) { return countWaiting().then(keepInSync).then(function () { return r; }); }); }).then(function (r) { if (r && (r.added || r.matched)) spendMsg = (r.added ? "Added " + r.added + (r.added === 1 ? " new transaction" : " new transactions") + " to your Actual numbers." : "") + (r.matched ? " " + r.matched + (r.matched === 1 ? " matched something" : " matched things") + " you already logged, so " + (r.matched === 1 ? "it wasn’t" : "they weren’t") + " added twice." : ""); }).catch(function () {}).then(holdRelease);
     }).then(function () {
-      if (addonWait && bankData.addon === false) { addonWait--; bankMsg = "Payment received. Turning on bank linking…"; renderBank(); setTimeout(function () { bankLoad(true, false); }, 2500); return; }
+      if (addonWait && bankData.addon === false) { addonWait--; bankMsg = "Upgraded. Turning on bank linking…"; renderBank(); setTimeout(function () { bankLoad(true, false); }, 2500); return; }
       if (addonWait && bankData.addon) { addonWait = 0; noBank = false; bankMsg = "Bank linking is on. Link your bank below."; try { history.replaceState(null, "", location.pathname + "#bank"); } catch (x) {} }
       renderBank();
       // a fresh balance takes a few seconds to arrive from the bank; check back a few times, then stop
@@ -4938,25 +4946,35 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var n = new Date();
     return rcMonthState(n.getFullYear(), n.getMonth()).then(function (s) { return { ex: s.cats, inc: activeEntries(s.Lm, s.st).income }; }).catch(function () { return { ex: [], inc: [] }; });
   }
-  /* Bank linking is an add-on (Beta): $5/month or $50/year on top of the membership. It pays for the bank's data
-     (one balance check a day per account), so manual-only members never pay for something they don't use. */
+  /* Bank linking (Beta) comes with Monerem + Bank ($14/month) and the Annual plan ($99/year, included).
+     The $9 plan is manual only, so nobody pays for bank data they don't use. */
   function addonPanel(paused) {
-    return '<div class="panel bintro" id="bankAddon"><h2>Bank linking add-on <span class="betab">Beta</span></h2>' +
-      (paused ? '<p class="sub bnote"><b>Bank updates are paused.</b> What’s already here stays, and you can still sort or unlink it. Add bank linking to turn updates back on.</p>' : "") +
+    var offer = bankData.offer || "choose";
+    return '<div class="panel bintro" id="bankAddon"><h2>Bank linking <span class="betab">Beta</span></h2>' +
+      (paused ? '<p class="sub bnote"><b>Bank updates are paused.</b> What’s already here stays, and you can still sort or unlink it. Upgrade to turn updates back on.</p>' : "") +
       '<ul class="bperks"><li><b>Spending fills in for you.</b> Purchases come into your Actual numbers on their own, sorted by category.</li>' +
       '<li><b>Your balance, checked once a day</b>, plus every transaction since.</li><li><b>Credit card balances stay current</b> on your Debt tab.</li>' +
       '<li><b>Read-only.</b> You sign in through Stripe. Monerem never sees your bank password and can never move money.</li></ul>' +
       '<p class="sub">Optional. Monerem works fully without it: log with <b>+ Log</b> and your Actual is exact to the cent.</p>' +
-      '<p class="addonbtns"><button type="button" class="btn" data-bankbuy="monthly">Add for $5/month</button> <button type="button" class="btn ghost" data-bankbuy="annual">$50/year (2 months free)</button></p>' +
-      '<p class="sub">Billed separately from your membership. Cancel anytime from Account → Manage billing.</p><p class="msg" id="bankBuyMsg" role="alert"></p></div>';
+      (offer === "plus"
+        ? '<p class="addonbtns"><button type="button" class="btn" data-bankup="plus">Upgrade to Monerem + Bank · $14/month</button></p>' +
+          '<p class="sub">Your plan goes from $9 to $14 a month. You pay only the difference for the rest of this month, then $14 from your next bill. Bank linking is also included in the Annual plan ($99/year). Switch back to $9 anytime from <b>Account</b>.</p>'
+        : '<p class="sub">Included with <b>Monerem + Bank</b> ($14/month) and the <b>Annual</b> plan ($99/year).</p>') +
+      '<p class="msg" id="bankBuyMsg" role="alert"></p></div>';
+  }
+  function switchPlan(to, msg) {
+    msg.style.color = ""; msg.textContent = to === "plus" ? "Upgrading your plan…" : "Switching your plan…";
+    callFn("stripe-checkout", { switchTo: to }).then(function (u) { location.href = u; setTimeout(function () { location.reload(); }, 400); }).catch(function (err) {
+      msg.textContent = /annual_includes_bank/.test(err.message) ? "Your Annual plan already includes bank linking. Refresh the page." :
+        /no_paid_plan/.test(err.message) ? "You don’t have a paid monthly plan to switch yet." : "Couldn’t change your plan (" + err.message + "). Try again in a moment.";
+    });
   }
   document.addEventListener("click", function (e) {
-    var b = e.target.closest && e.target.closest("[data-bankbuy]"); if (!b) return;
-    var msg = $("bankBuyMsg"); if (!msg) return;
-    msg.style.color = ""; msg.textContent = "Opening the payment page…";
-    callFn("stripe-checkout", { addon: "bank", interval: b.getAttribute("data-bankbuy") }).then(function (u) { location.href = u; }).catch(function (err) {
-      msg.textContent = /already_has_bank/.test(err.message) ? "You already have bank linking. Refresh the page." : "Couldn’t open the payment page (" + err.message + "). Try again in a moment.";
-    });
+    var b = e.target.closest && e.target.closest("[data-bankup]"); if (!b) return;
+    var msg = $("bankBuyMsg") || $("acBillMsg"); if (!msg) return;
+    var to = b.getAttribute("data-bankup");
+    if (to === "monthly" && !window.confirm("Switch to the $9 plan? Bank linking stops updating right away. What’s already in your budget stays, and the unused part of this month comes off your next bill.")) return;
+    switchPlan(to, msg);
   });
   function renderBank() {
     return Promise.all([bankMonthCats(), spendLoad()]).then(function (CC) { var C = CC[0];
@@ -5031,7 +5049,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       bankBusy = false;
       if (r) { bankData = r; bankMsg = "Linked " + r.linked + (r.linked === 1 ? " account." : " accounts.") + (r.loading ? " Your transactions are on their way." : " Review what it brought below before anything is added to your budget."); return Promise.resolve(syncCardsToDebt(r.accounts)).then(function () { return autoImport(r.review || [], true).catch(function () {}); }); }
     }).then(renderBank).catch(function (e) {
-      bankBusy = false; bankMsg = e.message === "bank_addon_needed" ? "Bank linking is an add-on. Add it below to link an account." : e.message === "too_many_accounts" ? "You’ve linked the most accounts we allow (12). Unlink one first." : "Couldn’t link your bank (" + esc(e.message) + "). Please try again."; renderBank();
+      bankBusy = false; bankMsg = e.message === "bank_addon_needed" ? "Bank linking comes with Monerem + Bank ($14/month) or the Annual plan. See below." : e.message === "too_many_accounts" ? "You’ve linked the most accounts we allow (12). Unlink one first." : "Couldn’t link your bank (" + esc(e.message) + "). Please try again."; renderBank();
     });
   }
   // a bank stops sharing (Stripe marks the account "inactive") until the member signs in to the bank again.
@@ -5299,7 +5317,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         return Promise.resolve(syncCardsToDebt(r.accounts)).then(function () { return autoImport(r.review || [], true).catch(function () {}); });
       }
     }).then(renderBank).then(bankMsgShow).catch(function (e) {
-      bankBusy = false; bankMsg = e.message === "bank_addon_needed" ? "Reconnecting needs the bank linking add-on. Add it below." : "Couldn’t reconnect (" + esc(e.message) + "). Please try again."; renderBank().then(bankMsgShow);
+      bankBusy = false; bankMsg = e.message === "bank_addon_needed" ? "Reconnecting needs a plan with bank linking. See below." : "Couldn’t reconnect (" + esc(e.message) + "). Please try again."; renderBank().then(bankMsgShow);
     });
   }
   function bankSelected() { return Array.prototype.filter.call(document.querySelectorAll("#bankView .bsel"), function (c) { return c.checked; }).map(function (c) { return c.getAttribute("data-id"); }); }
@@ -8571,16 +8589,19 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     $("acName").value = displayName(u); $("acEmail").value = u.email || ""; $("acMsg").textContent = ""; $("pwMsg").textContent = "";
     $("pwForm").reset();
     if (CFG.devMode) { $("acMember").textContent = "Active (test mode)."; return; }
-    supa.from("members").select("status,current_period_end,stripe_customer_id").eq("user_id", u.id).maybeSingle().then(function (r) {
+    supa.from("members").select("status,current_period_end,stripe_customer_id,plan").eq("user_id", u.id).maybeSingle().then(function (r) {
       var m = r.data, h = "";
+      var PLAN_NAMES = { monthly: "Monthly · $9/month", plus: "Monerem + Bank · $14/month", annual: "Annual · $99/year (bank linking included)" };
       if (!m) h = "No active membership found.";
       else {
         var on = (m.status === "active" || m.status === "trialing") && (!m.current_period_end || new Date(m.current_period_end) > new Date());
-        h = "<p><b>Status:</b> " + (on ? "Active" : "Not active") + "</p>" +
+        h = "<p><b>Status:</b> " + (on ? "Active" : "Not active") + "</p>" + (m.plan && PLAN_NAMES[m.plan] ? "<p><b>Plan:</b> " + PLAN_NAMES[m.plan] + "</p>" : (on && !m.stripe_customer_id ? "<p><b>Plan:</b> Gift access</p>" : "")) +
           (m.current_period_end ? "<p><b>" + (on ? "Current period ends" : "Ended") + ":</b> " + shortDate(m.current_period_end) + "</p>" : "");
       }
       h += (u.created_at ? "<p><b>Member since:</b> " + shortDate(u.created_at) + "</p>" : "");
-      if (m && m.stripe_customer_id) h += '<p style="margin-top:10px"><button type="button" class="btn ghost" id="acBilling">Manage billing or cancel</button></p><p class="msg" id="acBillMsg" role="alert"></p>';
+      if (m && m.stripe_customer_id) h += '<p style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost" id="acBilling">Manage billing or cancel</button>' +
+        (m.plan === "monthly" ? '<button type="button" class="btn" data-bankup="plus">Add bank linking · $14/month</button>' : m.plan === "plus" ? '<button type="button" class="btn ghost" data-bankup="monthly">Switch to $9 (no bank linking)</button>' : "") +
+        '</p><p class="msg" id="acBillMsg" role="alert"></p>';
       $("acMember").innerHTML = h;
       if ($("acBilling")) $("acBilling").addEventListener("click", function () { goBilling("stripe-portal", {}, $("acBillMsg")); });
     });
