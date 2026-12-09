@@ -38,7 +38,9 @@ window.RULED_CONFIG = {
 /* ---------- PHONE SPEED ---------- */
 (function () {
   document.addEventListener("animationend", function (e) { if (e.animationName === "viewIn" && e.target.classList) e.target.classList.remove("view-in"); }, true);
-  try { var th = localStorage.getItem("monerem-theme"); if (th === "dark" || th === "light") document.documentElement.setAttribute("data-theme", th); } catch (e) {}
+  // Always set data-theme to the theme actually on screen ("Match my phone" resolves to dark or light), so every dark style
+  // written as :root[data-theme="dark"] applies in Match-my-phone mode too. Leaving it unset let light boxes show light-on-light text.
+  try { var th = localStorage.getItem("monerem-theme"); if (th !== "dark" && th !== "light") th = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; document.documentElement.setAttribute("data-theme", th); } catch (e) {}
   // 1) Table layouts never change while the app is open: download each once, then reuse it instantly on every tab switch.
   var nativeFetch = window.fetch.bind(window), layoutText = {};
   window.fetch = function (input, init) {
@@ -1487,6 +1489,10 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 .nichk>span{font-size:13.5px;color:var(--muted)}.nichk .rlist{margin-top:4px}.nichk .admh4{margin:8px 0 0}
 #niDrift{display:block;margin-top:4px;line-height:1.55}
 :root[data-theme="dark"] .nichk.ok{background:rgba(21,128,61,.14);border-color:rgba(21,128,61,.4)}:root[data-theme="dark"] .nichk.bad{background:rgba(180,35,24,.14);border-color:rgba(180,35,24,.45)}
+:root[data-theme="dark"] .nichk.ok b{color:#6EE7A0}:root[data-theme="dark"] .nichk.bad>b{color:#FF8A9A}:root[data-theme="dark"] .nichk .bdead{color:#FF8A9A}
+:root[data-theme="dark"] .dangerbox{background:#2E1218;border-color:#7A2B35}:root[data-theme="dark"] .wizbar{background:#1C2B4A}:root[data-theme="dark"] .mstepb:hover{background:#1C2B4A}
+:root[data-theme="dark"] #planTip button.userec:hover{background:#12351F}:root[data-theme="dark"] #planTip button.untype:hover{background:#3A2312}
+html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark"] main#app .step button{background:#16213A!important}
 #ckDlg{max-width:520px;position:relative}.ckstep{font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0 0 4px}
 #ckDlg .kv{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}#ckDlg .kv small{display:block;color:var(--muted);font-weight:400}
 #ckDlg .cklist{margin:10px 0 4px}#ckDlg .ckw{padding-left:18px}#ckDlg .ckw li{margin:6px 0}.ckwarn{margin:12px 0 0;color:#B45309;font-weight:600}
@@ -8048,6 +8054,13 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
       stIs(on, "dark mode didn’t switch on"); stIs(bg !== bg2, "the page looks the same in dark and light");
       return stPass("switches both ways");
     }],
+    ["Screens", "Text is readable", function () {
+      var keep = getTheme(), bad = [];
+      ["dark", "light"].forEach(function (t) { applyTheme(t); cg.log = []; cgReset(); bad = bad.concat(cg.log); });
+      applyTheme(keep); cgReset();
+      if (!bad.length) return stPass("all text on this screen stands out in dark and light");
+      throw new Error(bad.length + " hard-to-read text (fixed on screen, style still needs a fix): " + bad.slice(0, 6).map(function (b) { return b.theme + " " + b.where + " “" + b.text + "”"; }).join(" · "));
+    }],
     ["Screens", "Public pages load", function () {
       var pages = ["index.html", "paycheck-calculator.html", "50-30-20-calculator.html", "privacy.html", "terms.html", "reminder.html"];
       return Promise.all(pages.map(function (p) { return fetch(p, { cache: "no-cache" }).then(function (r) { return r.ok ? null : p + " (" + r.status + ")"; }, function () { return p + " (offline)"; }); })).then(function (bad) {
@@ -9759,11 +9772,90 @@ html.lite main#app .panel .linkbtn,html.lite main#app .step button{background:#E
 
   /* ---------- dark mode ---------- */
   function applyTheme(t) {
-    var r = document.documentElement; if (t === "light" || t === "dark") r.setAttribute("data-theme", t); else r.removeAttribute("data-theme");
-    var dark = t === "dark" || (t !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+    var r = document.documentElement;
+    var dark = t === "dark" || (t !== "light" && !!(window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches));
+    r.setAttribute("data-theme", dark ? "dark" : "light");   // never left unset: "Match my phone" becomes the phone's theme
     var mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.setAttribute("content", dark ? "#0B1220" : "#EAF2FF");
   }
   function getTheme() { try { return localStorage.getItem("monerem-theme") || "auto"; } catch (e) { return "auto"; } }
+  /* ---------- readable text guard ----------
+     Every piece of text must stand out from what's behind it, in dark and light. After anything draws, this checks the new
+     text against its real background (WCAG contrast: 4.5 to 1 for normal text, 3 to 1 for large). Text that falls short is
+     darkened or lightened in its own color until it's readable, so a box styled for only one theme can never show
+     light-on-light or dark-on-dark. Each fix is logged; the "Text is readable" test lists them so the style gets fixed too. */
+  var cg = { log: [], busy: false, roots: [], t: 0 };
+  function cgRgb(c) { var m = /rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:[, /]+([\d.]+%?))?/.exec(c || ""); if (!m) return null; var a = m[4] === undefined ? 1 : (/%$/.test(m[4]) ? parseFloat(m[4]) / 100 : +m[4]); return [+m[1], +m[2], +m[3], a]; }
+  function cgLum(c) { var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); }
+  function cgRatio(a, b) { var x = cgLum(a), y = cgLum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function cgMix(top, under) { var a = top[3]; return [top[0] * a + under[0] * (1 - a), top[1] * a + under[1] * (1 - a), top[2] * a + under[2] * (1 - a), 1]; }
+  function cgBg(el, cache) {   // the solid color actually behind el, or null when it's a picture or gradient
+    if (cache.has(el)) return cache.get(el);
+    var out;
+    if (!el || el.nodeType !== 1) out = document.documentElement.getAttribute("data-theme") === "dark" ? [11, 18, 32, 1] : [255, 255, 255, 1];
+    else {
+      var cs = getComputedStyle(el);
+      if (cs.backgroundImage && cs.backgroundImage !== "none") out = null;
+      else {
+        var c = cgRgb(cs.backgroundColor), under = cgBg(el.parentElement, cache);
+        out = !c || c[3] === 0 ? under : c[3] >= 1 || !under ? (c[3] >= 1 ? c : null) : cgMix(c, under);
+      }
+    }
+    cache.set(el, out); return out;
+  }
+  function cgHsl(c) { var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, s = 0, d = mx - mn;
+    if (d) { s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; } return [h, s, l]; }
+  function cgFromHsl(h, s, l) { var f = function (p, q, t) { if (t < 0) t += 1; if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    if (!s) return [l * 255, l * 255, l * 255, 1]; var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q; return [f(p, q, h + 1 / 3) * 255, f(p, q, h) * 255, f(p, q, h - 1 / 3) * 255, 1]; }
+  function cgCheck(el, cache) {
+    if (!el || el.nodeType !== 1 || el.closest("svg,canvas,[data-cg-skip]") || el.disabled) return;
+    if (!el.getClientRects().length) return;   // not on screen
+    var cs = getComputedStyle(el); if (cs.visibility === "hidden") return;
+    var fg = cgRgb(cs.color), bg = cgBg(el, cache); if (!fg || !bg) return;
+    if (fg[3] < 1) fg = cgMix(fg, bg);
+    var px = parseFloat(cs.fontSize) || 16, big = px >= 24 || (px >= 18.66 && (+cs.fontWeight || 400) >= 700), need = big ? 3 : 4.5;
+    if (cgRatio(fg, bg) >= need) return;
+    var hsl = cgHsl(fg), dir = cgLum(bg) > 0.18 ? -1 : 1, l = hsl[2], fix = null, ink = dir < 0 ? [11, 31, 77, 1] : [230, 237, 251, 1];
+    if (hsl[2] > 0.85 || hsl[2] < 0.15) fix = ink;   // plain ink made for the other theme: use this theme's ink
+    for (var i = 0; !fix && i < 40; i++) { l = Math.max(0, Math.min(1, l + dir * 0.025)); var c = cgFromHsl(hsl[0], hsl[1], l); if (cgRatio(c, bg) >= need + 0.5) { fix = c; break; } if (l === 0 || l === 1) break; }
+    if (!fix || cgRatio(fix, bg) < need) fix = ink;
+    var v = "rgb(" + Math.round(fix[0]) + "," + Math.round(fix[1]) + "," + Math.round(fix[2]) + ")";
+    el.style.setProperty("color", v, "important"); el.setAttribute("data-cgfix", "1");
+    if (cg.log.length < 200) cg.log.push({ where: (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).join(".") : el.tagName.toLowerCase()) + (el.closest("[class]") && el.closest("[class]") !== el ? " in ." + String(el.closest("[class]").className).trim().split(/\s+/)[0] : ""), text: (el.textContent || "").trim().slice(0, 40), theme: document.documentElement.getAttribute("data-theme") });
+  }
+  function cgScan(root) {
+    root = root || document.body; if (!root) return;
+    var cache = new Map(), seen = new Set(), w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n;
+    if (root.nodeType === 3) { if (root.parentElement) seen.add(root.parentElement); }
+    else while ((n = w.nextNode())) { if (n.nodeValue.trim() && n.parentElement && !seen.has(n.parentElement)) seen.add(n.parentElement); }
+    if (root.nodeType === 1) Array.prototype.forEach.call(root.querySelectorAll ? root.querySelectorAll("input,select,textarea,button") : [], function (x) { seen.add(x); });
+    cg.busy = true; try { seen.forEach(function (el) { try { cgCheck(el, cache); } catch (e) {} }); } finally { cg.busy = false; }
+  }
+  function cgReset() {   // theme changed: undo every earlier fix and check the whole screen again
+    Array.prototype.forEach.call(document.querySelectorAll("[data-cgfix]"), function (el) { el.style.removeProperty("color"); el.removeAttribute("data-cgfix"); });
+    cgScan(document.body);
+  }
+  function cgQueue(nodes) {
+    nodes.forEach(function (x) { if (cg.roots.indexOf(x) < 0) cg.roots.push(x); });
+    clearTimeout(cg.t);
+    cg.t = setTimeout(function () {
+      var R = cg.roots.splice(0); var go = function () { R.forEach(function (r) { if (r.isConnected !== false) cgScan(r.nodeType === 3 ? r.parentElement : r); }); };
+      if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 400 }); else go();
+    }, 120);
+  }
+  try {
+    new MutationObserver(function (ms) {
+      if (cg.busy) return; var L = [];
+      ms.forEach(function (m) {
+        if (m.type === "attributes") { if (m.attributeName === "style" && m.target.hasAttribute && m.target.hasAttribute("data-cgfix")) return; L.push(m.target); return; }
+        Array.prototype.forEach.call(m.addedNodes, function (x) { if (x.nodeType === 1 || x.nodeType === 3) L.push(x); });
+        if (m.type === "characterData" && m.target.parentElement) L.push(m.target.parentElement);
+      });
+      if (L.length) cgQueue(L);
+    }).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "hidden", "open"] });
+  } catch (e) {}
+  var cgThemeWatch = new MutationObserver(function () { cgReset(); });
+  try { cgThemeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] }); } catch (e) {}
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { cgScan(document.body); }); else setTimeout(function () { cgScan(document.body); }, 0);
   applyTheme(getTheme());
   if (window.matchMedia) { try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { applyTheme(getTheme()); }); } catch (e) {} }
   function themePanel() {
