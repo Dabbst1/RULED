@@ -132,7 +132,8 @@ Deno.serve(async (req) => {
       metadata: meta,
       success_url: `${SITE}/app.html?checkout=success`,
       cancel_url: `${SITE}/app.html?checkout=cancelled`,
-    });
+    // deno-lint-ignore no-explicit-any
+    } as any, { apiVersion: "2026-01-28.clover" } as any);   // Managed Payments (on for this Stripe account) needs a 2025-03-31 or newer API version
 
     return json({ url: session.url });
   } catch (err) {
