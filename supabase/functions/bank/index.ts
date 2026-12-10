@@ -22,13 +22,13 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const MAX_ACCOUNTS = 12;            // per member, keeps costs predictable
+const MAX_ACCOUNTS = 2;             // per member: keeps every plan profitable (each linked account costs up to $3.30 a month)
 /* Bank checks. Bank linking (Beta) comes with two plans: Monerem + Bank ($14/month) and Annual ($99/year).
    The $9/month plan has no bank linking. Gift codes and admins also get it.
    Balance: ONCE a day per account (10c each), the first time the member opens Monerem that day (a "day" runs
    5 AM to 5 AM in their own time zone). No backup checks, no Refresh button. Between checks the app adds every
    transaction since. Worst case per account: about $3.00 a month in balance checks.
-   Transactions: once per morning (5 AM - 2 PM) and evening (2 PM - 5 AM) window, plus Stripe's own daily update.
+   Transactions: once in each of four windows a day (5-11 AM, 11 AM-5 PM, 5-11 PM, 11 PM-5 AM), plus Stripe's own daily update.
    Stripe bills transactions per bank per month (30c), not per check, so these cost nothing extra.
    Members whose plan doesn't include it can still see, sort and unlink what's already here, but nothing new
    is asked of the bank, and Stripe's daily transaction updates are switched off for their accounts. */
@@ -36,9 +36,10 @@ const ADMINS = (Deno.env.get("ADMIN_EMAILS") || "").split(",").map((s) => s.trim
 function dayKey(tzMin: number, at = Date.now()) {
   return new Date(at + tzMin * 60000 - 5 * 3600000).toISOString().slice(0, 10);
 }
+// four transaction checks a day, in the member's own time: 5-11 AM, 11 AM-5 PM, 5-11 PM, 11 PM-5 AM
 function windowKey(tzMin: number, at = Date.now()) {
   const local = new Date(at + tzMin * 60000 - 5 * 3600000);   // shift so a "day" runs 5 AM to 5 AM local
-  return local.toISOString().slice(0, 10) + (local.getUTCHours() < 9 ? "M" : "E");   // first 9 hours = morning
+  return local.toISOString().slice(0, 10) + "ABCD".charAt(Math.floor(local.getUTCHours() / 6));
 }
 
 // deno-lint-ignore no-explicit-any
@@ -103,7 +104,7 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
     if (acct.status === "active" && !(acct.subscriptions || []).includes("transactions")) {
       try { await stripe.financialConnections.accounts.subscribe(row.id, { features: ["transactions"] }); } catch { /* try again next time */ }
     }
-    // new transactions: once per morning / evening window
+    // new transactions: once per window (four a day)
     if (acct.status === "active" && tr0?.status !== "pending" && prev.tx_win !== win) {
       upd.balance.tx_win = win;   // marked even if the bank refuses, so a refusal never turns into repeated asks
       try { await stripe.financialConnections.accounts.refresh(row.id, { features: ["transactions"] }); refreshing = true; upd.balance.tx_err = ""; }
@@ -278,7 +279,16 @@ Deno.serve(async (req) => {
       const customer = await customerFor(user);
       const s: Any = await stripe.financialConnections.sessions.retrieve(String(body.session || ""));
       if (s.account_holder?.customer !== customer) return json({ error: "not_your_session" }, 403);
-      const accounts: Any[] = s.accounts?.data || [];
+      let accounts: Any[] = s.accounts?.data || [];
+      // the Stripe pop-up lets someone pick several accounts at once: keep only as many as the limit allows.
+      // An account that replaces one they already had (signed in again) doesn't use up a new spot.
+      const { data: have } = await admin.from("bank_accounts").select("id,institution,last4,subcategory").eq("user_id", user.id).not("status", "in", "(disconnected,replaced)");
+      const same = (h: Any, a: Any) => { const c = cleanAccount(a); return h.id === a.id || (!!c.last4 && h.institution === c.institution && h.last4 === c.last4 && (h.subcategory || "") === (c.subcategory || "")); };
+      const others = (have || []).filter((h: Any) => !accounts.some((a: Any) => same(h, a))).length;
+      const room = Math.max(0, MAX_ACCOUNTS - others);
+      const dropped = accounts.slice(room);
+      accounts = accounts.slice(0, room);
+      for (const a of dropped) { try { await stripe.financialConnections.accounts.disconnect(a.id); } catch { /* already off */ } }   // never billed for
       const tzS = Number.isFinite(Number(body.tz)) ? Math.max(-720, Math.min(840, Number(body.tz))) : -300;
       for (const a of accounts) {
         const c0 = cleanAccount(a); (c0.balance as Any).bal_day = dayKey(tzS);   // linking already fetched today's balance: no second check today
@@ -288,7 +298,7 @@ Deno.serve(async (req) => {
         if (c.last4) await admin.from("bank_accounts").update({ status: "replaced", updated_at: new Date().toISOString() })
           .eq("user_id", user.id).neq("id", a.id).eq("institution", c.institution).eq("last4", c.last4).eq("subcategory", c.subcategory || "").neq("status", "active");
       }
-      return reply({ linked: accounts.length, ...(await sync(user.id, true, false, tzS)) });
+      return reply({ linked: accounts.length, dropped: dropped.length, max: MAX_ACCOUNTS, ...(await sync(user.id, true, false, tzS)) });
     }
 
     // 2b. spending history for "Build it from my spending history": what the bank already sent (about the last 4 months).

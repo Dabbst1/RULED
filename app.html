@@ -4707,7 +4707,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function bankCall(action, extra) {
     if (testWs() && action !== "history") { var e0 = new Error("testing_budget"); e0.status = 404; return Promise.reject(e0); }   // bank linking belongs to the main budget only
     var h = function () { var x = authHeaders(); if (session) { x.Authorization = "Bearer " + session.access_token; x.apikey = CFG.supabaseAnonKey; } return x; };
-    // tz: the member's time zone (minutes from UTC), so the once-a-day balance check and the morning/evening transaction checks follow their own day
+    // tz: the member's time zone (minutes from UTC), so the once-a-day balance check and the four-a-day transaction checks follow their own day
     return authFetch(fnUrl("bank"), { method: "POST", headers: h(), body: JSON.stringify(Object.assign({ action: action, tz: -new Date().getTimezoneOffset() }, extra || {})) })
       .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t); } catch (x) {} if (!r.ok) { var e = new Error(j.error || ("error " + r.status)); e.status = r.status; throw e; } return j; }); });
   }
@@ -5056,7 +5056,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var netErr = function (e) { return e && (e.name === "TypeError" || /load failed|failed to fetch|network/i.test(String(e.message || ""))); };
     var done = function (r) {
       bankBusy = false;
-      if (r) { bankData = r; bankMsg = "Linked " + r.linked + (r.linked === 1 ? " account." : " accounts.") + (r.loading ? " Your transactions are on their way." : " Review what it brought below before anything is added to your budget."); return Promise.resolve(syncCardsToDebt(r.accounts)).then(function () { return autoImport(r.review || [], true).catch(function () {}); }); }
+      if (r && !r.linked && r.dropped) { bankData = r; bankMsg = "You can link up to 2 accounts, so nothing new was added. Unlink one first to add a different one."; return; }
+      if (r) { bankData = r; bankMsg = "Linked " + r.linked + (r.linked === 1 ? " account." : " accounts.") + (r.dropped ? " You can link up to 2, so the other " + (r.dropped === 1 ? "one wasn’t" : r.dropped + " weren’t") + " added." : "") + (r.loading ? " Your transactions are on their way." : " Review what it brought below before anything is added to your budget."); return Promise.resolve(syncCardsToDebt(r.accounts)).then(function () { return autoImport(r.review || [], true).catch(function () {}); }); }
     };
     bankCall("session").then(function (r) {
       sid0 = r.session || null;
@@ -5073,7 +5074,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         if (r && r.linked) return Promise.resolve(done(r)).then(renderBank);
         bankBusy = false;
         bankMsg = e.message === "bank_addon_needed" ? "Bank linking comes with Monerem + Bank Linking ($14/month) or the Annual plan. See below." :
-                  e.message === "too_many_accounts" ? "You’ve linked the most accounts we allow (12). Unlink one first." :
+                  e.message === "too_many_accounts" ? "You can link up to 2 accounts. Unlink one first to add a different one." :
                   netErr(e) ? "The connection dropped before your bank finished linking, so nothing was linked. Check your signal (Wi-Fi helps), then tap <b>Link a bank</b> to try again." :
                   "Couldn’t link your bank (" + esc(e.message) + "). Please try again.";
         renderBank();
