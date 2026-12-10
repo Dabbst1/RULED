@@ -486,6 +486,8 @@ tr.carryrow td{background:#F1FBF6}tr.carryrow .carrynm{font-weight:600;color:#0F
 .dgoal.dbank{background:#DCFCE7;color:#15803D}
 .betab{display:inline-block;font:700 11px/18px inherit;font-family:inherit;padding:0 7px;border-radius:99px;background:#FEF3C7;color:#92400E;vertical-align:2px;margin-left:6px;letter-spacing:.02em}
 :root[data-theme="dark"] .betab{background:#3A2A0A;color:#FCD34D}
+/* Beta tags and beta notes: only for beta testers who got in with a gift code (and admins). Paying members never see them. */
+:root:not(.isbeta) .betab,:root:not(.isbeta) .betaonly{display:none!important}
 .planpick{display:grid;gap:10px;margin-top:14px}.planopt{display:grid;grid-template-columns:1fr auto;gap:2px 12px;text-align:left;font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;cursor:pointer;box-shadow:var(--shadow);transition:border-color .15s,box-shadow .15s}
 .planopt:hover,.planopt:focus-visible{border-color:var(--blue);box-shadow:0 0 0 4px rgba(29,78,216,.15);outline:0}.planopt b{font-size:16px}.planopt .pp{grid-row:span 2;align-self:center;font-weight:800;font-size:22px;color:var(--blue)}.planopt .pp small{font-size:13px;font-weight:600;color:var(--muted)}.planopt>span:last-child{font-size:13.5px;color:var(--muted);line-height:1.4}
 .planopt.best{border-color:var(--blue)}.planopt .betab{font-size:11px;vertical-align:3px}.planopt em{font-style:normal;font-size:11px;font-weight:700;background:var(--blue);color:#fff;border-radius:99px;padding:2px 8px;margin-left:6px;vertical-align:2px}
@@ -3295,6 +3297,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 
   /* ---------- open a tool / month ---------- */
   function openTool() {
+    if (tool && tool.id === "feedback" && !isBeta()) tool = TOOLS.filter(function (t) { return t.id === "home"; })[0] || TOOLS[0];   // Feedback is for beta testers only
     var mine = ++loadSeq; flushSave();
     show("app"); setTitle();
     scrollTab();
@@ -4994,7 +4997,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return Promise.all([bankMonthCats(), spendLoad()]).then(function (CC) { var C = CC[0];
       var v = $("bankView"), A = bankData.accounts || [], R = bankData.review || [], h = "";
       h += '<h1>Bank accounts<span class="betab">Beta</span></h1><p class="sub">Optional. Monerem works fully without a bank: what you log with <b>+ Log</b> is your Actual, to the cent. Linking is read-only, so Monerem can never move money.</p>';
-      h += '<p class="sub bnote"><b>Bank linking is in beta.</b> Banks don’t always send everything right away or the same way, so check what comes in against your bank’s app. If something looks off, you can unlink anytime and keep logging by hand.</p>';
+      h += '<p class="sub bnote betaonly"><b>Bank linking is in beta.</b> Banks don’t always send everything right away or the same way, so check what comes in against your bank’s app. If something looks off, you can unlink anytime and keep logging by hand.</p>';
       if (bankMsg) h += '<p class="bmsg">' + bankMsg + "</p>";
       if (bankData.addon === false) {   // bank linking is a paid add-on: show the offer (and keep anything already linked readable)
         h += addonPanel(A.length > 0);
@@ -9753,7 +9756,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var h = '<div class="panel"><h2>Your ' + term("subscription", "subscriptions") + "</h2>";
       if (!list.length) {
         h += linked ? '<p class="sub">Nothing repeating found yet. Monerem looks at your bank transactions as they come in, so it gets better after a month or two.</p>'
-          : '<p class="sub">Add the subscriptions you pay to <button type="button" class="linkbtn" data-gotool="bills">Bills</button> so they’re planned and you get a reminder. Or, if you link a bank (optional, in beta), Monerem spots charges that repeat, like streaming, apps and gyms, and adds up what they cost you each year.</p>';
+          : '<p class="sub">Add the subscriptions you pay to <button type="button" class="linkbtn" data-gotool="bills">Bills</button> so they’re planned and you get a reminder. Or, if you link a bank (optional<span class="betaonly">, in beta</span>), Monerem spots charges that repeat, like streaming, apps and gyms, and adds up what they cost you each year.</p>';
       } else {
         h += '<p class="sub">We found <b>' + list.length + "</b> charges that repeat. Together they cost about <b>" + money.format(tot).replace(".00", exactOn() ? ".00" : "") + " a year</b>. Cancel anything you don’t use and that money goes back into your budget.</p>";
         h += list.map(function (s) {
@@ -9799,7 +9802,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       h += '<div class="panel"><h2>What you owe · ' + money.format(O) + "</h2>" + (debts.length || mineO.length ? debts.map(function (d) { return row(d.name, +d.balance); }).join("") + mineO.map(function (x) { return row(x.name, +x.value || 0, rm(x)); }).join("") + '<p class="sub" style="margin-top:6px">Loans and cards come from your <button type="button" class="linkbtn" data-gotool="debt">Debt tab</button>.</p>' : '<p class="sub">Nothing owed. Add loans and cards on the <button type="button" class="linkbtn" data-gotool="debt">Debt tab</button>.</p>') + "</div>";
       h += '<form class="panel" id="nwForm"><h2>Add something</h2><div class="dfields">' + fld("What it is", '<input name="name" maxlength="40" required placeholder="Savings at Ally, my car, 401(k)…">') +
         fld("Value", '<input name="value" inputmode="decimal" required placeholder="$0.00">') + fld("Type", '<select name="kind"><option value="asset">Something I own</option><option value="owe">Something I owe (not on Debt tab)</option></select>') + "</div>" +
-        '<button class="btn" type="submit">Add</button>' + (accts.length ? "" : '<p class="sub" style="margin-top:10px">Or <button type="button" class="linkbtn" data-gotool="bank">link your bank</button> (optional, in beta) so balances update on their own.</p>') + "</form>";
+        '<button class="btn" type="submit">Add</button>' + (accts.length ? "" : '<p class="sub" style="margin-top:10px">Or <button type="button" class="linkbtn" data-gotool="bank">link your bank</button> (optional<span class="betaonly">, in beta</span>) so balances update on their own.</p>') + "</form>";
       mBody(h);
       $("nwForm").onsubmit = function (e) { e.preventDefault(); var f = e.target; grow.nw.push({ id: newId(), name: f.name.value.trim(), value: num(f.value.value), kind: f.kind.value }); saveGrowth(); drawNetWorth(loadSeq); };
       $("mBody").onclick = function (e) { var id = e.target.getAttribute && e.target.getAttribute("data-nwrm"); if (!id) return; grow.nw = grow.nw.filter(function (x) { return x.id !== id; }); saveGrowth(); drawNetWorth(loadSeq); };
@@ -11047,7 +11050,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function homeLite() { return true; }
   function sdOn() { return true; }   // Goals → Savings and Debt as separate pages, no step templates: live for every member   // Home shows only "Am I okay?"; the rest lives in its own tab: live for every member
   function exactOn() { return true; }   // every amount shows its exact cents, never rounded or cut off: live for every member   // Testing budget: Home shows only "Am I okay?"; the rest lives in its own tab   // 5-tab nav and Home "Needs you": live for every member
-  function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && !(t.id === "bank" && testWs()) && !(t.id === "bank-preview" && !testWs()) && !(t.id === "savings" && !sdOn()) && !(t.adminOnly && !isAdmin()); }
+  function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && !(t.id === "bank" && testWs()) && !(t.id === "bank-preview" && !testWs()) && !(t.id === "savings" && !sdOn()) && !(t.adminOnly && !isAdmin()) && !(t.id === "feedback" && !isBeta()); }
   function navGroup(id) { return NAV_GROUPS.filter(function (g) { return g.tools.indexOf(id) >= 0; })[0] || NAV_GROUPS[0]; }
   function renderSubSeg() {
     var el = $("subSeg"); if (!el) return;
@@ -11258,6 +11261,16 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (r.error) $("loginMsg").textContent = "Couldn’t send the email. Try again."; else { $("loginMsg").style.color = "var(--ink, #111)"; $("loginMsg").textContent = "Check your email for a link to set a new password."; }
     });
   });
+  /* Beta testers = members who got in with a gift code (incl. ones David adds from Admin). Only they (and admins) see
+     the Beta tags and the Feedback tab. Members who sign up and pay (with or without the 14-day trial) never do. */
+  var betaUser = false;
+  function isBeta() { return betaUser || isAdmin(); }
+  function loadBeta() {
+    return supa.from("gift_redemptions").select("code").limit(1).then(function (r) {
+      betaUser = !!(r && r.data && r.data.length);
+      document.documentElement.classList.toggle("isbeta", isBeta());
+    }, function () { betaUser = false; document.documentElement.classList.toggle("isbeta", isBeta()); });
+  }
   /* Beta testers (signed in with a gift code) see the welcome video once, the first time they get in. */
   function betaWelcome(force) {
     var key = "monerem-beta-video-" + (session && session.user ? session.user.id : "");
@@ -11274,7 +11287,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   $("betaClose").addEventListener("click", function () { var v = $("betaVid"); try { v.pause(); } catch (e) {} $("betaDlg").close(); });
   $("betaDlg").addEventListener("close", function () { try { $("betaVid").pause(); } catch (e) {} });
   function start(h) {
-    loadBills(); Promise.all([loadSetup(), loadPlaced(), loadPrefs(), spendLoad()]).then(function () {
+    loadBills(); Promise.all([loadSetup(), loadPlaced(), loadPrefs(), spendLoad(), loadBeta()]).then(function () {
       if (!setup && !h) tool = TOOLS.filter(function (t) { return t.id === "setup"; })[0];
       seedNav(); makeTabs(); openTool(); setTimeout(quietBankImport, 1500); liveStart(); stAutoStart(); betaWelcome(false);
     });
