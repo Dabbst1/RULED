@@ -6251,6 +6251,22 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (allIn) {
       allIn.forEach(function (id) { if (seen[id] !== 1) { seen[id] = 1; changed = true; } });
     }
+    /* Does this bank let you spend pending deposits? Learned from the bank's own numbers, never guessed:
+       - yes when its available = posted + every pending one, deposits included (Chase, Dec 11: the pending $808.11 payroll
+         was in its $914.70 available);
+       - no when its available = posted + only the pending money out, with a pending deposit left out.
+       Once known, a pending deposit that came in after the bank's last balance is counted exactly the way the bank counts it. */
+    var pin = reconFlags.pendIn = reconFlags.pendIn || {}, hadIn = false, outOnly = 0;
+    (spend || []).forEach(function (e) {
+      if (e.src !== "bank" || !e.pend || e.restored || (e.kind === "skip" && goneByBank(e))) return;
+      if (!(e.acct === a.id || (!e.acct && nCash === 1))) return;
+      var inn = e.kind === "in" || (e.dir === "in" && e.kind !== "ex");
+      if (inn) { if (seen[e.id] === 1 && e.d >= "2026-12-10") hadIn = true; } else outOnly -= e.a;
+    });
+    if (allIn && allIn.some(function (id) { var e = spendFind(id); return e && e.pend && (e.kind === "in" || (e.dir === "in" && e.kind !== "ex")); })) hadIn = true;
+    if (hadIn && pin[a.id] !== 1) { pin[a.id] = 1; changed = true; }
+    else if (pin[a.id] === undefined && hasCur && Math.abs(pendNet - outOnly) >= 0.005 && same(b.current + outOnly)) { pin[a.id] = 0; changed = true; }
+    var pendInOk = pin[a.id] === 1;
     (spend || []).forEach(function (e) {
       if (e.src !== "bank" || e.restored || (e.kind === "skip" && goneByBank(e))) return;
       if (!(e.acct === a.id || (!e.acct && nCash === 1))) return;
@@ -6259,7 +6275,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       keep[key] = 1;
       if (seen[key] === undefined || typeof seen[key] === "object") { seen[key] = first ? 1 : feed; changed = true; }   // 1 = already in the bank's number
       if (seen[key] === 1 || seen[key] !== feed) return;
-      if (isIn && e.pend) return;
+      if (isIn && e.pend && !pendInOk) return;   // a pending deposit counts only where this bank lets you spend it
       L.push({ s: e.s, a: e.a, d: e.d, v: isIn ? e.a : -e.a, pend: !!e.pend, acct: e.acct });
     });
     Object.keys(seen).forEach(function (id) { if (!keep[id]) { var e = spendFind(id); if (!e || (e.d && e.d < cut)) { delete seen[id]; changed = true; } } });
@@ -6587,6 +6603,17 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       });
       var dn = r2c(g.net - R.net); if (Math.abs(dn) >= 0.005) L.push(["Counted in this month’s Monthly table in a way the bank check doesn’t see (bills paid early, Tithe)", dn, ""]);
       var listed = L.reduce(function (z, x) { return z + x[1]; }, 0), left = r2c(g.gap - listed);
+      /* A deposit still pending at a bank that doesn't let you spend pending deposits: in Net Income (money in counts right
+         away) but not in the bank's available yet. Named, so it's never blamed on typed amounts. */
+      var pinF = (reconFlags && reconFlags.pendIn) || {};
+      (spend || []).forEach(function (e) {
+        if (Math.abs(left) < 0.005) return;
+        if (e.src !== "bank" || !e.pend || e.restored || !(e.kind === "in" || (e.dir === "in" && e.kind !== "ex"))) return;
+        if (pinF[e.acct] === 1 || e.key !== "monthly-budget:" + R.ym) return;
+        var v = r2c(Math.min(e.a, left > 0 ? left : 0)); if (v < 0.005) return;
+        L.push(["Deposit still pending at your bank: " + esc(e.s) + " (" + fmtD(e.d) + "). Your bank hasn’t made it available yet; it will match when it does.", v, ""]);
+        left = r2c(left - v);
+      });
       if (Math.abs(left) >= 0.005) L.push(["Not matched to any transaction yet: check the amounts typed into Actual", left, ""]);
       var h = '<div class="nichk bad"><b>Your Net Income is ' + money.format(Math.abs(g.gap)) + (g.gap > 0 ? " more" : " less") + " than your bank has.</b><span>Monthly table: " + money.format(g.ni) + " · Your bank, available: " + money.format(R.avail) + "</span>" +
         '<h4 class="admh4">Where the ' + money.format(Math.abs(g.gap)) + " comes from</h4><div class=\"rlist\">" +
