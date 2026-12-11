@@ -962,6 +962,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 .ovcards.two{grid-template-columns:repeat(2,minmax(0,1fr))}.ovcards.two .ov{cursor:default}.ovcards.two .ov:hover{border-color:var(--line)}
 .dlv{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:16px}
 .dlvhd b{display:block;font-size:15px}.dlvhd span{display:block;font-size:13px;color:var(--muted)}
+.suggsel{min-height:44px;max-width:100%;font-size:15px}
 .dlvseg{display:inline-flex;background:#EEF3FC;border-radius:99px;padding:3px;gap:2px}
 .dlvseg button{font:inherit;font-size:14px;font-weight:600;border:0;background:none;color:var(--muted);padding:8px 14px;border-radius:99px;cursor:pointer;min-height:36px}
 .dlvseg button[aria-pressed="true"]{background:var(--blue);color:#fff}
@@ -6659,8 +6660,18 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (CARD_PAY.test(txt) && !CAR_PAY.test(txt)) return { picks: ["ex:" + XFER_CAT], why: "a card payment: money that left your bank" };
     var g = bankGuess({ amount: -e.a, description: e.raw || e.s }, R.cats, R.incs);
     if (g.indexOf("ex:") === 0 && (has(g.slice(3)) || nk(g.slice(3)) === nk(XFER_CAT))) return { picks: [g], why: nk(g.slice(3)) === nk(XFER_CAT) ? "money moved out of your account" : "what this store usually is" };
-    var fit2 = billFits(e, R); if (fit2.length) return { picks: fit2.map(function (n) { return "ex:" + n; }), why: "it fits what’s still unpaid on " + fit2.join(" or ") };
-    return null;
+    var fit2 = billFits(e, R);
+    if (!fit2.length && !e.unsorted) return null;   // "waiting for a category" already has its own list; "not counted" was your choice
+    return { picks: fit2.map(function (n) { return "ex:" + n; }), why: fit2.length ? "which category is it? It fits what’s still unpaid on " + fit2.join(" or ") : "which category is it?" };
+  }
+  // every category you have, for "Another category…": spending ones for money out, income ones for money in
+  function suggAll(e, R, picks) {
+    var isIn = (e.dir || "out") === "in", L = (isIn ? R.incs : R.cats).map(function (c) { return (isIn ? "in:" : "ex:") + c.name; });
+    if (!isIn && !L.some(function (p) { return nk(p.slice(3)) === nk(XFER_CAT); })) L.push("ex:" + XFER_CAT);
+    L = L.filter(function (p) { return picks.indexOf(p) < 0; });
+    if (!L.length) return "";
+    return '<select class="suggsel" data-suggsel="' + esc(e.id) + '" aria-label="Another category for ' + esc(e.s) + '"><option value="">' + (picks.length ? "Another category…" : "Pick a category…") + "</option>" +
+      L.map(function (p) { return '<option value="' + esc(p) + '">' + esc(p.slice(3)) + "</option>"; }).join("") + "</select>";
   }
   function suggHtml(R) {
     var L = (R.rows || []).map(function (e) { return { e: e, s: suggFor(e, R) }; }).filter(function (x) { return x.s; });
@@ -6670,7 +6681,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       L.map(function (x) {
         var e = x.e, exact = gap >= 0.005 && Math.abs(e.a - gap) < 0.01;
         return '<div class="srow sugrow"><span class="sd">' + dayLbl(e.d) + '</span><span class="ss"><b>' + esc(e.s) + "</b><small>" + (e.unsorted ? "counted in " + esc(e.cat) + " for now" : e.kind === "none" ? "waiting for a category" : e.kind === "ex" ? "filed under " + esc(e.cat) : "marked not counted") + " · " + esc(x.s.why) + (exact ? ' · <b class="bdead">same amount as what’s not explained</b>' : "") + '</small></span><span class="sa">' + ((e.dir || "out") === "in" ? "+" : "−") + money.format(e.a) + '</span><span class="sc sugbtns">' +
-          x.s.picks.map(function (p) { return '<button type="button" class="btn ghost" data-sugg="' + esc(e.id) + '" data-pick="' + esc(p) + '">' + esc(p.slice(3)) + "</button>"; }).join("") +
+          x.s.picks.map(function (p) { return '<button type="button" class="btn ghost" data-sugg="' + esc(e.id) + '" data-pick="' + esc(p) + '">' + esc(p.slice(3)) + "</button>"; }).join("") + suggAll(e, R, x.s.picks) +
           '<button type="button" class="linkbtn" data-suggno="' + esc(e.id) + '">Leave it</button></span></div>';
       }).join("") + "</div>";
   }
@@ -6678,14 +6689,22 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var b = ev.target.closest && ev.target.closest("[data-sugg],[data-suggno]"); if (!b) return;
     var id = b.getAttribute("data-sugg") || b.getAttribute("data-suggno"), e = spendFind(id); if (!e) return;
     if (b.hasAttribute("data-suggno")) { e.noSugg = true; spendSave().then(function () { if (tool && tool.id === "bank") renderBank(); else reconFill(); }); return; }
-    var pick = b.getAttribute("data-pick"); b.disabled = true;
+    suggApply(e, id, b.getAttribute("data-pick"), b);
+  });
+  document.addEventListener("change", function (ev) {
+    var sel = ev.target; if (!sel || !sel.hasAttribute || !sel.hasAttribute("data-suggsel") || !sel.value) return;
+    var id = sel.getAttribute("data-suggsel"), e = spendFind(id); if (!e) return;
+    suggApply(e, id, sel.value, sel);
+  });
+  function suggApply(e, id, pick, b) {
+    b.disabled = true;
     var m = /(\d{4})-(\d{2})$/.exec(e.key || ""), prep = Promise.resolve();
     if (m && nk(pick.slice(3)) === nk(XFER_CAT)) prep = rcMonthState(+m[1], +m[2] - 1).then(function (s) { var had = s.cats.some(function (c) { return nk(c.name) === nk(XFER_CAT); }); if (!had && ensureXferCat(s)) return doSave(s.key, s.doc); });
     prep.then(function () { return spendRecatQ(id, pick); }).then(function () {
       spendMsg = "“" + esc(e.s) + "” is now in <b>" + esc(pick.slice(3)) + "</b>."; if (tool && tool.id === "bank") renderBank(); else reconFill();
       if (tool && (tool.type === "home" || tool.id === "monthly-budget")) openTool();
     }).catch(function () { b.disabled = false; spendMsg = "Couldn’t move that one. Try again."; renderBank(); });
-  });
+  }
   /* ---------- Net Income vs. your bank ----------
      The bank check above starts from your bank's own balance on the 1st, so on its own it can't see a difference between
      your Monthly table's Net Income and your bank. This finds that difference and names where every cent of it comes from:
