@@ -959,6 +959,19 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 .ovbar{height:6px;border-radius:99px;background:#E4ECFA;overflow:hidden;margin:8px 0 4px}.ovbar i{display:block;height:100%;border-radius:99px;background:var(--blue)}
 .ovbar i.ok{background:#16A34A}.ovbar i.warn{background:#D97706}.ovbar i.bad{background:#DC2626}
 @media (max-width:860px){.ovcards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ovcards.two{grid-template-columns:repeat(2,minmax(0,1fr))}.ovcards.two .ov{cursor:default}.ovcards.two .ov:hover{border-color:var(--line)}
+.dlv{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:16px}
+.dlvhd b{display:block;font-size:15px}.dlvhd span{display:block;font-size:13px;color:var(--muted)}
+.dlvseg{display:inline-flex;background:#EEF3FC;border-radius:99px;padding:3px;gap:2px}
+.dlvseg button{font:inherit;font-size:14px;font-weight:600;border:0;background:none;color:var(--muted);padding:8px 14px;border-radius:99px;cursor:pointer;min-height:36px}
+.dlvseg button[aria-pressed="true"]{background:var(--blue);color:#fff}
+.dlvseg button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.spr{display:grid;grid-template-columns:minmax(0,9em) 1fr auto;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.spr:first-of-type{border-top:0}.spr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spr i{display:block;height:8px;border-radius:99px;background:var(--blue);opacity:.8}.spr b{font-variant-numeric:tabular-nums}
+.spr.tot{font-weight:700}.spr.tot i{background:none}
+:root[data-theme="dark"] .dlv{background:#121B2E}:root[data-theme="dark"] .dlvseg{background:#16213A}:root[data-theme="dark"] .dlvseg button{color:#B8C6E3}:root[data-theme="dark"] .dlvseg button[aria-pressed="true"]{background:#2563EB;color:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dlv{background:#121B2E}:root:not([data-theme="light"]) .dlvseg{background:#16213A}:root:not([data-theme="light"]) .dlvseg button{color:#B8C6E3}:root:not([data-theme="light"]) .dlvseg button[aria-pressed="true"]{background:#2563EB;color:#fff}}
 @media (max-width:700px){.safe b{font-size:36px}.safe{padding:16px}.ov{padding:12px 13px}.ov b{font-size:19px}}
 .splan .spstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:6px 0 4px}
 .spstats small{display:block;font-size:13px;font-weight:600;color:var(--muted)}.spstats b{display:block;font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.spstats b.bad{color:#B91C1C}.spstats span{font-size:12.5px;color:var(--muted)}
@@ -10989,6 +11002,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       '<button type="button" class="ov" data-go="monthly-budget" data-act="1"><small>Spending</small><b>' + f0(R.spent) + " <em>of " + f0(R.spend) + "</em></b>" + bar(R.spent, R.spend, R.spent > R.spend ? "bad" : R.spend && R.spent / R.spend >= WARN_AT ? "warn" : "ok") +
         "<span" + (R.hot ? ' class="warnt"' : "") + ">" + (R.hot ? esc(R.hot.n) + " is at " + Math.round(R.hot.r * 100) + "%" : R.spend ? f0(Math.max(0, R.spend - R.spent)) + " left in the plan" : "No spending planned yet") + "</span></button>" +
       '<button type="button" class="ov" data-go="' + (sdOn() ? "savings" : "goals") + '"><small>Savings</small><b>' + f0(R.saved) + " <em>of " + f0(R.save) + "</em></b>" + bar(R.saved, R.save, "ok") + "<span" + (homeSaveNote(R).w ? ' class="warnt"' : "") + ">" + homeSaveNote(R).t + "</span></button></div>";
+    if (detailLv() === "simple") h = h.replace(/<div class="ovcards">[\s\S]*$/, "") + '<div class="ovcards two"><div class="ov"><small>Came in this month</small><b>' + f0(R.cin != null ? R.cin : R.incGot) + '</b></div><div class="ov"><small>Spent this month</small><b>' + f0(R.cout != null ? R.cout : R.spent) + "</b></div></div>";
     return h;
   }
   /* ---------- Home "Needs you" (Testing budget): bank problems, bills, budget warnings, sorting and the check-in in one list ---------- */
@@ -11163,12 +11177,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }
     if (SD && SD.inc > 0 && typeof SD.safe === "number" && !isNaN(SD.safe)) saveSafeSnap(SD);
     var NY = newNav();   // Testing budget: every alert lives in one "Needs you" list
+    if (testWs()) h += detailSwitch();
     if (!NY) h += deadBanner(bankData && bankData.accounts, false) + heldBanner(false);
     if (SD && SD.inc > 0) h += safeHtml(SD); else
     h += '<div class="cards"><div class="stat"><small>Planned take-home pay</small><b>' + m(v && v.D7) + "</b>" + al(homeActV && homeActV.D7) + '</div>' +
       '<div class="stat"><small>Planned expenses</small><b>' + m(v && v.D34) + "</b>" + al(homeActV && homeActV.D34) + '</div>' +
       '<div class="stat' + (net > 0 ? " good" : net < 0 ? " bad" : "") + '"><small>Planned net income</small><b>' + m(net) + "</b>" + al(homeActV && homeActV.D35) + "</div></div>";
     if (NY) h += needsYou();
+    if (detailLv() === "simple") h += spentByCat();
     h += installCard();
     var steps = [
       { done: !!(setup && setup.done), t: "Choose your categories", s: "Pick the income and expenses you want to track. Takes about two minutes.", go: "setup", b: "Choose categories" },
@@ -11201,6 +11217,28 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (NY) fillNeedsWarn();
     $("logFab").hidden = !!$("homeBody").querySelector(".safe");   // the blue card has its own Log button
   }
+  function detailSwitch() {
+    var L = [["simple", "Simple", "Just track my spending"], ["standard", "Standard", "Budget by category"], ["detailed", "Detailed", "Every number"]], cur = detailLv();
+    return '<div class="dlv"><div class="dlvhd"><b>How much detail?</b><span>' + L.filter(function (x) { return x[0] === cur; })[0][2] + '</span></div><div class="dlvseg" role="group" aria-label="How much detail Monerem shows">' +
+      L.map(function (x) { return '<button type="button" data-dlv="' + x[0] + '" aria-pressed="' + (x[0] === cur) + '">' + x[1] + "</button>"; }).join("") + "</div></div>";
+  }
+  // Simple: where this month's money went, by category, exact amounts (what you logged and what your bank brought in)
+  function spentByCat() {
+    if (!homeRef || !homeDoc) return "";
+    var dm = homeDoc.__meta || {}, st = { labels: dm.labels || {}, custom: dm.custom || [], removed: dm.removed || [] }, hid = (dm.hidden || []).map(Number);
+    var rows = activeEntries(homeRef, st).expense.filter(function (e) { return hid.indexOf(e.row) < 0; }).map(function (e) {
+      var t = e.addrs.reduce(function (a, ad) { var x = homeDoc["a:" + ad]; return a + (typeof x === "number" ? x : 0); }, 0);
+      return { n: e.name, t: Math.round(t * 100) / 100 };
+    }).filter(function (r) { return r.t > 0.004; }).sort(function (a, b) { return b.t - a.t; });
+    var tot = rows.reduce(function (a, r) { return a + r.t; }, 0);
+    return '<div class="panel"><h2>Where your money went</h2>' + (rows.length ? rows.map(function (r) {
+      return '<div class="spr"><span>' + esc(r.n) + '</span><i style="width:' + (tot ? Math.max(2, r.t / rows[0].t * 100) : 0).toFixed(1) + '%"></i><b>' + money.format(r.t) + "</b></div>";
+    }).join("") + '<div class="spr tot"><span>Total</span><i></i><b>' + money.format(Math.round(tot * 100) / 100) + "</b></div>" : '<p class="sub">Nothing logged yet this month. Tap <b>+ Log</b> when you spend.</p>') + "</div>";
+  }
+  $("homeBody").addEventListener("click", function (e) {
+    var dl = e.target.closest ? e.target.closest("[data-dlv]") : null;
+    if (dl) { try { localStorage.setItem("monerem-detail-test", dl.getAttribute("data-dlv")); } catch (x) {} makeTabs(); openTool(); return; }
+  });
   $("homeBody").addEventListener("click", function (e) {
     var el = e.target.closest ? e.target.closest("[data-go],[data-log]") : null; if (!el || !$("homeBody").contains(el)) return;
     if (el.getAttribute("data-log")) { logOpen(); return; }
@@ -11330,7 +11368,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   ];
   var SUB_NAMES = { "monthly-budget": "Monthly", "yearly-projection": "Annual", "bills": "List", "calendar": "Calendar", "goals": "Savings", "savings": "Savings", "debt": "Debt", "money": "Tools", "bank": "Bank", "bank-preview": "Bank", "account": "Account", "feedback": "Feedback", "admin": "Admin" };
   function newNav() { return true; }
-  function homeLite() { return true; }
+  /* Detail level (Testing budget first): Simple = just track spending, Standard = budget by category, Detailed = every number.
+     Only what's shown changes; everything underneath is tracked the same, to the cent, so switching never loses anything. */
+  function detailLv() { if (!testWs()) return "standard"; try { var v = localStorage.getItem("monerem-detail-test"); return v === "simple" || v === "detailed" ? v : "standard"; } catch (e) { return "standard"; } }
+  function detailHides(gid) { return detailLv() === "simple" && (gid === "budget" || gid === "goals"); }
+  function homeLite() { return detailLv() !== "detailed"; }
   function sdOn() { return true; }   // Goals → Savings and Debt as separate pages, no step templates: live for every member   // Home shows only "Am I okay?"; the rest lives in its own tab: live for every member
   function exactOn() { return true; }   // every amount shows its exact cents, never rounded or cut off: live for every member   // Testing budget: Home shows only "Am I okay?"; the rest lives in its own tab   // 5-tab nav and Home "Needs you": live for every member
   function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && t.id !== "bank-preview" && !(t.id === "savings" && !sdOn()) && !(t.adminOnly && !isAdmin()) && !(t.id === "feedback" && !isBeta()); }
@@ -11347,7 +11389,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (newNav()) {
       var cur = navGroup(tool.id);
       $("tabs").classList.add("nav5");
-      $("tabs").innerHTML = NAV_GROUPS.map(function (g) {
+      $("tabs").innerHTML = NAV_GROUPS.filter(function (g) { return !detailHides(g.id); }).map(function (g) {
         var first = g.tools.indexOf(tool.id) >= 0 && navOk(tool.id) ? tool.id : g.tools.filter(navOk)[0];
         return '<button class="tab" role="tab" data-t="' + first + '" aria-selected="' + (g === cur) + '"><span class="ti" aria-hidden="true">' + (TAB_ICONS[g.icon] || "") + '</span><span class="tl">' + g.name + "</span></button>";
       }).join("");
