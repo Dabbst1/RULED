@@ -4725,11 +4725,115 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   /* ---------- bank linking (Stripe Financial Connections, read-only) ---------- */
   var bankData = { accounts: [], review: [], loading: false }, bankBusy = false, bankMsg = "", bankChoice = {};
   function bankCall(action, extra) {
-    if (testWs() && action !== "history") { var e0 = new Error("testing_budget"); e0.status = 404; return Promise.reject(e0); }   // bank linking belongs to the main budget only
+    if (testWs()) return fakeBank(action, extra);   // the Testing budget never touches a real bank: it gets fake bank data instead
     var h = function () { var x = authHeaders(); if (session) { x.Authorization = "Bearer " + session.access_token; x.apikey = CFG.supabaseAnonKey; } return x; };
     // tz: the member's time zone (minutes from UTC), so the once-a-day balance check and the four-a-day transaction checks follow their own day
     return authFetch(fnUrl("bank"), { method: "POST", headers: h(), body: JSON.stringify(Object.assign({ action: action, tz: -new Date().getTimezoneOffset() }, extra || {})) })
       .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t); } catch (x) {} if (!r.ok) { var e = new Error(j.error || ("error " + r.status)); e.status = r.status; throw e; } return j; }); });
+  }
+  /* ---------- fake bank (Testing budget only) ----------
+     Answers every bank call the way the real "bank" function does, with made-up accounts and transactions, so the whole
+     bank side (linking, Actual filling in, sorting, pending, balances, Debt, "Build it from my spending history") can be
+     tried without a real bank. Nothing here reaches Stripe or the server. Transactions are worked out from the date, so the
+     same day always gives the same ones, and new ones keep showing up as days go by. */
+  var FB_ACCTS = [
+    { id: "fk_chk", institution: "Fake Test Bank", name: "Everyday Checking", last4: "0001", category: "cash", subcategory: "checking", start: 240000 },
+    { id: "fk_card", institution: "Fake Test Bank", name: "Rewards Visa", last4: "0002", category: "credit", subcategory: "credit_card", start: -81233 }
+  ];
+  function fkKey() { return "monerem-fakebank:" + (typeof session !== "undefined" && session && session.user ? session.user.id : "dev"); }
+  function fkState() { try { var x = JSON.parse(localStorage.getItem(fkKey()) || "null"); if (x && x.linked) return x; } catch (e) {} return null; }
+  function fkPut(x) { try { if (x) localStorage.setItem(fkKey(), JSON.stringify(x)); else localStorage.removeItem(fkKey()); } catch (e) {} }
+  function fkRand(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 100000) / 100000; }
+  function fkDays(from) {   // every day from `from` (YYYY-MM-DD) through today, as local dates
+    var out = [], d = new Date(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8, 10), 12), end = new Date(); end.setHours(12, 0, 0, 0);
+    while (d <= end && out.length < 400) { out.push(new Date(d)); d.setDate(d.getDate() + 1); }
+    return out;
+  }
+  function fkFrom() { var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 4); return iso(d); }
+  // every fake transaction from `from` through today: { id, account, cents (money out negative), description, date, status }
+  function fkTx(from) {
+    var out = [], today = iso(new Date()), cardBill = {};
+    var add = function (day, acct, key, cents, desc) {
+      var k = iso(day);
+      out.push({ id: "fk_" + k.replace(/-/g, "") + "_" + key, account: acct, cents: cents, description: desc, date: new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12).toISOString(), status: k === today && acct === "fk_card" ? "pending" : "posted", day: k });
+      if (acct === "fk_card" && cents < 0) { var mk = k.slice(0, 7); cardBill[mk] = (cardBill[mk] || 0) - cents; }
+    };
+    var anchor = new Date(2026, 0, 2, 12);   // a payday Friday; paychecks every 2 weeks from here
+    fkDays(from).forEach(function (day) {
+      var k = iso(day), dom = day.getDate(), dow = day.getDay(), r = function (tag) { return fkRand(k + tag); };
+      var wk = Math.round((day - anchor) / 864e5);
+      // money coming in
+      if (wk % 14 === 0) add(day, "fk_chk", "pay1", 145037, "ACME LOGISTICS DIR DEP PAYROLL");
+      if (((wk % 14) + 14) % 14 === 7) add(day, "fk_chk", "pay2", 112050, "ORLANDO HEALTH PAYROLL PPD");
+      if (dom === 15) add(day, "fk_chk", "gig", 30000, "VENMO CASHOUT");
+      // bills from checking
+      if (dow === 1) add(day, "fk_chk", "rent", -41250, "LIVABLE RENT PAYMENT");
+      if (dom === 3) add(day, "fk_chk", "ins", -16230, "STATE FARM INSURANCE AUTO");
+      if (dom === 5) add(day, "fk_chk", "car", -38912, "TOYOTA FINANCIAL SERVICES PMT");
+      if (dom === 8) add(day, "fk_chk", "power", -(15000 + Math.floor(r("pw") * 9000)), "DUKE ENERGY FL BILL PAY");
+      if (dom === 12) add(day, "fk_chk", "net", -7999, "SPECTRUM INTERNET");
+      if (dom === 20) add(day, "fk_chk", "phone", -8500, "T-MOBILE AUTOPAY");
+      if (dom === 22) add(day, "fk_chk", "zelle", -6000, "ZELLE PAYMENT TO JORDAN M");
+      if (dow === 0) add(day, "fk_chk", "tithe", -5000, "ACTION CHURCH GIVING");
+      if (dow === 4) add(day, "fk_chk", "gas", -(3200 + Math.floor(r("gs") * 2400)), "WAWA 5123 ORLANDO FL");
+      if (dom === 25) {   // paying off last month's card bill
+        var pm = new Date(day.getFullYear(), day.getMonth() - 1, 1), amt = cardBill[iso(pm).slice(0, 7)];
+        if (amt) { add(day, "fk_chk", "cardpay", -amt, "FAKE TEST BANK CARD PAYMENT"); add(day, "fk_card", "cardpaid", amt, "PAYMENT THANK YOU"); }
+      }
+      // everyday spending on the card
+      if (dow === 6) add(day, "fk_card", "groc", -(9000 + Math.floor(r("gr") * 6000)), "PUBLIX #1432 SANFORD FL");
+      if (dow === 2 || dow === 5) add(day, "fk_card", "cfa", -(899 + Math.floor(r("cf") * 900)), "CHICK-FIL-A #0234");
+      if (dom === 18) { add(day, "fk_card", "cfa2a", -1189, "CHICK-FIL-A #0234"); add(day, "fk_card", "cfa2b", -1189, "CHICK-FIL-A #0234"); }   // two real same-day, same-amount buys
+      if (dom === 9) add(day, "fk_card", "nflx", -1549, "NETFLIX.COM");
+      if (dom === 14) add(day, "fk_card", "spot", -1199, "SPOTIFY USA");
+      if (dom % 10 === 6) add(day, "fk_card", "mike", -(612 + Math.floor(r("mk") * 600)), "SQ *MIKES CORNER STORE");   // a store Monerem doesn't know: you pick its category
+      if (dom === 11 || dom === 26) add(day, "fk_card", "amzn", -(1899 + Math.floor(r("am") * 4000)), "AMAZON MKTPL*2K4L19");
+      if (dom === 21) add(day, "fk_card", "tgt", -(4200 + Math.floor(r("tg") * 3000)), "TARGET 00012345");
+      if (dom === 27) add(day, "fk_card", "refund", 2399, "AMAZON MKTPLACE REFUND");
+    });
+    return out;
+  }
+  function fkView(st) {
+    var all = fkTx(st.from), now = new Date().toISOString(), on = function (id) { return st.accts && st.accts[id]; };
+    var accounts = FB_ACCTS.filter(function (a) { return on(a.id); }).map(function (a) {
+      var posted = (st.base && typeof st.base[a.id] === "number") ? st.base[a.id] : a.start, pend = 0;
+      all.forEach(function (t) { if (t.account !== a.id) return; if (t.status === "pending") pend += t.cents; else posted += t.cents; });
+      var credit = a.category === "credit";
+      return { id: a.id, institution: a.institution, name: a.name, last4: a.last4, category: a.category, subcategory: a.subcategory, status: st.accts[a.id], status_action: "",
+        balance: credit ? { kind: "credit", current: posted / 100, available: null, owed: Math.abs(posted + pend) / 100, tx_at: now } : { kind: "cash", current: posted / 100, available: (posted + pend) / 100, owed: null, tx_at: now },
+        balance_at: now, updated_at: now, since: [] };
+    });
+    var review = all.filter(function (t) { return on(t.account) && !(st.marks || {})[t.id]; }).reverse().slice(0, 300)
+      .map(function (t) { return { id: t.id, account: t.account, amount: t.cents / 100, description: t.description, date: t.date, status: t.status, dup_of: null }; });
+    return { accounts: accounts, review: review, loading: false, refreshing: false, addon: true, plan: "annual", offer: null, fake: true };
+  }
+  function fakeBank(action, extra) {
+    extra = extra || {};
+    var st = fkState();
+    return new Promise(function (ok) { setTimeout(ok, 250); }).then(function () {
+      if (action === "history") {   // read-only: works even before the fake bank is linked
+        var from = fkFrom(), A = FB_ACCTS.filter(function (a) { return !st || st.accts[a.id]; });
+        return { accounts: A.map(function (a) { return { id: a.id, institution: a.institution, name: a.name, last4: a.last4, card: a.category === "credit", linked: from }; }),
+          tx: fkTx(from).filter(function (t) { return A.some(function (a) { return a.id === t.account; }); }).map(function (t) { return { account: t.account, cents: t.cents, description: t.description, date: t.date }; }) };
+      }
+      if (action === "session" || action === "save" || action === "relink") {   // "linking" adds both fake accounts (or turns one back on)
+        if (!st) {   // balances on the day of linking look like a real account (checking about $1,850, card about $1,240 owed); after that they move with each transaction
+          st = { linked: Date.now(), from: fkFrom(), accts: {}, marks: {}, base: {} };
+          var sum = {}; fkTx(st.from).forEach(function (t) { sum[t.account] = (sum[t.account] || 0) + t.cents; });
+          st.base.fk_chk = 185037 - (sum.fk_chk || 0); st.base.fk_card = -124018 - (sum.fk_card || 0);
+        }
+        FB_ACCTS.forEach(function (a) { if (!st.accts[a.id] || st.accts[a.id] !== "active") st.accts[a.id] = "active"; });
+        fkPut(st); var v = fkView(st); v.linked = FB_ACCTS.length; v.dropped = 0; v.max = 2; return v;
+      }
+      if (!st) return { accounts: [], review: [], loading: false, refreshing: false, addon: true, plan: "annual", offer: null, fake: true };
+      if (action === "mark") { (extra.ids || []).forEach(function (id) { st.marks[id] = extra.state === "imported" ? "i" : "s"; }); fkPut(st); return { ok: true }; }
+      if (action === "unlink") {
+        delete st.accts[String(extra.account || "")];
+        if (!Object.keys(st.accts).length) { fkPut(null); return { ok: true, accounts: [], review: [], loading: false, addon: true, fake: true }; }
+        fkPut(st); return Object.assign({ ok: true }, fkView(st));
+      }
+      return fkView(st);   // list, sync
+    });
   }
   var stripeJsP = null;
   function loadStripeJs() {
@@ -5015,6 +5119,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var v = $("bankView"), A = bankData.accounts || [], R = bankData.review || [], h = "";
       h += '<h1>Bank accounts<span class="betab">Beta</span></h1><p class="sub">Optional. Monerem works fully without a bank: what you log with <b>+ Log</b> is your Actual, to the cent. Linking is read-only, so Monerem can never move money.</p>';
       h += '<p class="sub bnote betaonly"><b>Bank linking is in beta.</b> Banks don’t always send everything right away or the same way, so check what comes in against your bank’s app. If something looks off, you can unlink anytime and keep logging by hand.</p>';
+      if (testWs()) h += '<p class="bmsg"><b>Testing budget: fake bank.</b> Everything here is made-up data from “Fake Test Bank” (checking ••0001 and a Visa ••0002): paychecks, weekly rent, bills, card spending, a store Monerem doesn’t know, a refund, a pending charge and two same-day same-amount buys. No real bank is touched. Unlink both to start over.</p>';
       if (bankMsg) h += '<p class="bmsg">' + bankMsg + "</p>";
       if (bankData.addon === false) {   // bank linking is a paid add-on: show the offer (and keep anything already linked readable)
         h += addonPanel(A.length > 0);
@@ -5079,6 +5184,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (r && !r.linked && r.dropped) { bankData = r; bankMsg = "You can link up to 2 accounts, so nothing new was added. Unlink one first to add a different one."; return; }
       if (r) { bankData = r; bankMsg = "Linked " + r.linked + (r.linked === 1 ? " account." : " accounts.") + (r.dropped ? " You can link up to 2, so the other " + (r.dropped === 1 ? "one wasn’t" : r.dropped + " weren’t") + " added." : "") + (r.loading ? " Your transactions are on their way." : " Review what it brought below before anything is added to your budget."); return Promise.resolve(syncCardsToDebt(r.accounts)).then(function () { return autoImport(r.review || [], true).catch(function () {}); }); }
     };
+    if (testWs()) { bankCall("save").then(function (r) { done(r); bankMsg = "Linked 2 <b>fake</b> accounts (Testing budget). No real bank is touched. Their transactions are filling in your Testing budget’s Actual."; }).then(renderBank); return; }
     bankCall("session").then(function (r) {
       sid0 = r.session || null;
       return loadStripeJs().then(function (S) { return S(CFG.stripePk).collectFinancialConnectionsAccounts({ clientSecret: r.clientSecret }); });
@@ -5339,6 +5445,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function bankMsgShow() { var m = document.querySelector("#bankView .bmsg"); if (m) m.scrollIntoView({ block: "center", behavior: "smooth" }); }
   function bankRelink(id) {
     if (bankBusy || !id) return; bankBusy = true; bankMsg = ""; renderBank();
+    if (testWs()) { bankCall("relink").then(function (r) { bankBusy = false; bankData = r; bankMsg = "Reconnected (fake bank)."; renderBank(); }); return; }
     var sid = null;
     var relinkMode = "relink";
     bankCall("relink", { account: id }).then(function (r) {
@@ -6570,7 +6677,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
      your Monthly table's Net Income and your bank. This finds that difference and names where every cent of it comes from:
      the carry-over versus the bank on the 1st (and the exact month it drifted), then each transaction counted differently. */
   function r2c(x) { return Math.round(x * 100) / 100; }
-  function niOn() { return !testWs(); }   // live for every member with a linked bank (Bank doesn't run in Testing)
+  function niOn() { return true; }   // live for every member with a linked bank (the Testing budget uses the fake bank)
   function niGap(R) {
     var n = new Date();
     return Promise.all([rcMonthState(n.getFullYear(), n.getMonth()), carryFor(n.getFullYear(), n.getMonth()).catch(function () { return { amt: 0 }; })]).then(function (a) {
@@ -9230,8 +9337,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var f = hist.files;
     return '<div class="wizsteps">From your history</div><h2>Build it from your spending</h2>' +
       '<p class="sub" style="margin-top:6px">Monerem adds up what came in and what you spent in each category over your last few months, then suggests a plan. You choose what stays. Nothing changes until you tap <b>Build my budget</b> at the end.</p>' +
-      '<div class="wizsum hsrc"><h3 class="wizh3">Your linked bank</h3><p class="sub">Uses what your bank already sent Monerem (about the last 90 days). Free: nothing new is asked of your bank.</p>' +
-      '<div class="wizbtns"><button type="button" class="btn" data-h="bank"' + (hist.busy ? " disabled" : "") + ">" + (hist.busy ? "Reading…" : "Use my linked bank") + "</button></div></div>" +
+      '<div class="wizsum hsrc"><h3 class="wizh3">' + (testWs() ? "Fake bank data (Testing budget)" : "Your linked bank") + '</h3><p class="sub">' + (testWs() ? "Made-up transactions from the last 4 months, so you can try this without a real bank." : "Uses what your bank already sent Monerem (about the last 90 days). Free: nothing new is asked of your bank.") + "</p>" +
+      '<div class="wizbtns"><button type="button" class="btn" data-h="bank"' + (hist.busy ? " disabled" : "") + ">" + (hist.busy ? "Reading…" : testWs() ? "Use fake bank data" : "Use my linked bank") + "</button></div></div>" +
       '<div class="wizsum hsrc"><h3 class="wizh3">A file from your bank</h3><p class="sub">On your bank’s website, download your transactions as a <b>CSV</b>, <b>OFX</b> or <b>QFX</b> file. Choose at least the last 4 months so 3 whole months are in it. Add one file for each account, like checking and each credit card.</p>' +
       (f.length ? '<ul class="hfiles">' + f.map(function (x, i) { return '<li><span class="hfn">' + esc(x.name) + " <small>" + x.tx.length + ' transactions</small></span><select data-hf="' + i + '" aria-label="What kind of account is ' + esc(x.name) + '"><option value="bank"' + (x.card ? "" : " selected") + '>Bank account</option><option value="card"' + (x.card ? " selected" : "") + '>Credit card</option></select><button type="button" class="hx" data-hx="' + i + '" aria-label="Remove ' + esc(x.name) + '">×</button></li>'; }).join("") + "</ul>" : "") +
       '<input type="file" id="hFile" accept=".csv,.ofx,.qfx,.qbo,.txt,text/csv" multiple hidden><div class="wizbtns"><button type="button" class="btn ghost" data-h="pick">' + (f.length ? "Add another file" : "Choose files") + "</button>" +
@@ -11225,7 +11332,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function homeLite() { return true; }
   function sdOn() { return true; }   // Goals → Savings and Debt as separate pages, no step templates: live for every member   // Home shows only "Am I okay?"; the rest lives in its own tab: live for every member
   function exactOn() { return true; }   // every amount shows its exact cents, never rounded or cut off: live for every member   // Testing budget: Home shows only "Am I okay?"; the rest lives in its own tab   // 5-tab nav and Home "Needs you": live for every member
-  function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && !(t.id === "bank" && testWs()) && !(t.id === "bank-preview" && !testWs()) && !(t.id === "savings" && !sdOn()) && !(t.adminOnly && !isAdmin()) && !(t.id === "feedback" && !isBeta()); }
+  function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && t.id !== "bank-preview" && !(t.id === "savings" && !sdOn()) && !(t.adminOnly && !isAdmin()) && !(t.id === "feedback" && !isBeta()); }
   function navGroup(id) { return NAV_GROUPS.filter(function (g) { return g.tools.indexOf(id) >= 0; })[0] || NAV_GROUPS[0]; }
   function renderSubSeg() {
     var el = $("subSeg"); if (!el) return;
@@ -11246,7 +11353,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       renderSubSeg(); scrollTab(); return;
     }
     $("tabs").classList.remove("nav5"); if ($("subSeg")) $("subSeg").hidden = true;
-    $("tabs").innerHTML = TOOLS.filter(function (t) { return !t.hidden && !(t.id === "bank" && testWs()) && !(t.adminOnly && !isAdmin()); }).map(function (t) {
+    $("tabs").innerHTML = TOOLS.filter(function (t) { return !t.hidden && !(t.adminOnly && !isAdmin()); }).map(function (t) {
       return '<button class="tab" role="tab" data-t="' + t.id + '" aria-selected="' + (t.id === tool.id || (t.id === "money" && tool.id === "yearly-projection")) + '"><span class="ti" aria-hidden="true">' + (TAB_ICONS[t.id] || "") + '</span><span class="tl">' + (window.innerWidth <= 700 && TAB_SHORT[t.id] || t.name) + "</span></button>";
     }).join("");
     scrollTab();
