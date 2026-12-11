@@ -6232,6 +6232,25 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var seen = reconFlags.seen = reconFlags.seen || {}, first = !reconFlags.seenInit2, changed = false, feed = Math.round(b.available * 100) / 100;
     var cut = iso(new Date(Date.now() - 75 * 864e5)), keep = {};
     var L = [];
+    /* The bank's own two numbers can prove its balance already includes every pending transaction: posted balance
+       ("current") + every pending one = "available". Chase does this when it releases a deposit early (Dec 11: $286.69
+       posted + $808.11 payroll − $130 − $30 Zelle − $20.10 Amazon = $914.70, exactly its app). Then nothing pending is
+       left out of it, so each pending one is marked as already in the bank's number and is never taken out again. */
+    var pendNet = 0, pendIds = [], candNet = 0, candIds = [];
+    (spend || []).forEach(function (e) {
+      if (e.src !== "bank" || !e.pend || e.restored || (e.kind === "skip" && goneByBank(e))) return;
+      if (!(e.acct === a.id || (!e.acct && nCash === 1))) return;
+      var inn = e.kind === "in" || (e.dir === "in" && e.kind !== "ex"), v = inn ? e.a : -e.a;
+      pendNet += v; pendIds.push(e.id);
+      var k0 = seen[e.id] !== undefined ? e.id : e.fromPend && seen[e.fromPend] !== undefined ? e.fromPend : e.id;
+      if (seen[k0] === undefined || seen[k0] === feed) { candNet += v; candIds.push(k0); }   // the ones that would be counted as left out
+    });
+    var hasCur = typeof b.current === "number", same = function (x) { return Math.abs(Math.round(x * 100) / 100 - feed) < 0.005; };
+    // (either every pending one adds up, or the new ones do: a pending flag Monerem hasn't cleared yet can't block this)
+    var allIn = hasCur && Math.abs(pendNet) >= 0.005 && same(b.current + pendNet) ? pendIds : hasCur && Math.abs(candNet) >= 0.005 && same(b.current + candNet) ? candIds : null;
+    if (allIn) {
+      allIn.forEach(function (id) { if (seen[id] !== 1) { seen[id] = 1; changed = true; } });
+    }
     (spend || []).forEach(function (e) {
       if (e.src !== "bank" || e.restored || (e.kind === "skip" && goneByBank(e))) return;
       if (!(e.acct === a.id || (!e.acct && nCash === 1))) return;
