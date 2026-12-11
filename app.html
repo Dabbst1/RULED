@@ -883,6 +883,23 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 .wizsum .kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #E4ECFA;font-size:15px}
 .wizsum .kv:last-child{border-bottom:0}.wizsum .kv.tot{font-size:16px;color:#14532D}.wizsum .kv.bad{font-size:16px;color:#B91C1C}
 .wizwarn{color:#B91C1C;font-size:14px;font-weight:600;margin-top:8px}
+/* Testing budget setup: income sources, and coming in minus going out */
+.wincs{display:flex;flex-direction:column;gap:10px;margin-top:12px;max-width:560px}
+.winc{border:1px solid var(--line);border-radius:14px;background:#fff;padding:12px 14px 4px}
+.winc-top{display:flex;align-items:center;gap:6px}
+.wizname{flex:1;min-width:0;height:44px;padding:0 12px;font:inherit;font-size:16px;font-weight:700;color:var(--ink);border:1px solid var(--line);border-radius:10px;background:#fff}
+.wizname:focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(29,78,216,.15);outline:0}
+.wizseg.wsegs{margin:10px 0 2px;gap:6px;padding:0;border:0;background:none}.wizseg.wsegs button{font-size:13px;padding:6px 11px;min-height:36px;border-radius:10px}
+.winc .wizfld{margin:8px 0}
+.wizsum .kv.wsub{font-size:13px;color:var(--muted);padding:4px 0 4px 14px;border-bottom:0}.wizsum .kv.wsub small{font-size:12px}
+.wizsum .kv.wone{font-weight:700;font-size:16px;color:#14532D;border:0}.wizsum .kv.wout{font-weight:700;font-size:16px;border-top:1px solid var(--line);border-bottom:0}
+.wizmoney input{box-shadow:none}
+:root[data-theme="dark"] .wizsum .kv.wone{color:#4ADE80}
+.wizsum .kv.big{font-size:19px;padding:10px 0 8px;border-top:1px solid var(--line)}
+.wmeter{height:10px;border-radius:99px;background:#DCE7FB;overflow:hidden;margin:14px 0 4px;max-width:440px}.wmeter i{display:block;height:100%;border-radius:99px;background:var(--blue)}
+.wmeter.tight i{background:#D97706}.wmeter.over i{background:#DC2626}
+.wmeter-t{margin:0;font-size:13px}.wadv{margin-top:8px;font-size:14px}
+:root[data-theme="dark"] .winc,:root[data-theme="dark"] .wizname{background:#121B2E;border-color:#2A3A5C}:root[data-theme="dark"] .wmeter{background:#1E2A44}:root[data-theme="dark"] .wizsum{background:#121B2E}
 .wizsum.hsrc{max-width:560px;padding:4px 16px 14px}.wizsum.hsrc .wizh3{margin-top:12px}
 .hfiles,.hunk,.hcats{list-style:none;margin:8px 0 0;padding:0;max-width:560px}
 .hfiles li,.hunk li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
@@ -8758,8 +8775,12 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function clearHandoff() { try { localStorage.removeItem("monerem-start"); } catch (e) {} }
   function wizMonthly(per, freq) { return Math.round((+per || 0) * (PAY_N[freq] || 12) / 12 * 100) / 100; }
+  function wizIncList() {   // Testing budget setup: every income source, with what it adds up to in a month
+    return (wiz.inc || []).map(function (s, i) { return { i: i, name: (s.name || "").trim() || "Income " + (i + 1), freq: s.freq, per: +s.per || 0, mo: wizMonthly(s.per, s.freq) }; });
+  }
   function wizNumbers() {
-    var inc = wizMonthly(wiz.per, wiz.freq) + (wiz.has2 ? wizMonthly(wiz.per2, wiz.freq) : 0);
+    var inc = wiz.v2 ? Math.round(wizIncList().reduce(function (t, s) { return t + s.mo; }, 0) * 100) / 100
+      : wizMonthly(wiz.per, wiz.freq) + (wiz.has2 ? wizMonthly(wiz.per2, wiz.freq) : 0);
     var isBill = function (n) { return BILL_FIELDS.some(function (f) { return nk(f[0]) === nk(n); }); };
     var bills = 0, every = 0;
     (wiz.expense || []).forEach(function (n) { var v = +wiz.amt[n] || 0; if (isBill(n)) bills += v; else every += v; });
@@ -8774,6 +8795,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     // or the budget fills with rows the member didn't choose this time.
     wiz = { step: 0, income: [], expense: [], q: "",
       freq: h ? h.freq : "biweekly", per: h ? h.per : "", has2: false, name2: "", per2: "", amt: {}, target: "20", custom: h && h.save ? h.save : "", from: h ? h.src : "" };
+    // Testing budget: every income source first, then every expense, then what's left before savings
+    wiz.v2 = testWs();
+    wiz.inc = [{ name: "My paycheck", freq: h ? h.freq : "biweekly", per: h ? h.per : "" }];
     if (h && h.save > 0) wiz.target = "custom";
     drawWizard();
   }
@@ -8789,6 +8813,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function drawWizard() {
     var h = "", st = wiz.step, el = $("wizard"), steps = 4;
     if (st === "h" || st === "hr") { el.innerHTML = st === "h" ? histSrcHtml() : histReviewHtml(); return; }
+    if (wiz.v2) { el.innerHTML = wizV2Html(); return; }
     var head = function (n, t, sub) { return '<div class="wizsteps">Step ' + n + " of " + steps + '</div><div class="wizbar"><i style="width:' + (n / steps * 100) + '%"></i></div><h2>' + t + "</h2>" + (sub ? '<p class="sub" style="margin-top:4px">' + sub + "</p>" : ""); };
     if (st === 0) {
       h = '<div class="wizsteps">Welcome</div><h2>Let’s build your budget</h2>' +
@@ -8834,12 +8859,100 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (wiz.fromHist && st >= 1 && st <= 3) h = h.replace("</h2>", '</h2><p class="wiznote">✓ Filled in from your spending history (' + esc(wiz.fromHist) + "). Change anything you like.</p>");
     el.innerHTML = h;
   }
+  /* ---------- Testing budget setup: what comes in, what goes out, then what's left ----------
+     1 every income source · 2 categories · 3 amounts · 4 coming in minus going out · 5 savings · 6 check it */
+  var WIZ_INC_CHIPS = ["Paycheck", "Partner’s paycheck", "Second job", "Side gig", "Tips", "Child support", "Benefits", "Other income"];
+  var PAY_SHORT = { weekly: "Weekly", biweekly: "Every 2 weeks", semimonthly: "Twice a month", monthly: "Monthly" };
+  function wizIncTotHtml() { var n = wizNumbers(); return '<div class="kv wone"><span>Coming in each month</span><b>' + money.format(n.inc) + "</b></div>"; }
+  function wizOutTotHtml() { var n = wizNumbers(); return '<div class="kv"><span>Bills</span><b>' + money.format(n.bills) + '</b></div><div class="kv"><span>Everyday spending</span><b>' + money.format(n.every) + '</b></div><div class="kv wout"><span>Going out each month</span><b>' + money.format(Math.round((n.bills + n.every) * 100) / 100) + "</b></div>"; }
+  function wizV2Html() {
+    var st = wiz.step, steps = 6, h = "";
+    var head = function (n, t, sub) { return '<div class="wizsteps">Step ' + n + " of " + steps + '</div><div class="wizbar"><i style="width:' + (n / steps * 100) + '%"></i></div><h2>' + t + "</h2>" + (sub ? '<p class="sub" style="margin-top:4px">' + sub + "</p>" : ""); };
+    var n = wizNumbers(), out = Math.round((n.bills + n.every) * 100) / 100, net = Math.round((n.inc - out) * 100) / 100;
+    if (st === 0) {
+      h = '<div class="wizsteps">Welcome</div><h2>Let’s build your budget</h2>' +
+        (wiz.from ? '<p class="wiznote">✓ Your numbers from the ' + (wiz.from === "paycheck" ? "paycheck" : "50/30/20") + " calculator are already filled in.</p>" : "") +
+        '<p class="sub" style="margin-top:6px">A couple of minutes. Rough numbers are fine: you can change anything later.</p>' +
+        '<ol style="margin:10px 0 0 20px;line-height:1.8"><li>Everything that comes in</li><li>Everything that goes out</li><li>See what’s left when you take one from the other</li><li>Pick a savings goal and check it</li></ol>' +
+        '<div class="wizbtns"><button class="btn" data-w="next">Start</button><button class="btn ghost" data-w="history">Build it from my spending history</button><button class="btn ghost" data-w="standard">Skip the numbers, just give me the standard categories</button>' + (setup ? "" : '<button class="btn ghost" data-w="skip">Skip for now</button>') + "</div>";
+    } else if (st === 1) {
+      var L = wizIncList();
+      h = head(1, "What comes in?", "Add every income you know about: your pay, a partner’s pay, a side job, support, benefits. Use take-home amounts: what lands in the bank.") +
+        '<div class="wincs">' + L.map(function (s) {
+          var i = s.i, src = wiz.inc[i];
+          return '<div class="winc"><div class="winc-top"><input class="wizname" id="wzIn_' + i + '" maxlength="30" autocomplete="off" placeholder="Income ' + (i + 1) + '" value="' + esc(src.name || "") + '" aria-label="Name of this income">' +
+            (wiz.inc.length > 1 ? '<button type="button" class="hx" data-idel="' + i + '" aria-label="Remove ' + esc(s.name) + '">×</button>' : "") + "</div>" +
+            '<div class="wizseg wsegs" role="group" aria-label="How often ' + esc(s.name) + ' comes in">' + Object.keys(PAY_SHORT).map(function (k) { return '<button type="button" data-ifreq="' + i + ":" + k + '" class="' + (src.freq === k ? "on" : "") + '">' + PAY_SHORT[k] + "</button>"; }).join("") + "</div>" +
+            wizMoney("wzIp_" + i, src.per, "Each time it comes in", '<span id="wzIm_' + i + '">' + (s.per ? "= " + money.format(s.mo) + " a month" : (i === 0 ? 'Not sure? <a href="paycheck-calculator.html" target="_blank" rel="noopener">Work out your take-home here</a>.' : "")) + "</span>") + "</div>";
+        }).join("") + "</div>" +
+        '<h3 class="wizh3">Add another</h3><div class="chips">' + WIZ_INC_CHIPS.filter(function (c) { return !wiz.inc.some(function (s) { return nk(s.name) === nk(c); }); }).map(function (c) { return '<button type="button" class="chip" data-iadd="' + esc(c) + '">+ ' + esc(c) + "</button>"; }).join("") + "</div>" +
+        '<div class="wizsum" id="wzIncTot">' + wizIncTotHtml() + "</div>" +
+        '<div class="wizbtns"><button class="btn ghost" data-w="back">Back</button><button class="btn" data-w="next"' + (n.inc > 0 ? "" : " disabled") + ">Next: what goes out</button></div>";
+    } else if (st === 2) {
+      var q = wiz.q.toLowerCase();
+      h = head(2, "What goes out?", "Tap every bill and spending category you have. You’ll add the amounts next. <b>" + wiz.expense.length + " picked</b>") +
+        '<input class="wiztxt" id="wizSearch" type="search" placeholder="Search, for example “gym”" autocomplete="off" value="' + esc(wiz.q) + '" aria-label="Search categories"><div class="wizlist">';
+      wizPickGroups().forEach(function (grp) {
+        var items = grp.items.filter(function (x) { return !q || x.toLowerCase().indexOf(q) >= 0 || grp.g.toLowerCase().indexOf(q) >= 0; });
+        if (items.length) h += "<h3>" + esc(grp.g) + '</h3><div class="chips">' + items.map(function (x) { var on = wizHas(wiz.expense, x); return '<button type="button" class="chip' + (on ? " on" : "") + '" aria-pressed="' + on + '" data-wp="' + esc(x) + '">' + esc(x) + "</button>"; }).join("") + "</div>";
+      });
+      var own = wiz.expense.filter(function (x) { return !wizPickGroups().some(function (grp) { return wizHas(grp.items, x); }); });
+      if (own.length) h += '<h3>Your own</h3><div class="chips">' + own.map(function (x) { return '<button type="button" class="chip on" aria-pressed="true" data-wp="' + esc(x) + '">' + esc(x) + "</button>"; }).join("") + "</div>";
+      h += '</div><div class="wizown"><input class="wiztxt" id="wizOwn" maxlength="40" placeholder="Not listed? Type your own" autocomplete="off" aria-label="Your own category"><button type="button" class="btn" data-w="own">Add</button></div>' +
+        '<p class="pickmsg" id="wizMsg" role="status"></p>' +
+        '<div class="wizbtns"><button class="btn ghost" data-w="back">Back</button><button class="btn" data-w="next"' + (wiz.expense.length ? "" : " disabled") + ">Next: amounts</button></div>";
+    } else if (st === 3) {
+      h = head(3, "How much goes out for each?", "Your best guess for a month. Leave blank anything you’re not sure about.") + '<div class="wizgrid">' +
+        wiz.expense.map(function (x, i) { return wizMoney("wzA_" + i, wiz.amt[x], esc(x)); }).join("") + "</div>" +
+        '<div class="wizsum" id="wzOutTot">' + wizOutTotHtml() + "</div>" +
+        '<div class="wizbtns"><button class="btn ghost" data-w="back">Back</button><button class="btn" data-w="next">Next: see what’s left</button></div>';
+    } else if (st === 4) {
+      var pct = n.inc > 0 ? Math.round(out / n.inc * 1000) / 10 : 0, bar = Math.min(100, pct);
+      h = head(4, "Coming in minus going out", "Before any savings. This is your month with everything you know right now.") +
+        '<div class="wizsum wnet">' +
+          '<div class="kv"><span>Coming in</span><b>' + money.format(n.inc) + "</b></div>" +
+          wizIncList().filter(function (s) { return s.per > 0; }).map(function (s) { return '<div class="kv wsub"><span>' + esc(s.name) + " <small>" + PAY_SHORT[s.freq].toLowerCase() + "</small></span><b>" + money.format(s.mo) + "</b></div>"; }).join("") +
+          '<div class="kv"><span>Going out</span><b>− ' + money.format(out) + "</b></div>" +
+          '<div class="kv wsub"><span>Bills</span><b>' + money.format(n.bills) + '</b></div><div class="kv wsub"><span>Everyday spending</span><b>' + money.format(n.every) + "</b></div>" +
+          '<div class="kv ' + (net < 0 ? "bad" : "tot") + ' big"><span>' + (net < 0 ? "Short each month" : "Left over each month") + "</span><b>" + (net < 0 ? "− " : "") + money.format(Math.abs(net)) + "</b></div>" +
+        "</div>" +
+        (n.inc > 0 ? '<div class="wmeter' + (pct > 100 ? " over" : pct > 90 ? " tight" : "") + '" role="img" aria-label="Going out is ' + pct + '% of what comes in"><i style="width:' + bar + '%"></i></div><p class="sub wmeter-t">Going out is <b>' + pct + "%</b> of what comes in.</p>" : "") +
+        (net < 0 ? '<p class="wizwarn">What goes out is ' + money.format(-net) + " more than what comes in. Go back and lower a few amounts, or add any income you left out, so the plan fits before you save.</p>"
+          : net === 0 ? '<p class="wizwarn">Every dollar is already spoken for, so there’s nothing left for savings yet. Lowering even one amount gives you room.</p>'
+          : pct > 90 ? '<p class="sub wadv">You have ' + money.format(net) + " left. That’s a thin cushion: one surprise bill could use it up. Next you’ll pick how much of it to save.</p>"
+          : '<p class="sub wadv">You have <b>' + money.format(net) + "</b> left each month. Next you’ll pick how much of it goes to savings.</p>") +
+        '<div class="wizbtns"><button class="btn ghost" data-w="back">Back</button>' + (net < 0 ? '<button class="btn ghost" data-w="goinc">Add income</button>' : "") + '<button class="btn" data-w="next">Next: savings</button></div>';
+    } else if (st === 5) {
+      var room = Math.max(0, net), twenty = Math.round(n.inc * 20) / 100;
+      h = head(5, "How much will you save?", "You have " + money.format(room) + " left each month after what goes out. Monerem suggests 20% of what comes in when it fits.") +
+        '<div class="wizseg" role="group" aria-label="Savings goal">' +
+        [["20", "20% (" + money.format(twenty) + ")"], ["10", "10%"], ["custom", "An amount I choose"], ["rest", "Whatever’s left"]].map(function (o) { return '<button type="button" data-target="' + o[0] + '" class="' + (wiz.target === o[0] ? "on" : "") + '">' + o[1] + "</button>"; }).join("") + "</div>" +
+        (wiz.target === "custom" ? wizMoney("wzCustom", wiz.custom, "Save each month", "") : "") +
+        (wiz.target === "20" && twenty > room + 0.004 ? '<p class="wizwarn">20% would be ' + money.format(twenty) + ", but only " + money.format(room) + " is left. Pick “Whatever’s left” for now, or lower a few amounts.</p>" : "") +
+        '<div id="wizSum">' + wizSumHtml() + "</div>" +
+        '<div class="wizbtns"><button class="btn ghost" data-w="back">Back</button><button class="btn" data-w="next">Next: check it</button></div>';
+    } else {
+      var list = wizCats();
+      h = head(6, "Here’s your budget", "This fills in your Monthly and Annual budgets. Change anything later.") + wizSumHtml() +
+        '<p class="sub" style="margin-top:8px"><b>Coming in:</b> ' + list.income.map(function (x) { return esc(x.n); }).join(", ") + "</p>" +
+        '<p class="sub" style="margin-top:4px"><b>Your categories:</b> ' + list.names.map(esc).join(", ") + "</p>" +
+        (setup && setup.done ? '<p class="sub" style="margin-top:10px">This replaces this month’s Monthly table and your Annual table with these categories and amounts. Months you’ve already filled in aren’t changed.</p>' : "") +
+        '<div class="wizbtns"><button class="btn ghost" data-w="back">Back</button><button class="btn" data-w="build"' + (n.inc > 0 ? "" : " disabled") + ">Build my budget</button></div>";
+    }
+    if (wiz.fromHist && st >= 1 && st <= 3) h = h.replace("</h2>", '</h2><p class="wiznote">✓ Filled in from your spending history (' + esc(wiz.fromHist) + "). Change anything you like.</p>");
+    return h;
+  }
   // the categories and monthly amounts the answers add up to
   function wizCats() {
     var amt = {}, names = [];
     var add = function (nm, v) { if (!wizHas(names, nm)) names.push(nm); if (v > 0) amt[nm] = Math.round(v * 100) / 100; };
     (wiz.expense || []).forEach(function (x) { add(x, +wiz.amt[x] || 0); });   // only the categories you picked
     var n = wizNumbers(); if (n.save > 0) add("Emergency Fund", n.save);
+    if (wiz.v2) {   // every income source, each under its own name (a repeated name gets a number)
+      var seen = {}, L2 = [];
+      wizIncList().forEach(function (s) { if (!(s.per > 0) || L2.length >= WIZ_INCOME_MAX) return; var nm = s.name, k = 2; while (seen[nk(nm)]) nm = s.name + " " + k++; seen[nk(nm)] = 1; L2.push({ n: nm, v: s.mo }); });
+      return { names: names, amt: amt, income: L2 };
+    }
     var inc = [{ n: "My paycheck", v: wizMonthly(wiz.per, wiz.freq) }];
     if (wiz.has2 && +wiz.per2 > 0) inc.push({ n: (wiz.name2 ? wiz.name2.replace(/\b\w/, function (c) { return c.toUpperCase(); }) + "’s" : "Second") + " paycheck", v: wizMonthly(wiz.per2, wiz.freq) });
     return { names: names, amt: amt, income: inc };
@@ -8851,6 +8964,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if ($("wzName2")) wiz.name2 = $("wzName2").value.trim().slice(0, 24);
     (wiz.expense || []).forEach(function (n, i) { var x = g("wzA_" + i); if (x !== null) wiz.amt[n] = x; });
     v = g("wzCustom"); if (v !== null) wiz.custom = v;
+    (wiz.inc || []).forEach(function (s, i) { var a = g("wzIp_" + i); if (a !== null) s.per = a; var nmEl = $("wzIn_" + i); if (nmEl) s.name = nmEl.value.slice(0, 30); });
   }
   $("wizard").addEventListener("input", function (e) {
     var id = e.target.id || "";
@@ -8859,6 +8973,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       wizRead();
       if (id === "wzPer") { var sm = e.target.closest(".wizfld").querySelector("small"); if (sm) sm.textContent = wiz.per ? "≈ " + money.format(wizMonthly(wiz.per, wiz.freq)) + " a month" : ""; var nb = $("wizard").querySelector('[data-w="next"]'); if (nb) nb.disabled = !(+wiz.per > 0); }
       if ($("wizSum")) $("wizSum").innerHTML = wizSumHtml();
+      var ip = /^wzIp_(\d+)$/.exec(id);
+      if (ip) { var s0 = wizIncList()[+ip[1]], me = $("wzIm_" + ip[1]); if (me && s0) me.textContent = s0.per ? "= " + money.format(s0.mo) + " a month" : ""; }
+      if ($("wzIncTot")) { $("wzIncTot").innerHTML = wizIncTotHtml(); var nb2 = $("wizard").querySelector('[data-w="next"]'); if (nb2) nb2.disabled = !(wizNumbers().inc > 0); }
+      if ($("wzOutTot")) $("wzOutTot").innerHTML = wizOutTotHtml();
     }
   });
   $("wizard").addEventListener("change", function (e) { if (e.target.id === "wzHas2") { wizRead(); wiz.has2 = e.target.checked; drawWizard(); if (wiz.has2 && $("wzName2")) $("wzName2").focus(); } });
@@ -8872,6 +8990,15 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   $("wizard").addEventListener("click", function (e) {
     var t = e.target.closest ? e.target.closest("button") : null; if (!t) return;
     var w = t.getAttribute("data-w"), p = t.getAttribute("data-wp"), f = t.getAttribute("data-freq"), tg = t.getAttribute("data-target");
+    var ifq = t.getAttribute("data-ifreq"), iad = t.getAttribute("data-iadd"), idl = t.getAttribute("data-idel");
+    if (ifq) { wizRead(); var pr = ifq.split(":"); if (wiz.inc[+pr[0]]) wiz.inc[+pr[0]].freq = pr[1]; drawWizard(); return; }
+    if (iad !== null) {
+      wizRead(); if (wiz.inc.length >= WIZ_INCOME_MAX) return;
+      wiz.inc.push({ name: iad, freq: /support|benefit/i.test(iad) ? "monthly" : "biweekly", per: "" }); drawWizard();
+      var na = $("wzIp_" + (wiz.inc.length - 1)); if (na) { na.focus(); na.scrollIntoView({ block: "center" }); } return;
+    }
+    if (idl !== null) { wizRead(); wiz.inc.splice(+idl, 1); drawWizard(); return; }
+    if (w === "goinc") { wizRead(); wiz.step = 1; drawWizard(); window.scrollTo(0, 0); return; }
     if (f) { wizRead(); wiz.freq = f; drawWizard(); return; }
     if (tg) { wizRead(); wiz.target = tg; drawWizard(); if (tg === "custom" && $("wzCustom")) $("wzCustom").focus(); return; }
     if (p) {   // tap a bubble to pick it, tap again to unpick
@@ -9153,6 +9280,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     wiz.expense = names.map(function (r) { return r.name; }); wiz.amt = {};
     names.forEach(function (r) { wiz.amt[r.name] = r.avg / 100; });
     if (R.incAvg > 0) { wiz.freq = "monthly"; wiz.per = R.incAvg / 100; wiz.has2 = false; wiz.per2 = ""; }
+    if (wiz.v2) { var srcs = R.isrc.filter(function (x) { return !hist.ioff[x.key] && x.avg > 0; }).slice(0, WIZ_INCOME_MAX); if (srcs.length) wiz.inc = srcs.map(function (x) { return { name: x.name, freq: "monthly", per: x.avg / 100 }; }); }
     wiz.fromHist = hMonthsLabel(R.months);
     // learn the stores the member sorted, so bank transactions from them land in the same category later
     var learned = 0; Object.keys(hist.pick).forEach(function (k) { var p = hist.pick[k]; if (p && p !== "-") { rcRules[nk(k)] = p; learned++; } });
@@ -9471,9 +9599,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var C = standard ? { names: wiz.expense.slice(), amt: {}, income: [] } : wizCats();
     var incNames = standard ? wiz.income.slice() : C.income.map(function (x) { return x.n; });
     var incAmt = {}; if (!standard) C.income.forEach(function (x) { incAmt[x.n] = x.v; });
-    var monthlyPay = !standard && wiz.freq === "monthly";
+    var monthlyPay = !standard && (wiz.v2 ? wizIncList().filter(function (s) { return s.per > 0; }).every(function (s) { return s.freq === "monthly"; }) : wiz.freq === "monthly");
     setup = { done: true, income: incNames, expense: C.names.slice() };
-    if (!standard) setup.pay = { freq: wiz.freq, per: +wiz.per || 0, per2: wiz.has2 ? +wiz.per2 || 0 : 0, target: wiz.target };
+    if (!standard) setup.pay = wiz.v2 ? { sources: wizIncList().filter(function (s) { return s.per > 0; }).map(function (s) { return { name: s.name, freq: s.freq, per: s.per }; }), target: wiz.target }
+      : { freq: wiz.freq, per: +wiz.per || 0, per2: wiz.has2 ? +wiz.per2 || 0 : 0, target: wiz.target };
     var now = new Date(), mm = pad(now.getMonth() + 1), jobs = [doSave("setup", { __setup: setup })];
     var split2 = function (v) { if (monthlyPay) return [v, 0]; var a = Math.round(v / 2 * 100) / 100; return [a, Math.round((v - a) * 100) / 100]; };
     ["yearly-projection", "monthly-budget"].forEach(function (id) {
