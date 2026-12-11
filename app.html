@@ -971,6 +971,25 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 .spr:first-of-type{border-top:0}.spr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .spr i{display:block;height:8px;border-radius:99px;background:var(--blue);opacity:.8}.spr b{font-variant-numeric:tabular-nums}
 .spr.tot{font-weight:700}.spr.tot i{background:none}
+.myvbtn{min-height:38px;padding:8px 16px}
+.myview .chips{margin-top:4px}.myvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-top:6px}
+.myvf{font:inherit;text-align:left;border:1px solid var(--line);border-radius:14px;background:#fff;padding:12px 14px;cursor:pointer;color:var(--ink)}
+.myvf b{display:block;font-size:15px}.myvf span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.myvf:hover{border-color:var(--blue)}.myvf.on{border-color:var(--blue);box-shadow:0 0 0 3px rgba(29,78,216,.18);background:#EEF4FF}
+.myvf:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.sadvstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:6px 0 10px}
+.sadvstats small{display:block;font-size:13px;font-weight:600;color:var(--muted)}.sadvstats b{display:block;font-size:21px;font-variant-numeric:tabular-nums}.sadvstats span{font-size:12.5px;color:var(--muted)}
+.sadvl{margin:0;padding:0;list-style:none}.sadvl li{position:relative;padding:9px 0 9px 22px;border-top:1px solid var(--line);font-size:14.5px;line-height:1.45}
+.sadvl li:before{content:"";position:absolute;left:4px;top:16px;width:8px;height:8px;border-radius:99px;background:var(--blue)}
+.sadvl li.w:before{background:#D97706}.sadvl li.g:before{background:#16A34A}
+.sadvf{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin-top:8px;font-size:14px}.sadvf .ovbar{grid-column:1/-1;margin:2px 0 0}
+.bkcrow{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.bkcrow small{display:block;font-size:12.5px;color:var(--muted)}.bkcbal{text-align:right}.bkcbal b{font-size:18px;font-variant-numeric:tabular-nums}
+.bkct{display:grid;grid-template-columns:3.6em 1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.bkcd{color:var(--muted);font-size:13px}.bkcs{min-width:0}.bkcs b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bkcs small{color:var(--muted);font-size:12.5px}
+.bkct>b{font-variant-numeric:tabular-nums}.bkct .bkcin{color:#15803D}
+:root[data-theme="dark"] .myvf{background:#121B2E;border-color:#2A3A5C;color:var(--ink)}:root[data-theme="dark"] .myvf.on{background:#16264A;border-color:#3B82F6}:root[data-theme="dark"] .bkct .bkcin{color:#4ADE80}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .myvf{background:#121B2E;border-color:#2A3A5C}:root:not([data-theme="light"]) .myvf.on{background:#16264A;border-color:#3B82F6}:root:not([data-theme="light"]) .bkct .bkcin{color:#4ADE80}}
 :root[data-theme="dark"] .dlv{background:#121B2E}:root[data-theme="dark"] .dlvseg{background:#16213A}:root[data-theme="dark"] .dlvseg button{color:#B8C6E3}:root[data-theme="dark"] .dlvseg button[aria-pressed="true"]{background:#2563EB;color:#fff}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dlv{background:#121B2E}:root:not([data-theme="light"]) .dlvseg{background:#16213A}:root:not([data-theme="light"]) .dlvseg button{color:#B8C6E3}:root:not([data-theme="light"]) .dlvseg button[aria-pressed="true"]{background:#2563EB;color:#fff}}
 @media (max-width:700px){.safe b{font-size:36px}.safe{padding:16px}.ov{padding:12px 13px}.ov b{font-size:19px}}
@@ -3329,6 +3348,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   /* ---------- open a tool / month ---------- */
   function openTool() {
     if (tool && tool.id === "feedback" && !isBeta()) tool = TOOLS.filter(function (t) { return t.id === "home"; })[0] || TOOLS[0];   // Feedback is for beta testers only
+    if (tool && !pageOn(tool.id)) { tool = TOOLS.filter(function (t) { return t.id === "home"; })[0] || TOOLS[0]; makeTabs(); }   // a page you turned off in Make it yours
     var mine = ++loadSeq; flushSave();
     show("app"); setTitle();
     scrollTab();
@@ -5983,6 +6003,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return autoBusy;
   }
   function budgetAlert() {
+    if (testWs() && !pageOn("monthly-budget") && !cardOn("needs")) return;   // Make it yours: no budget pop-ups for someone who turned the budget off
     var n = new Date(), mk = n.getFullYear() + "-" + pad(n.getMonth() + 1);
     monthWarnings(n.getFullYear(), n.getMonth()).then(function (W) {
       var fresh = W.filter(function (w) { var k = "monerem-warned:" + mk + ":" + nk(w.name) + ":" + w.k; try { if (localStorage.getItem(k)) return false; localStorage.setItem(k, "1"); } catch (e) {} return true; });
@@ -6367,6 +6388,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
        A transaction isn't in it while the bank's number is still exactly what it was when Monerem first saw that
        transaction. Once the bank sends a new balance, that balance includes it and the adjustment stops: never twice.
        Pending money in isn't spendable yet, so only pending money OUT counts (counted as spent, like the bank's app). */
+    if (a && /^fk_/.test(String(a.id || ""))) return [];   // the Testing budget's fake bank: its balance always already includes every transaction
     var b = (a && a.balance) || {}; if (b.kind !== "cash" || typeof b.available !== "number" || !reconFlags || !reconOk || !spendLoaded) return [];
     var seen = reconFlags.seen = reconFlags.seen || {}, first = !reconFlags.seenInit2, changed = false, feed = Math.round(b.available * 100) / 100;
     var cut = iso(new Date(Date.now() - 75 * 864e5)), keep = {};
@@ -10838,7 +10860,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var d = new Date(), key = "monthly-budget:" + d.getFullYear() + "-" + pad(d.getMonth() + 1), Lref = null, srcDoc = null;
     $("homeSub").textContent = "Here’s where things stand for " + MONTHS[d.getMonth()] + ".";
     $("homeBody").innerHTML = '<p class="sub">Loading…</p>';
-    loadBills().then(loadGoals).then(loadSetup).then(loadGrowth).then(loadDebts).then(function () { return spendLoad().catch(function () {}); }).then(function () { return carryFor(d.getFullYear(), d.getMonth()).catch(function () {}); }).then(function () { return loadSaved(key); }).then(function (saved) {
+    loadBills().then(loadGoals).then(loadSetup).then(loadGrowth).then(loadDebts).then(function () { return spendLoad().catch(function () {}); }).then(function () {
+      if (testWs() && cardOn("bankcard") && !(bankData && (bankData.accounts || []).length)) return bankCall("list").then(function (d) { if (d && (d.accounts || []).length) bankData = d; }).catch(function () {});
+    }).then(function () { return carryFor(d.getFullYear(), d.getMonth()).catch(function () {}); }).then(function () { return loadSaved(key); }).then(function (saved) {
       return fetch("monthly-budget.layout.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (Lm) {
         Lref = Lm;
         if (!isBlank(saved)) { srcDoc = saved; return stripA(numericOf(saved)); }
@@ -11196,7 +11220,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }
     if (SD && SD.inc > 0 && typeof SD.safe === "number" && !isNaN(SD.safe)) saveSafeSnap(SD);
     var NY = newNav();   // Testing budget: every alert lives in one "Needs you" list
-    if (testWs()) h += detailSwitch();
+    if (testWs()) { drawHomeMine(v, SD, net, m, al); return; }
     if (!NY) h += deadBanner(bankData && bankData.accounts, false) + heldBanner(false);
     if (SD && SD.inc > 0) h += safeHtml(SD); else
     h += '<div class="cards"><div class="stat"><small>Planned take-home pay</small><b>' + m(v && v.D7) + "</b>" + al(homeActV && homeActV.D7) + '</div>' +
@@ -11236,6 +11260,137 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (NY) fillNeedsWarn();
     $("logFab").hidden = !!$("homeBody").querySelector(".safe");   // the blue card has its own Log button
   }
+  function drawHomeMine(v, SD, net, m, al) {
+    var h = viewBar(), V = myView(), any = false, add = function (k, html) { if (cardOn(k) && html) { h += html; any = true; } };
+    if (cardOn("safe")) {
+      if (SD && SD.inc > 0) { var sh = safeHtml(SD); if (!cardOn("glance")) sh = sh.replace(/<div class="ovcards[\s\S]*$/, ""); h += sh; any = true; }
+      else { h += '<div class="cards"><div class="stat"><small>Planned take-home pay</small><b>' + m(v && v.D7) + "</b>" + al(homeActV && homeActV.D7) + '</div><div class="stat"><small>Planned expenses</small><b>' + m(v && v.D34) + "</b>" + al(homeActV && homeActV.D34) + '</div><div class="stat' + (net > 0 ? " good" : net < 0 ? " bad" : "") + '"><small>Planned net income</small><b>' + m(net) + "</b>" + al(homeActV && homeActV.D35) + "</div></div>"; any = true; }
+    } else if (cardOn("glance") && SD && SD.inc > 0) { var g0 = safeHtml(SD), gi = g0.indexOf('<div class="ovcards'); if (gi >= 0) { h += g0.slice(gi); any = true; } }
+    add("needs", needsYou());
+    add("saveadv", saveAdviceHtml(SD, v));
+    add("bankcard", bankCardHtml());
+    add("debtcard", debtCardHtml());
+    add("where", spentByCat());
+    if (homeCmp) add("pva", cmpPanel(homeCmp));
+    if (goals.length) add("goals", '<div class="panel"><h2>Goals</h2>' + goals.slice(0, 4).map(function (g) { return '<div class="step"><div class="st">' + esc(g.name) + "<span>" + Math.round(goalPct(g) * 100) + "% there</span></div></div>"; }).join("") + (pageOn("goals") ? '<p style="margin-top:10px"><button class="linkbtn" data-go="goals">Open Goals</button></p>' : "") + "</div>");
+    add("networth", homeNetWorth());
+    if (cardOn("steps")) {
+      var steps = [
+        { done: !!(setup && setup.done), t: "Choose your categories", s: "Pick the income and expenses you want to track. Takes about two minutes.", go: "setup", b: "Choose categories" },
+        { done: !!(v && v.D7 > 0), t: "Enter your pay", s: "Add your paychecks for this month.", go: "monthly-budget", b: "Open Monthly budget" },
+        { done: !!(v && v.D34 > 0), t: "Add your expenses", s: "Rent, groceries, gas. Rename or add categories to fit your life.", go: "monthly-budget", b: "Add expenses" },
+        { done: bills.length > 0, t: "Add your bills", s: "Get a reminder before they’re due.", go: "bills", b: "Add bills" }
+      ].filter(function (x) { return pageOn(x.go); });
+      if (steps.length && !steps.every(function (x) { return x.done; })) { h += '<div class="panel"><h2>Start here</h2>' + steps.map(function (x) { return '<div class="step' + (x.done ? " done" : "") + '"><div class="tick">' + (x.done ? "&#10003;" : "") + '</div><div class="st">' + x.t + "<span>" + x.s + "</span></div>" + (x.done ? "" : '<button data-go="' + x.go + '">' + x.b + "</button>") + "</div>"; }).join("") + "</div>"; any = true; }
+      if (gettingStarted(v)) { h += roadmap(v); any = true; }
+    }
+    if (cardOn("toolsc")) { var T = [["monthly-budget", "Monthly budget"], ["yearly-projection", "Annual budget"], ["calendar", "Calendar"], ["savings", "Savings"], ["debt", "Debt"], ["bank", "Bank"], ["money", "Tools"]].filter(function (x) { return navOk(x[0]); }); if (T.length) { h += '<div class="panel"><h2>Shortcuts</h2><p style="display:flex;gap:8px;flex-wrap:wrap">' + T.map(function (x) { return '<button class="linkbtn" data-go="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</p></div>"; any = true; } }
+    if (!any) h += '<div class="panel"><p class="sub">Nothing is turned on for Home yet. Tap <b>Customize</b> above and pick what you want to see.</p></div>';
+    h += installCard();
+    $("homeBody").innerHTML = h;
+    if ($("needsYou")) fillNeedsWarn();
+    $("logFab").hidden = !!$("homeBody").querySelector(".safe") || (V.focus === "bank" || V.focus === "save");   // the blue card has its own Log button; bank-only and save-only views don't log by hand
+  }
+  // the strip at the top of Home: what you're looking at, and the controls to change it
+  function viewBar() {
+    var V = myView(), F = VIEW_FOCUS.filter(function (x) { return x.k === V.focus; })[0];
+    var h = '<div class="dlv"><div class="dlvhd"><b>Your view: ' + (F ? F.n : "Your own mix") + "</b><span>" + (F ? F.s : V.pages.length + " pages · " + V.cards.length + " Home cards") + '</span></div><button type="button" class="btn ghost myvbtn" data-myv="toggle" aria-expanded="' + viewOpen + '">' + (viewOpen ? "Done" : "Customize") + "</button></div>";
+    if (!viewOpen) return h;
+    var chip = function (attr, k, n, on) { return '<button type="button" class="chip' + (on ? " on" : "") + '" aria-pressed="' + on + '" ' + attr + '="' + k + '">' + (on ? "✓ " : "") + esc(n) + "</button>"; };
+    h += '<div class="panel myview"><h2>Make Monerem yours</h2><p class="sub">Show as little or as much as you want. Everything is still tracked to the cent behind the scenes, so you can change this any time without losing anything.</p>' +
+      '<h3 class="wizh3">Start from</h3><div class="myvgrid">' + VIEW_FOCUS.map(function (f) { var on = V.focus === f.k; return '<button type="button" class="myvf' + (on ? " on" : "") + '" aria-pressed="' + on + '" data-myvf="' + f.k + '"><b>' + esc(f.n) + "</b><span>" + esc(f.s) + "</span></button>"; }).join("") + "</div>" +
+      '<h3 class="wizh3">Tabs and pages</h3><p class="sub">Turn pages on or off. Home and More (with your Account) always stay.</p><div class="chips">' + VIEW_PAGES.map(function (x) { return chip("data-myvp", x[0], x[1], V.pages.indexOf(x[0]) >= 0); }).join("") + "</div>" +
+      '<h3 class="wizh3">On your Home screen</h3><div class="chips">' + VIEW_CARDS.map(function (x) { return chip("data-myvc", x[0], x[1], V.cards.indexOf(x[0]) >= 0); }).join("") + "</div>" +
+      '<h3 class="wizh3">How much detail in the numbers?</h3><div class="dlvseg" role="group" aria-label="How much detail">' + [["simple", "Simple"], ["standard", "Standard"], ["detailed", "Detailed"]].map(function (x) { return '<button type="button" data-myvd="' + x[0] + '" aria-pressed="' + (V.detail === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+      '<p class="sub" style="margin-top:6px">' + (V.detail === "simple" ? "Simple: just what came in and what went out." : V.detail === "detailed" ? "Detailed: the math behind Safe to spend is open, plus Can I afford this?" : "Standard: the totals, with the math one tap away.") + "</p>" +
+      '<p style="margin-top:14px"><button type="button" class="btn" data-myv="toggle">Done</button></p></div>';
+    return h;
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-myv],[data-myvf],[data-myvp],[data-myvc],[data-myvd]"); if (!b || !testWs() || !$("homeBody").contains(b)) return;
+    var V = myView(), y = window.scrollY, tog = function (L, k) { var i = L.indexOf(k); if (i >= 0) L.splice(i, 1); else L.push(k); };
+    if (b.hasAttribute("data-myv")) { viewOpen = !viewOpen; openTool(); if (!viewOpen) window.scrollTo(0, 0); return; }
+    if (b.hasAttribute("data-myvf")) { var f = VIEW_FOCUS.filter(function (x) { return x.k === b.getAttribute("data-myvf"); })[0]; V = { focus: f.k, pages: f.pages.slice(), cards: f.cards.slice(), detail: f.detail }; }
+    else if (b.hasAttribute("data-myvp")) { tog(V.pages, b.getAttribute("data-myvp")); V.focus = "custom"; }
+    else if (b.hasAttribute("data-myvc")) { tog(V.cards, b.getAttribute("data-myvc")); V.focus = "custom"; }
+    else if (b.hasAttribute("data-myvd")) { V.detail = b.getAttribute("data-myvd"); V.focus = "custom"; }
+    if (V.focus === "custom") { var same = VIEW_FOCUS.filter(function (f) { return f.detail === V.detail && f.pages.slice().sort().join() === V.pages.slice().sort().join() && f.cards.slice().sort().join() === V.cards.slice().sort().join(); })[0]; if (same) V.focus = same.k; }
+    viewPut(V); makeTabs(); openTool();
+    setTimeout(function () { window.scrollTo(0, y); }, 60);
+  });
+  // every expense category this month: its plan, what's actually gone out, and which simple section it sits in
+  function homeCatRows() {
+    if (!homeRef || !homeDoc) return [];
+    var dm = homeDoc.__meta || {}, st = { labels: dm.labels || {}, custom: dm.custom || [], removed: dm.removed || [] }, hid = (dm.hidden || []).map(Number);
+    var num = function (k) { var x = homeDoc[k]; return typeof x === "number" ? x : 0; };
+    return activeEntries(homeRef, st).expense.filter(function (e) { return hid.indexOf(e.row) < 0; }).map(function (e) {
+      return { n: e.name, plan: Math.round(e.addrs.reduce(function (a, ad) { return a + num(ad); }, 0) * 100) / 100, act: Math.round(e.addrs.reduce(function (a, ad) { return a + num("a:" + ad); }, 0) * 100) / 100, sec: SECTION_OF[detailOf(e.name)] || "other" };
+    });
+  }
+  /* Ways to save more: where you stand against the 20% Monerem suggests, and real, specific ways to get closer.
+     It never pushes saving at the cost of the whole budget: if the plan already spends more than comes in, that comes first. */
+  function saveAdviceHtml(R, v) {
+    var r2 = function (x) { return Math.round(x * 100) / 100; }, pc = function (x) { return (Math.round(x * 1000) / 10) + "%"; };
+    var h = '<div class="panel sadv"><h2>Ways to save more</h2>';
+    if (!R || !(R.inc > 0)) return h + '<p class="sub">Add your pay and your categories, and Monerem shows you where you could save more.</p><p style="margin-top:10px"><button class="linkbtn" data-go="setup">Set up my budget</button></p></div>';
+    var inc = R.inc, save = r2(R.save), goal = r2(inc * 0.2), free = r2(typeof R.net === "number" ? R.net : inc - R.bills - R.spend - R.save), C = homeCatRows(), tips = [];
+    h += '<div class="sadvstats"><div><small>Saving each month</small><b>' + money.format(save) + "</b><span>" + pc(save / inc) + " of your pay</span></div>" +
+      '<div><small>Monerem suggests</small><b>' + money.format(goal) + "</b><span>20% of your pay</span></div>" +
+      '<div><small>Saved so far this month</small><b>' + money.format(r2(R.saved)) + "</b><span>" + (save > 0 ? pc(Math.min(1, R.saved / save)) + " of the plan" : "no savings planned yet") + "</span></div></div>";
+    var fixed = function (c) { return CAR_PAY.test(c.n) || /insurance|payment|loan|tuition|child ?care|support/i.test(c.n); };   // set payments you can't trim month to month
+    var flex = C.filter(function (c) { return c.sec !== "bills" && c.sec !== "savings" && c.plan > 0.004 && !fixed(c); }).sort(function (a, b) { return b.plan - a.plan; }).slice(0, 3);
+    var trims = flex.map(function (c) { return { n: c.n, t: r2(c.plan * 0.1) }; }), tsum = r2(trims.reduce(function (a, t) { return a + t.t; }, 0));
+    if (free < -0.004) tips.push({ w: 1, t: "Your plan spends <b>" + money.format(-free) + "</b> more than comes in each month. Fix that first: saving more right now would only put you further behind." + (trims.length ? " Trimming " + trims.map(function (t) { return esc(t.n); }).join(", ") + " by 10% frees " + money.format(tsum) + "." : "") });
+    else {
+      if (free > 0.004) tips.push({ t: "<b>" + money.format(free) + "</b> a month isn’t assigned to anything yet. Moving it to savings takes you to " + pc((save + free) / inc) + " of your pay." });
+      if (save + 0.004 < goal && trims.length) {
+        var gap = r2(goal - save - Math.max(0, free));
+        tips.push({ t: "Trim your biggest flexible categories by 10%: " + trims.map(function (t) { return esc(t.n) + " (" + money.format(t.t) + ")"; }).join(", ") + ". That’s <b>" + money.format(tsum) + "</b> more a month" + (gap > 0.004 ? (tsum + 0.004 >= gap ? ", enough to reach 20%." : ", " + pc(tsum / gap) + " of the way to 20%.") : ".") });
+      }
+      if (save + 0.004 >= goal) tips.push({ g: 1, t: "You’re saving " + pc(save / inc) + " of your pay: at or above the 20% Monerem suggests. Keep it steady before you raise it." });
+    }
+    C.filter(function (c) { return c.sec !== "bills" && c.sec !== "savings" && c.plan > 0 && c.act - c.plan > 0.004; }).sort(function (a, b) { return (b.act - b.plan) - (a.act - a.plan); }).slice(0, 2)
+      .forEach(function (c) { tips.push({ w: 1, t: esc(c.n) + " is <b>" + money.format(r2(c.act - c.plan)) + "</b> over plan this month. Slowing down there for the rest of the month keeps that money for savings." }); });
+    if (save > 0) { var sn = homeSaveNote(R); if (sn && sn.t) tips.push({ w: sn.w, t: "Your savings plan: " + sn.t + "." }); }
+    h += '<ul class="sadvl">' + tips.map(function (x) { return '<li class="' + (x.w ? "w" : x.g ? "g" : "") + '">' + x.t + "</li>"; }).join("") + "</ul>";
+    var funds = (goals || []).filter(function (g) { return g.kind === "save"; }).slice(0, 4);
+    if (funds.length) h += '<h3 class="wizh3">Your savings funds</h3>' + funds.map(function (g) { var p = Math.max(0, Math.min(1, goalPct(g))); return '<div class="sadvf"><span>' + esc(g.name) + "</span><b>" + money.format(+g.current || 0) + " of " + money.format(+g.target || 0) + '</b><div class="ovbar"><i class="ok" style="width:' + (p * 100).toFixed(1) + '%"></i></div></div>'; }).join("");
+    if (pageOn("savings")) h += '<p style="margin-top:10px"><button class="linkbtn" data-go="savings">Open Savings</button></p>';
+    return h + "</div>";
+  }
+  // Bank balances & activity: each linked account's balance (what the bank's app shows) and the latest transactions
+  function bankCardHtml() {
+    var A = (bankData && bankData.accounts || []).filter(function (a) { return a.status !== "disconnected"; });
+    var h = '<div class="panel bkc"><h2>Bank</h2>';
+    if (!A.length) return h + '<p class="sub">No bank linked yet.' + (testWs() ? " In the Testing budget, linking adds a fake bank so you can try it." : "") + "</p>" + (pageOn("bank") ? '<p style="margin-top:10px"><button class="btn" data-go="bank">Link a bank</button></p>' : "") + "</div>";
+    var nCash = A.filter(function (x) { return (x.balance || {}).kind === "cash"; }).length;
+    h += A.map(function (a) {
+      var b = a.balance || {}, av = b.kind === "cash" ? availNow(a, nCash) : null;
+      var bal = b.kind === "credit" ? (typeof b.owed === "number" ? money.format(b.owed) + " owed" : "—") : av ? money.format(av.v) : typeof b.current === "number" ? money.format(b.current) : "—";
+      return '<div class="bkcrow"><span><b>' + esc(a.name || "Account") + (a.last4 ? " ••" + esc(a.last4) : "") + "</b><small>" + esc(a.institution || "") + "</small></span><span class=\"bkcbal\"><b>" + bal + "</b><small>" + (b.kind === "credit" ? "card" : "available") + "</small></span></div>";
+    }).join("");
+    var mk = monthKeyOf(new Date()), mine = (spend || []).filter(function (e) { return e.src === "bank" && e.acct && A.some(function (a) { return a.id === e.acct; }); });
+    var tin = 0, tout = 0; mine.forEach(function (e) { if (e.key !== mk || e.kind === "skip") return; if (e.dir === "in") tin += +e.a || 0; else tout += +e.a || 0; });
+    h += '<div class="ovcards two"><div class="ov"><small>Came in this month</small><b>' + money.format(Math.round(tin * 100) / 100) + '</b></div><div class="ov"><small>Went out this month</small><b>' + money.format(Math.round(tout * 100) / 100) + "</b></div></div>";
+    var last = mine.slice().sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; }).slice(0, 8);
+    h += '<h3 class="wizh3">Latest</h3>' + (last.length ? last.map(function (e) {
+      var inn = e.dir === "in", dd = new Date(+e.d.slice(0, 4), +e.d.slice(5, 7) - 1, +e.d.slice(8, 10));
+      return '<div class="bkct"><span class="bkcd">' + dd.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + '</span><span class="bkcs"><b>' + esc(e.s || "") + "</b><small>" + esc(e.cat || (e.kind === "skip" ? "Not counted" : "Needs a category")) + '</small></span><b class="' + (inn ? "bkcin" : "") + '">' + (inn ? "+" : "−") + money.format(+e.a || 0) + "</b></div>";
+    }).join("") : '<p class="sub">Nothing from the bank yet.</p>');
+    if (pageOn("bank")) h += '<p style="margin-top:10px"><button class="linkbtn" data-go="bank">Open Bank</button></p>';
+    return h + "</div>";
+  }
+  // Debt payoff: what you owe, your minimums, and when you're debt-free on your plan
+  function debtCardHtml() {
+    var D = (debtState.debts || []).filter(function (d) { return (+d.balance || 0) > 0.004; }), h = '<div class="panel"><h2>Debt payoff</h2>';
+    if (!D.length) return h + '<p class="sub">No debts added yet.</p>' + (pageOn("debt") ? '<p style="margin-top:10px"><button class="btn" data-go="debt">Add a debt</button></p>' : "") + "</div>";
+    var owed = Math.round(D.reduce(function (a, d) { return a + (+d.balance || 0); }, 0) * 100) / 100, mins = Math.round(D.reduce(function (a, d) { return a + (+d.min || 0); }, 0) * 100) / 100;
+    var S = simulate(D, debtState.extra, debtState.plan || "avalanche"), first = S.order.length ? D.filter(function (d) { return d.id === S.order[0]; })[0] : null;
+    h += '<div class="ovcards two"><div class="ov"><small>You owe</small><b>' + money.format(owed) + '</b></div><div class="ov"><small>Paying each month</small><b>' + money.format(Math.round(S.monthly * 100) / 100) + "</b><span>" + money.format(mins) + " in minimums</span></div></div>";
+    h += '<p class="sub" style="margin-top:8px">' + (S.months === null ? "At this rate the balance doesn’t go down. Paying a little more than the minimums is what turns it around." : "Debt-free in <b>" + durTxt(S.months) + "</b> (" + monYr(S.months) + ")" + (first ? ". Paying off <b>" + esc(first.name) + "</b> first." : ".")) + "</p>";
+    if (pageOn("debt")) h += '<p style="margin-top:10px"><button class="linkbtn" data-go="debt">Open Debt</button></p>';
+    return h + "</div>";
+  }
   function detailSwitch() {
     var L = [["simple", "Simple", "Just track my spending"], ["standard", "Standard", "Budget by category"], ["detailed", "Detailed", "Every number"]], cur = detailLv();
     return '<div class="dlv"><div class="dlvhd"><b>How much detail?</b><span>' + L.filter(function (x) { return x[0] === cur; })[0][2] + '</span></div><div class="dlvseg" role="group" aria-label="How much detail Monerem shows">' +
@@ -11261,7 +11416,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   $("homeBody").addEventListener("click", function (e) {
     var el = e.target.closest ? e.target.closest("[data-go],[data-log]") : null; if (!el || !$("homeBody").contains(el)) return;
     if (el.getAttribute("data-log")) { logOpen(); return; }
-    var id = el.getAttribute("data-go"); if (!id) return;
+    var id = el.getAttribute("data-go"); if (!id || !pageOn(id)) return;
     wantActual = !!el.getAttribute("data-act");
     tool = TOOLS.filter(function (x) { return x.id === id; })[0]; navPush(id); makeTabs(); openTool();
   });
@@ -11389,12 +11544,46 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function newNav() { return true; }
   /* Detail level (Testing budget first): Simple = just track spending, Standard = budget by category, Detailed = every number.
      Only what's shown changes; everything underneath is tracked the same, to the cent, so switching never loses anything. */
-  function detailLv() { if (!testWs()) return "standard"; try { var v = localStorage.getItem("monerem-detail-test"); return v === "simple" || v === "detailed" ? v : "standard"; } catch (e) { return "standard"; } }
-  function detailHides(gid) { return detailLv() === "simple" && (gid === "budget" || gid === "goals"); }
+  /* ---------- Make it yours (Testing budget): each member picks what they see, from one thing to every number ----------
+     Pages (tabs) and Home cards turn on and off; a starting point fills them in, and any change after that is the member's own mix.
+     Only what's SHOWN changes: everything is still tracked the same, to the cent, so switching never loses anything. */
+  var VIEW_PAGES = [["budget", "Monthly budget"], ["annual", "Annual budget"], ["bills", "Bills"], ["calendar", "Calendar"], ["savings", "Savings"], ["debt", "Debt"], ["bank", "Bank"], ["tools", "Tools & reports"]];
+  var VIEW_CARDS = [["safe", "Safe to spend"], ["glance", "Month at a glance"], ["needs", "Needs you"], ["saveadv", "Ways to save more"], ["bankcard", "Bank balances & activity"], ["debtcard", "Debt payoff"], ["where", "Where your money went"], ["pva", "Plan vs. actual"], ["goals", "Goals"], ["networth", "Net worth"], ["steps", "Getting started"], ["toolsc", "Shortcuts"]];
+  var ALL_PAGES = VIEW_PAGES.map(function (x) { return x[0]; }), ALL_CARDS = VIEW_CARDS.map(function (x) { return x[0]; });
+  var VIEW_FOCUS = [
+    { k: "everything", n: "Everything", s: "The full app, as it comes", pages: ALL_PAGES, cards: ["safe", "glance", "needs", "steps"], detail: "standard" },
+    { k: "spending", n: "Just track spending", s: "What came in, what went out, where it went", pages: ["bills", "bank"], cards: ["safe", "needs", "where"], detail: "simple" },
+    { k: "save", n: "Save more", s: "Only savings, and how to save more", pages: ["savings"], cards: ["saveadv", "goals"], detail: "standard" },
+    { k: "bank", n: "Just my bank", s: "Balances and transactions, nothing else", pages: ["bank"], cards: ["bankcard"], detail: "simple" },
+    { k: "budget", n: "Budget by category", s: "Plan each category, then track it", pages: ["budget", "annual", "bills", "calendar"], cards: ["safe", "glance", "needs", "pva"], detail: "standard" },
+    { k: "debt", n: "Pay off debt", s: "Debt payoff front and center", pages: ["debt", "bills"], cards: ["debtcard", "needs"], detail: "standard" },
+    { k: "detailed", n: "Every number", s: "All pages, all cards, all the math", pages: ALL_PAGES, cards: ALL_CARDS, detail: "detailed" }
+  ];
+  var VIEW_KEY = "monerem-myview-test", viewOpen = false;
+  function myView() {
+    var v = null; try { v = JSON.parse(localStorage.getItem(VIEW_KEY) || "null"); } catch (e) { v = null; }
+    if (!v || !Array.isArray(v.pages) || !Array.isArray(v.cards)) {   // first time: start from the earlier "How much detail?" choice
+      var old = ""; try { old = localStorage.getItem("monerem-detail-test") || ""; } catch (e) {}
+      var f = VIEW_FOCUS.filter(function (x) { return x.k === (old === "simple" ? "spending" : old === "detailed" ? "detailed" : "everything"); })[0];
+      v = { focus: f.k, pages: f.pages.slice(), cards: f.cards.slice(), detail: f.detail };
+    }
+    return v;
+  }
+  function viewPut(v) { try { localStorage.setItem(VIEW_KEY, JSON.stringify(v)); } catch (e) {} }
+  var PAGE_OF = { "monthly-budget": "budget", "yearly-projection": "annual", "bills": "bills", "calendar": "calendar", "savings": "savings", "debt": "debt", "bank": "bank", "money": "tools", "receipts": "tools" };
+  function pageOn(id) {   // is this page turned on? (pages not in the list, like Home, Account and My categories, always are)
+    if (!testWs()) return true;
+    var v = myView();
+    if (id === "goals") return v.pages.indexOf("savings") >= 0 || v.pages.indexOf("debt") >= 0;   // the Goals hub leads into Savings and Debt
+    return !PAGE_OF[id] || v.pages.indexOf(PAGE_OF[id]) >= 0;
+  }
+  function cardOn(k) { return !testWs() || myView().cards.indexOf(k) >= 0; }
+  function detailLv() { if (!testWs()) return "standard"; var d = myView().detail; return d === "simple" || d === "detailed" ? d : "standard"; }
+  function detailHides(gid) { var g = NAV_GROUPS.filter(function (x) { return x.id === gid; })[0]; return !!g && gid !== "home" && gid !== "more" && !g.tools.some(function (id) { return id !== "setup" && navOk(id); }); }
   function homeLite() { return detailLv() !== "detailed"; }
   function sdOn() { return true; }   // Goals → Savings and Debt as separate pages, no step templates: live for every member   // Home shows only "Am I okay?"; the rest lives in its own tab: live for every member
   function exactOn() { return true; }   // every amount shows its exact cents, never rounded or cut off: live for every member   // Testing budget: Home shows only "Am I okay?"; the rest lives in its own tab   // 5-tab nav and Home "Needs you": live for every member
-  function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && t.id !== "bank-preview" && !(t.id === "savings" && !sdOn()) && !(t.adminOnly && !isAdmin()) && !(t.id === "feedback" && !isBeta()); }
+  function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && t.id !== "bank-preview" && pageOn(t.id) && !(t.id === "savings" && !sdOn()) && !(t.adminOnly && !isAdmin()) && !(t.id === "feedback" && !isBeta()); }
   function navGroup(id) { return NAV_GROUPS.filter(function (g) { return g.tools.indexOf(id) >= 0; })[0] || NAV_GROUPS[0]; }
   function renderSubSeg() {
     var el = $("subSeg"); if (!el) return;
