@@ -5181,8 +5181,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var netErr = function (e) { return e && (e.name === "TypeError" || /load failed|failed to fetch|network/i.test(String(e.message || ""))); };
     var done = function (r) {
       bankBusy = false;
-      if (r && !r.linked && r.dropped) { bankData = r; bankMsg = "You can link up to 2 accounts, so nothing new was added. Unlink one first to add a different one."; return; }
-      if (r) { bankData = r; bankMsg = "Linked " + r.linked + (r.linked === 1 ? " account." : " accounts.") + (r.dropped ? " You can link up to 2, so the other " + (r.dropped === 1 ? "one wasn’t" : r.dropped + " weren’t") + " added." : "") + (r.loading ? " Your transactions are on their way." : " Review what it brought below before anything is added to your budget."); return Promise.resolve(syncCardsToDebt(r.accounts)).then(function () { return autoImport(r.review || [], true).catch(function () {}); }); }
+      var mx = r && r.max ? r.max : 2, mxT = mx === 1 ? "1 account" : mx + " accounts";
+      if (r && !r.linked && r.dropped) { bankData = r; bankMsg = "You can link " + mxT + ", so nothing new was added. Unlink one first to add a different one."; return; }
+      if (r) { bankData = r; bankMsg = "Linked " + r.linked + (r.linked === 1 ? " account." : " accounts.") + (r.dropped ? " You can link " + mxT + ", so the other " + (r.dropped === 1 ? "one wasn’t" : r.dropped + " weren’t") + " added." : "") + (r.loading ? " Your transactions are on their way." : " Review what it brought below before anything is added to your budget."); return Promise.resolve(syncCardsToDebt(r.accounts)).then(function () { return autoImport(r.review || [], true).catch(function () {}); }); }
     };
     if (testWs()) { bankCall("save").then(function (r) { done(r); bankMsg = "Linked 2 <b>fake</b> accounts (Testing budget). No real bank is touched. Their transactions are filling in your Testing budget’s Actual."; }).then(renderBank); return; }
     bankCall("session").then(function (r) {
@@ -5200,7 +5201,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         if (r && r.linked) return Promise.resolve(done(r)).then(renderBank);
         bankBusy = false;
         bankMsg = e.message === "bank_addon_needed" ? "Bank linking comes with Monerem + Bank Linking ($14/month) or the Annual plan. See below." :
-                  e.message === "too_many_accounts" ? "You can link up to 2 accounts. Unlink one first to add a different one." :
+                  e.message === "too_many_accounts" ? "You’ve linked as many accounts as your plan allows. Unlink one first to add a different one." :
                   netErr(e) ? "The connection dropped before your bank finished linking, so nothing was linked. Check your signal (Wi-Fi helps), then tap <b>Link a bank</b> to try again." :
                   "Couldn’t link your bank (" + esc(e.message) + "). Please try again.";
         renderBank();

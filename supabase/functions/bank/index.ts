@@ -23,6 +23,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const MAX_ACCOUNTS = 2;             // per member: keeps every plan profitable (each linked account costs up to $3.30 a month)
+const MAX_ACCOUNTS_BETA = 1;        // gift-code beta testers (no paid bank plan): one account, to keep the beta's cost down
 /* Bank checks. Bank linking (Beta) comes with two plans: Monerem + Bank ($14/month) and Annual ($99/year).
    The $9/month plan has no bank linking. Gift codes and admins also get it.
    Balance: ONCE a day per account (10c each), the first time the member opens Monerem that day (a "day" runs
@@ -228,7 +229,9 @@ Deno.serve(async (req) => {
     // Bank linking: on the Plus ($14/month) and Annual plans, with a gift code, and for admins
     const { data: bm } = await admin.from("members").select("plan,bank_status,bank_period_end,stripe_customer_id").eq("user_id", user.id).maybeSingle();
     const gift = !!bm && (bm.bank_status === "active" || bm.bank_status === "trialing") && (!bm.bank_period_end || new Date(bm.bank_period_end) > new Date());
-    const addon = ADMINS.includes(String(user.email || "").toLowerCase()) || gift || bm?.plan === "plus" || bm?.plan === "annual";
+    const isAdmin = ADMINS.includes(String(user.email || "").toLowerCase()), paidBank = bm?.plan === "plus" || bm?.plan === "annual";
+    const addon = isAdmin || gift || paidBank;
+    const maxAccts = gift && !isAdmin && !paidBank ? MAX_ACCOUNTS_BETA : MAX_ACCOUNTS;   // beta testers on a gift: 1; everyone else: 2
     // which plan the app should offer: "plus" (switch $9 -> $14) when they pay monthly, otherwise "choose"
     const offer = addon ? null : (bm?.plan === "monthly" && bm?.stripe_customer_id ? "plus" : "choose");
     const reply = (b: Any, status = 200) => json({ ...b, addon, plan: bm?.plan || null, offer }, status);
@@ -240,7 +243,7 @@ Deno.serve(async (req) => {
     if ((action === "session" || action === "relink" || action === "save") && !addon) return reply({ error: "bank_addon_needed" }, 402);
     if (action === "session") {
       const { count } = await admin.from("bank_accounts").select("id", { count: "exact", head: true }).eq("user_id", user.id).neq("status", "disconnected");
-      if ((count || 0) >= MAX_ACCOUNTS) return json({ error: "too_many_accounts" }, 409);
+      if ((count || 0) >= maxAccts) return json({ error: "too_many_accounts", max: maxAccts }, 409);
       const customer = await customerFor(user);
       const s = await stripe.financialConnections.sessions.create({
         account_holder: { type: "customer", customer },
@@ -285,7 +288,7 @@ Deno.serve(async (req) => {
       const { data: have } = await admin.from("bank_accounts").select("id,institution,last4,subcategory").eq("user_id", user.id).not("status", "in", "(disconnected,replaced)");
       const same = (h: Any, a: Any) => { const c = cleanAccount(a); return h.id === a.id || (!!c.last4 && h.institution === c.institution && h.last4 === c.last4 && (h.subcategory || "") === (c.subcategory || "")); };
       const others = (have || []).filter((h: Any) => !accounts.some((a: Any) => same(h, a))).length;
-      const room = Math.max(0, MAX_ACCOUNTS - others);
+      const room = Math.max(0, maxAccts - others);
       const dropped = accounts.slice(room);
       accounts = accounts.slice(0, room);
       for (const a of dropped) { try { await stripe.financialConnections.accounts.disconnect(a.id); } catch { /* already off */ } }   // never billed for
@@ -298,7 +301,7 @@ Deno.serve(async (req) => {
         if (c.last4) await admin.from("bank_accounts").update({ status: "replaced", updated_at: new Date().toISOString() })
           .eq("user_id", user.id).neq("id", a.id).eq("institution", c.institution).eq("last4", c.last4).eq("subcategory", c.subcategory || "").neq("status", "active");
       }
-      return reply({ linked: accounts.length, dropped: dropped.length, max: MAX_ACCOUNTS, ...(await sync(user.id, true, false, tzS)) });
+      return reply({ linked: accounts.length, dropped: dropped.length, max: maxAccts, ...(await sync(user.id, true, false, tzS)) });
     }
 
     // 2b. spending history for "Build it from my spending history": what the bank already sent (about the last 4 months).
