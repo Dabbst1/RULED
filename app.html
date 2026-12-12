@@ -1454,9 +1454,9 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 @media(max-width:640px){.pvarow{grid-template-columns:1fr auto}.pvatrack{grid-column:1/-1;grid-row:2}}
 :root[data-theme="dark"] .pvaline,:root[data-theme="dark"] .pvakey .k-line{background:#E6EDFB}
 .safeask{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.25)}.safeask label{display:block;font-weight:700;margin-bottom:6px}
-.safeaskrow{display:flex;gap:8px;max-width:420px}.safeaskin{flex:1;display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.95);border-radius:10px;padding:0 10px}.safeaskin i{font-style:normal;color:#51638f}
-.safeaskin input{flex:1;border:0;background:transparent;font-size:16px;padding:9px 2px;color:#0B1F4D;outline:none;min-width:0}
-.safeask button{border:0;border-radius:10px;padding:0 16px;font-weight:700;background:#fff;color:#1d4ed8;cursor:pointer;font-family:inherit}
+.safeaskrow{display:flex;gap:8px;max-width:420px;min-width:0}.safeaskin{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.95);border-radius:10px;padding:0 10px}.safeaskin i{font-style:normal;color:#51638f}
+.safeaskin:focus-within{box-shadow:0 0 0 3px rgba(147,197,253,.9)}.safeaskin input:focus,.safeaskin input:focus-visible{outline:none!important;box-shadow:none!important;border:0!important;background:transparent!important}.safeaskin input{flex:1;width:100%;border:0;background:transparent;font-size:16px;padding:9px 2px;color:#0B1F4D;outline:none;min-width:0}
+.safeask button{flex:0 0 auto;border:0;border-radius:10px;padding:0 16px;font-weight:700;background:#fff;color:#1d4ed8;cursor:pointer;font-family:inherit}
 .safeans{margin:8px 0 0;font-size:15px;line-height:1.45}.safe .safeans b{display:inline;font-size:14px;line-height:1.4;font-weight:700;padding:1px 8px;border-radius:999px;margin-right:4px}.safe .safeans b.yes{background:#dcfce7;color:#14532d}.safe .safeans b.tight{background:#fef3c7;color:#78350f}.safe .safeans b.no{background:#fee2e2;color:#7f1d1d}
 .spendlist{margin-top:10px}.spendlist>summary{cursor:pointer;list-style-position:outside;margin:6px 0;font-size:18px}.spendlist>summary::marker{color:var(--muted)}
 #planTip .typedln{align-items:center}#planTip .typedln span{flex:1}
