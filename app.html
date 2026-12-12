@@ -11318,7 +11318,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }
     if (SD && SD.inc > 0 && typeof SD.safe === "number" && !isNaN(SD.safe)) saveSafeSnap(SD);
     var NY = newNav();   // Testing budget: every alert lives in one "Needs you" list
-    if (testWs()) { drawHomeMine(v, SD, net, m, al); return; }
+    if (custOn()) { drawHomeMine(v, SD, net, m, al); return; }
     if (!NY) h += deadBanner(bankData && bankData.accounts, false) + heldBanner(false);
     if (SD && SD.inc > 0) h += safeHtml(SD); else
     h += '<div class="cards"><div class="stat"><small>Planned take-home pay</small><b>' + m(v && v.D7) + "</b>" + al(homeActV && homeActV.D7) + '</div>' +
@@ -11405,7 +11405,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return h;
   }
   document.addEventListener("click", function (e) {
-    var b = e.target.closest && e.target.closest("[data-myv],[data-myvf],[data-myvp],[data-myvc],[data-myvd]"); if (!b || !testWs() || !$("homeBody").contains(b)) return;
+    var b = e.target.closest && e.target.closest("[data-myv],[data-myvf],[data-myvp],[data-myvc],[data-myvd]"); if (!b || !custOn() || !$("homeBody").contains(b)) return;
     var V = myView(), y = window.scrollY, tog = function (L, k) { var i = L.indexOf(k); if (i >= 0) L.splice(i, 1); else L.push(k); };
     if (b.hasAttribute("data-myv")) { viewOpen = !viewOpen; openTool(); if (!viewOpen) window.scrollTo(0, 0); return; }
     if (b.hasAttribute("data-myvf")) { var f = VIEW_FOCUS.filter(function (x) { return x.k === b.getAttribute("data-myvf"); })[0]; V = { focus: f.k, pages: f.pages.slice(), cards: f.cards.slice(), detail: f.detail }; }
@@ -11669,14 +11669,15 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function viewPut(v) { try { localStorage.setItem(VIEW_KEY, JSON.stringify(v)); } catch (e) {} }
   var PAGE_OF = { "monthly-budget": "budget", "yearly-projection": "annual", "bills": "bills", "calendar": "calendar", "savings": "savings", "debt": "debt", "bank": "bank", "money": "tools", "receipts": "tools" };
+  function custOn() { return testWs() || (typeof betaUser !== "undefined" && betaUser); }   // Customize: Testing budget + gift-code beta testers (not regular members yet)
   function pageOn(id) {   // is this page turned on? (pages not in the list, like Home, Account and My categories, always are)
-    if (!testWs()) return true;
+    if (!custOn()) return true;
     var v = myView();
     if (id === "goals") return v.pages.indexOf("savings") >= 0 || v.pages.indexOf("debt") >= 0;   // the Goals hub leads into Savings and Debt
     return !PAGE_OF[id] || v.pages.indexOf(PAGE_OF[id]) >= 0;
   }
-  function cardOn(k) { return !testWs() || myView().cards.indexOf(k) >= 0; }
-  function detailLv() { if (!testWs()) return "standard"; var d = myView().detail; return d === "simple" || d === "detailed" ? d : "standard"; }
+  function cardOn(k) { return !custOn() || myView().cards.indexOf(k) >= 0; }
+  function detailLv() { if (!custOn()) return "standard"; var d = myView().detail; return d === "simple" || d === "detailed" ? d : "standard"; }
   function detailHides(gid) { var g = NAV_GROUPS.filter(function (x) { return x.id === gid; })[0]; return !!g && gid !== "home" && gid !== "more" && !g.tools.some(function (id) { return id !== "setup" && navOk(id); }); }
   function homeLite() { return detailLv() !== "detailed"; }
   function sdOn() { return true; }   // Goals → Savings and Debt as separate pages, no step templates: live for every member   // Home shows only "Am I okay?"; the rest lives in its own tab: live for every member
