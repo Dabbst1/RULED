@@ -1559,6 +1559,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 .ny .nyt{flex:1 1 auto;min-width:0;font-weight:600;font-size:15px;line-height:1.3}
 .ny .nyt span{display:block;font-weight:400;font-size:13px;color:var(--muted);margin-top:2px}
 .ny .nyi .linkbtn{flex:0 0 auto}
+.ny .svpick{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 12px 22px}
 .ny .nyck{padding:0 0 12px 22px}.ny .nyck ol{margin:0 0 10px;padding-left:18px}.ny .nyck li{margin:4px 0}
 .ny .nyempty{font-weight:600;color:#15803D;padding:2px 0}
 .ny .nyfoot{margin-top:10px;font-size:13.5px;color:var(--muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -4772,7 +4773,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
      same day always gives the same ones, and new ones keep showing up as days go by. */
   var FB_ACCTS = [
     { id: "fk_chk", institution: "Fake Test Bank", name: "Everyday Checking", last4: "0001", category: "cash", subcategory: "checking", start: 240000 },
-    { id: "fk_card", institution: "Fake Test Bank", name: "Rewards Visa", last4: "0002", category: "credit", subcategory: "credit_card", start: -81233 }
+    { id: "fk_card", institution: "Fake Test Bank", name: "Rewards Visa", last4: "0002", category: "credit", subcategory: "credit_card", start: -81233 },
+    { id: "fk_sav", institution: "Fake Test Bank", name: "High-Yield Savings", last4: "0003", category: "cash", subcategory: "savings", start: 235017 }
   ];
   function fkKey() { return "monerem-fakebank:" + (typeof session !== "undefined" && session && session.user ? session.user.id : "dev"); }
   function fkState() { try { var x = JSON.parse(localStorage.getItem(fkKey()) || "null"); if (x && x.linked) return x; } catch (e) {} return null; }
@@ -4785,7 +4787,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function fkFrom() { var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 4); return iso(d); }
   // every fake transaction from `from` through today: { id, account, cents (money out negative), description, date, status }
-  function fkTx(from) {
+  function fkTx(from, svFrom) {
     var out = [], today = iso(new Date()), cardBill = {};
     var add = function (day, acct, key, cents, desc) {
       var k = iso(day);
@@ -4824,11 +4826,18 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (dom === 11 || dom === 26) add(day, "fk_card", "amzn", -(1899 + Math.floor(r("am") * 4000)), "AMAZON MKTPL*2K4L19");
       if (dom === 21) add(day, "fk_card", "tgt", -(4200 + Math.floor(r("tg") * 3000)), "TARGET 00012345");
       if (dom === 27) add(day, "fk_card", "refund", 2399, "AMAZON MKTPLACE REFUND");
+      // the savings account (only from the day it was linked, so earlier months never change): a transfer in each payday,
+      // interest at the end of the month, and money taken back out on the 10th
+      if (svFrom && k >= svFrom) {
+        if (k === svFrom || wk % 14 === 0) { add(day, "fk_chk", "tosav", -20000, "ONLINE TRANSFER TO SAV ••0003"); add(day, "fk_sav", "fromchk", 20000, "ONLINE TRANSFER FROM CHK ••0001"); }
+        if (k === svFrom || dom === 10) { add(day, "fk_sav", "tochk", -7500, "ONLINE TRANSFER TO CHK ••0001"); add(day, "fk_chk", "fromsav", 7500, "ONLINE TRANSFER FROM SAV ••0003"); }
+        if (dom === 28) add(day, "fk_sav", "int", 137, "INTEREST PAYMENT");
+      }
     });
     return out;
   }
   function fkView(st) {
-    var all = fkTx(st.from), now = new Date().toISOString(), on = function (id) { return st.accts && st.accts[id]; };
+    var all = fkTx(st.from, st.svFrom), now = new Date().toISOString(), on = function (id) { return st.accts && st.accts[id]; };
     var accounts = FB_ACCTS.filter(function (a) { return on(a.id); }).map(function (a) {
       var posted = (st.base && typeof st.base[a.id] === "number") ? st.base[a.id] : a.start, pend = 0;
       all.forEach(function (t) { if (t.account !== a.id) return; if (t.status === "pending") pend += t.cents; else posted += t.cents; });
@@ -4848,7 +4857,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (action === "history") {   // read-only: works even before the fake bank is linked
         var from = fkFrom(), A = FB_ACCTS.filter(function (a) { return !st || st.accts[a.id]; });
         return { accounts: A.map(function (a) { return { id: a.id, institution: a.institution, name: a.name, last4: a.last4, card: a.category === "credit", linked: from }; }),
-          tx: fkTx(from).filter(function (t) { return A.some(function (a) { return a.id === t.account; }); }).map(function (t) { return { account: t.account, cents: t.cents, description: t.description, date: t.date }; }) };
+          tx: fkTx(from, st && st.svFrom).filter(function (t) { return A.some(function (a) { return a.id === t.account; }); }).map(function (t) { return { account: t.account, cents: t.cents, description: t.description, date: t.date }; }) };
       }
       if (action === "session" || action === "save" || action === "relink") {   // "linking" adds both fake accounts (or turns one back on)
         if (!st) {   // balances on the day of linking look like a real account (checking about $1,850, card about $1,240 owed); after that they move with each transaction
@@ -4857,7 +4866,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
           st.base.fk_chk = 185037 - (sum.fk_chk || 0); st.base.fk_card = -124018 - (sum.fk_card || 0);
         }
         FB_ACCTS.forEach(function (a) { if (!st.accts[a.id] || st.accts[a.id] !== "active") st.accts[a.id] = "active"; });
-        fkPut(st); var v = fkView(st); v.linked = FB_ACCTS.length; v.dropped = 0; v.max = 2; return v;
+        if (!st.svFrom) {   // the savings account starts the day it's linked, at about $2,350.17
+          st.svFrom = iso(new Date()); var ss = 0; fkTx(st.from, st.svFrom).forEach(function (t) { if (t.account === "fk_sav") ss += t.cents; }); st.base.fk_sav = 235017 - ss;
+        }
+        fkPut(st); var v = fkView(st); v.linked = FB_ACCTS.length; v.dropped = 0; v.max = FB_ACCTS.length; return v;
       }
       if (!st) return { accounts: [], review: [], loading: false, refreshing: false, addon: true, plan: "annual", offer: null, fake: true };
       if (action === "mark") { (extra.ids || []).forEach(function (id) { st.marks[id] = extra.state === "imported" ? "i" : "s"; }); fkPut(st); return { ok: true }; }
@@ -5153,7 +5165,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var v = $("bankView"), A = bankData.accounts || [], R = bankData.review || [], h = "";
       h += '<h1>Bank accounts<span class="betab">Beta</span></h1><p class="sub">Optional. Monerem works fully without a bank: what you log with <b>+ Log</b> is your Actual, to the cent. Linking is read-only, so Monerem can never move money.</p>';
       h += '<p class="sub bnote betaonly"><b>Bank linking is in beta.</b> Banks don’t always send everything right away or the same way, so check what comes in against your bank’s app. If something looks off, you can unlink anytime and keep logging by hand.</p>';
-      if (testWs()) h += '<p class="bmsg"><b>Testing budget: fake bank.</b> Everything here is made-up data from “Fake Test Bank” (checking ••0001 and a Visa ••0002): paychecks, weekly rent, bills, card spending, a store Monerem doesn’t know, a refund, a pending charge and two same-day same-amount buys. No real bank is touched. Unlink both to start over.</p>';
+      if (testWs()) h += '<p class="bmsg"><b>Testing budget: fake bank.</b> Everything here is made-up data from “Fake Test Bank” (checking ••0001, a Visa ••0002 and a savings account ••0003): paychecks, weekly rent, bills, card spending, a store Monerem doesn’t know, a refund, a pending charge, two same-day same-amount buys, and money moved to and from savings. No real bank is touched. Unlink them all to start over.</p>';
       if (bankMsg) h += '<p class="bmsg">' + bankMsg + "</p>";
       if (bankData.addon === false) {   // bank linking is a paid add-on: show the offer (and keep anything already linked readable)
         h += addonPanel(A.length > 0);
@@ -5169,11 +5181,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       h += '<div class="panel"><div class="bhead"><h2>Linked accounts</h2><span>' + (bankData.addon === false ? "" : '<button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "+ Link another") + "</button>") + "</span></div>";
       h += A.map(function (a) {
         var b = a.balance || {}, bal = b.kind === "credit" ? (b.owed !== null && b.owed !== undefined ? money.format(b.owed) + " owed" : "—") : (b.current !== null && b.current !== undefined ? money.format(b.current) : "—");
-        var nCash = A.filter(function (x) { return (x.balance || {}).kind === "cash"; }).length, av = b.kind === "cash" ? availNow(a, nCash) : null;
+        var nCash = A.filter(isCashChk).length, av = b.kind === "cash" ? availNow(a, nCash) : null;
         if (av) bal = money.format(av.v);   // what your bank's app shows as available: pending money already counted as spent
         var sub = av ? "available" : "";
         var errs = b.tx_err || b.bal_err ? '<br><span class="bdead">' + esc(a.institution || "Your bank") + " didn’t take the last check: " + esc(b.tx_err || b.bal_err) + "</span>" : "";
-        return '<div class="bacct"><div><b>' + esc(a.name || "Account") + (a.last4 ? " ••" + esc(a.last4) : "") + "</b><small>" + esc(a.institution || "") + (a.subcategory ? " · " + esc(String(a.subcategory).replace(/_/g, " ")) : "") + (a.category === "credit" ? " · on your Debt tab" : "") + (a.status && a.status !== "active" ? ' · <span class="bdead">' + (a.status === "inactive" ? "not sharing — sign in again" : esc(a.status)) + "</span>" : "") + "</small></div>" +
+        return '<div class="bacct"><div><b>' + esc(a.name || "Account") + (a.last4 ? " ••" + esc(a.last4) : "") + "</b><small>" + esc(a.institution || "") + (a.subcategory ? " · " + esc(String(a.subcategory).replace(/_/g, " ")) : "") + (isSavAcct(a) ? " · counted in your Savings tab, not your budget" : "") + (a.category === "credit" ? " · on your Debt tab" : "") + (a.status && a.status !== "active" ? ' · <span class="bdead">' + (a.status === "inactive" ? "not sharing — sign in again" : esc(a.status)) + "</span>" : "") + "</small></div>" +
           '<div class="bbal"><b>' + bal + "</b><small>" + (sub ? sub + " · " : "") + (bankData && bankData.refreshing ? "checking with " + esc(a.institution || "your bank") + "…" : (a.balance_at ? "as of " + new Date(a.balance_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "") + (a.balance && a.balance.tx_at ? '<br><span class="btxat">transactions checked ' + new Date(a.balance.tx_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + "</span>" : "")) + errs + "</small></div>" +
           '<span class="bbtns">' + (a.status === "inactive" ? '<button type="button" class="sm brelink" data-bank="relink" data-id="' + esc(a.id) + '"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "Reconnect") + "</button> " : "") +
           '<button type="button" class="sm" data-bank="unlink" data-id="' + esc(a.id) + '" data-name="' + esc((a.name || "this account") + (a.last4 ? " ••" + a.last4 : "")) + '">Unlink</button></span></div>';
@@ -5842,16 +5854,55 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   /* add new bank transactions to Actual without asking */
   // accounts whose transactions go into your budget automatically (you OK'd them, or they were linked before this check existed)
   var acctOk = null, bankHeld = {};
+  /* ---------- a linked savings account ----------
+     Its balance is what's really saved. Its transactions never touch the budget (moving your own money isn't income or
+     spending): they're kept on record, money moved in from checking is put toward a fund, and money taken out asks
+     which fund it came from. svFrom: the day Monerem started watching each savings account (older history never asks). */
+  var svFrom = {};
+  var SV_WHY = "on record only · savings account (counted in Savings, not your budget)";
+  function isSavAcct(x) { return !!x && /savings|money_market|cd/i.test(String(x.subcategory || "")); }
+  function savAccts() { return ((bankData && bankData.accounts) || []).filter(function (x) { return x.status !== "disconnected" && isSavAcct(x); }); }
+  function savAcctIds() { var o = {}; savAccts().forEach(function (x) { o[x.id] = x; }); return o; }
+  function isCashChk(x) { return !!x && (x.balance || {}).kind === "cash" && !isSavAcct(x); }   // checking-type money you spend from
+  function savBal(x) { var b = (x && x.balance) || {}, v = typeof b.available === "number" ? b.available : b.current; return typeof v === "number" ? v : null; }
+  function savTotal() { var A = savAccts(), t = 0, have = false; A.forEach(function (x) { var v = savBal(x); if (v !== null) { t += v; have = true; } }); return have ? Math.round(t * 100) / 100 : null; }
+  function savLbl(x) { return (x && x.name ? x.name : "Savings") + (x && x.last4 ? " ••" + x.last4 : ""); }
+  // older savings history is kept on record; only what happens after Monerem started watching asks you anything
+  function svWatch() { var ch = false; savAccts().forEach(function (x) { if (!svFrom[x.id]) { svFrom[x.id] = iso(new Date()); ch = true; } }); if (ch) acctOkSave(); }
+  // money that already went into the budget from a savings account (before this was built): this month's comes back out
+  // and stays on record only. Closed months are final and never change.
+  function savFix() {
+    var S = savAcctIds(), cur = monthKeyOf(new Date());
+    if (!Object.keys(S).length) return Promise.resolve();
+    var L = spend.filter(function (e) { return e.src === "bank" && S[e.acct] && !e.sv && e.key === cur && !e.pend && (e.kind === "in" || e.kind === "ex" || e.kind === "none"); });
+    if (!L.length) return Promise.resolve();
+    var copies = L.map(function (e) { return Object.assign({}, e, { kind: "skip", cat: "", sv: 1, why: SV_WHY, ate: undefined, unsorted: undefined }); });
+    var inBudget = L.filter(function (e) { return e.kind === "in" || e.kind === "ex"; }), loose = L.filter(function (e) { return e.kind === "none"; });
+    spend = spend.filter(function (e) { return loose.indexOf(e) < 0; });
+    return (inBudget.length ? removeEntries(inBudget) : Promise.resolve()).then(function () { copies.forEach(function (c) { spendPut(c); }); return spendSave(); });
+  }
+  // a transfer out of checking with the same amount landing in savings (within 3 days): it's money you saved
+  function savMatch() {
+    var S = savAcctIds(); if (!Object.keys(S).length) return;
+    var ins = spend.filter(function (e) { return e.sv && (e.dir || "out") === "in"; });
+    spend.forEach(function (e) {
+      if (e.src !== "bank" || S[e.acct] || !(e.kind === "none" || e.unsorted) || (e.dir || "out") !== "out" || e.toSav) return;
+      var m = ins.filter(function (x) { return Math.abs(x.a - e.a) < 0.005 && Math.abs(parseD(x.d) - parseD(e.d)) <= 3 * 864e5; })[0];
+      if (m) e.toSav = m.id;
+    });
+  }
+  function savWhy(e) { var m = e && e.toSav ? spendFind(e.toSav) : null; return m ? "Moved to your savings (" + savLbl(savAcctIds()[m.acct]) + "). Pick the savings fund it’s for, and Monerem remembers next time." : ""; }
   function acctOkLoad() {
     if (acctOk) return Promise.resolve(acctOk);
     return Promise.all([loadSaved("bankseen"), spendLoad()]).then(function (a) {
+      svFrom = (a[0] && a[0].__sv && typeof a[0].__sv === "object") ? a[0].__sv : {};
       if (a[0] && Array.isArray(a[0].__ok)) { acctOk = a[0].__ok; return acctOk; }
       var ids = {}; spend.forEach(function (e) { if (e.acct) ids[e.acct] = 1; });   // first time: every account that's already been bringing transactions
       ((bankData && bankData.accounts) || []).forEach(function (x) { if (spend.some(function (e) { return e.acct === x.id; })) ids[x.id] = 1; });
       acctOk = Object.keys(ids); acctOkSave(); return acctOk;
     }).catch(function () { acctOk = []; return acctOk; });
   }
-  function acctOkSave() { return doSave("bankseen", { __ok: acctOk || [] }); }
+  function acctOkSave() { return doSave("bankseen", { __ok: acctOk || [], __sv: svFrom || {} }); }
   function heldSummary(id) {
     var L = bankHeld[id] || [], cur = monthKeyOf(new Date()), now = L.filter(function (t) { return monthKeyOf(txDay(t)) === cur; });
     var out = now.filter(function (t) { return t.amount < 0; }).reduce(function (z, t) { return z - t.amount; }, 0), inn = now.filter(function (t) { return t.amount > 0; }).reduce(function (z, t) { return z + t.amount; }, 0);
@@ -5927,18 +5978,28 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function autoImport(list, full) {
     if (autoBusy) return autoBusy;
     try { flushSave(); } catch (e) {}
-    var settled = { posted: [], voided: [], touched: [] };
+    var settled = { posted: [], voided: [], touched: [] }, svDone = [];
     // pending purchases count right away; when they post (or the bank drops them) settlePending fixes the amount
     var fresh = (list || []).filter(function (t) { return t && t.id && t.status !== "void" && typeof t.amount === "number"; });
-    autoBusy = Promise.all([spendLoad(), rcLoad(), acctOkLoad()]).then(function () { return settlePending(list, full); }).then(function (S) {
+    var SV = {};
+    autoBusy = Promise.all([spendLoad(), rcLoad(), acctOkLoad()]).then(function () { SV = savAcctIds(); svWatch(); return savFix(); }).then(function () { return settlePending(list, full); }).then(function (S) {
       settled = S;
+      // a savings account's transactions never touch the budget: posted ones are kept on record (pending ones wait until they post)
+      fresh = fresh.filter(function (t) {
+        if (!t.account || !SV[t.account]) return true;
+        if (t.status === "pending" || spendFind(t.id)) return false;
+        var d = txDay(t);
+        if (t.dup_of && spendFind(t.dup_of)) { var tw = spendFind(t.dup_of); tw.old = tw.id; tw.id = t.id; tw.acct = t.account; svDone.push(t.id); return false; }
+        spendPut({ id: t.id, d: iso(d), s: cleanStore(t.description).slice(0, 60), raw: String(t.description || "").slice(0, 80), dir: t.amount > 0 ? "in" : "out", a: Math.abs(t.amount), key: monthKeyOf(d), col: d.getDate() <= 15 ? 0 : 1, src: "bank", acct: t.account, kind: "skip", cat: "", sv: 1, why: SV_WHY });
+        svDone.push(t.id); return false;
+      });
       fresh = fresh.filter(function (t) { var e = spendFind(t.id); return !e || e.kind === "none"; });
       // an account you just linked: its transactions wait for your OK before they touch your budget
       if (acctOk) {
         var reconn = {}; fresh.forEach(function (t) { if (t.dup_of) reconn[t.account] = 1; });   // a reconnected account (same transactions coming back): already yours
         Object.keys(reconn).forEach(function (a) { if (acctOk.indexOf(a) < 0) { acctOk.push(a); acctOkSave(); } });
         bankHeld = {};
-        fresh = fresh.filter(function (t) { if (!t.account || acctOk.indexOf(t.account) >= 0) return true; (bankHeld[t.account] = bankHeld[t.account] || []).push(t); return false; });
+        fresh = fresh.filter(function (t) { if (!t.account || acctOk.indexOf(t.account) >= 0 || SV[t.account]) return true; (bankHeld[t.account] = bankHeld[t.account] || []).push(t); return false; });
       }
       var months = {};
       fresh.forEach(function (t) { var k = monthKeyOf(txDay(t)); (months[k] = months[k] || []).push(t); });
@@ -5986,15 +6047,17 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         if (!added.length) return;
         return settlePending(list, full).then(function (S2) { settled.posted = settled.posted.concat(S2.posted); settled.voided = settled.voided.concat(S2.voided); settled.touched = settled.touched.concat(S2.touched); });
       }).then(function () {
+        savMatch();
         var jobs = [spendSave()];
         // pending ones stay on the bank's list so we see them post; posted ones are done
         var done = added.filter(function (id) { var e = spendFind(id); return !(e && e.pend); }).concat(settled.posted);
         if (done.length) jobs.push(bankCall("mark", { ids: done, state: "imported" }).catch(function () {}));
-        skipped = skipped.concat(settled.voided);
+        skipped = skipped.concat(settled.voided).concat(svDone);
         if (skipped.length) jobs.push(bankCall("mark", { ids: skipped, state: "skipped" }).catch(function () {}));
         return Promise.all(jobs);
       }).then(function () {
-        if (bankData && bankData.review) bankData.review = bankData.review.filter(function (t) { return added.indexOf(t.id) < 0 && skipped.indexOf(t.id) < 0; });
+        if (bankData && bankData.review) bankData.review = bankData.review.filter(function (t) { return added.indexOf(t.id) < 0 && skipped.indexOf(t.id) < 0 && !SV[t.account]; });
+        if (svDone.length && tool && (tool.type === "home" || tool.id === "savings")) openTool();
         refreshOpenMonth(touched.concat(settled.touched));
         if (added.length || settled.touched.length) { budgetAlert(); if (tool && tool.type === "home") openTool(); }
         return { added: added.length - matched.length, matched: matched.length, skipped: skipped.length, waiting: waiting };
@@ -6448,7 +6511,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function reconCalc0() {
     if (!bankData) return Promise.resolve(null);
     var accts = (bankData.accounts || []).filter(function (a) { return a.status !== "disconnected"; });
-    var cash = accts.filter(function (a) { return (a.balance || {}).kind === "cash"; }), credit = {}, cashIds = {};
+    var cash = accts.filter(isCashChk), credit = {}, cashIds = {};   // a savings account isn't money you spend from
     accts.forEach(function (a) { if ((a.balance || {}).kind === "credit" || a.category === "credit") credit[a.id] = 1; });
     cash.forEach(function (a) { cashIds[a.id] = 1; });
     var avail = 0, cur = 0, have = false;
@@ -6635,7 +6698,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var act = c.addrs.reduce(function (t, ad) { return t + (typeof st.doc["a:" + ad] === "number" ? st.doc["a:" + ad] : 0); }, 0);
       var rec = spend.filter(function (e) { return e.key === key && e.kind === "ex" && nk(e.cat) === nk(cat); }).reduce(function (t, e) { return t + e.a; }, 0);
       var already = Math.abs(Math.round((act - rec) * 100) / 100 - a) < 0.01;
-      var cashAcct = ((bankData && bankData.accounts) || []).filter(function (x) { return x.status !== "disconnected" && (x.balance || {}).kind === "cash"; })[0];
+      var cashAcct = ((bankData && bankData.accounts) || []).filter(function (x) { return x.status !== "disconnected" && isCashChk(x); })[0];
       spend.push({ id: "lost-" + Date.now().toString(36), d: iso(d), s: nm.slice(0, 60), raw: nm.slice(0, 80), dir: "out", a: a, key: key, col: col, src: "bank", acct: cashAcct ? cashAcct.id : "", kind: "ex", cat: c.name, restored: true });
       var save = already ? Promise.resolve() : (rcApply(st, c.name, col, a, 1) === null ? Promise.reject(new Error("no cell")) : (delete st.doc.__filled, doSave(st.key, st.doc)));
       return save.then(spendSave).then(function () { refreshOpenMonth([key]); return { cat: c.name, already: already }; });
@@ -6744,7 +6807,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   // month by month: where Monerem said each month ended, and where your bank actually was
   function niDrift(R) {
     var accts = (bankData.accounts || []).filter(function (a) { return a.status !== "disconnected"; }), cashIds = {}, credit = {};
-    accts.forEach(function (a) { if ((a.balance || {}).kind === "credit" || a.category === "credit") credit[a.id] = 1; else if ((a.balance || {}).kind === "cash") cashIds[a.id] = 1; });
+    accts.forEach(function (a) { if ((a.balance || {}).kind === "credit" || a.category === "credit") credit[a.id] = 1; else if (isCashChk(a)) cashIds[a.id] = 1; });
     var isCash = function (e) { return e.src === "bank" && (cashIds[e.acct] || (!e.acct && !Object.keys(credit).length)) && !(e.kind === "skip" && goneByBank(e)); };
     var flowOf = function (e) { return (e.kind === "in" || (e.dir === "in" && e.kind !== "ex")) ? e.a : -e.a; };
     var keys = spend.filter(isCash).map(bankKey).filter(Boolean).sort(); if (!keys.length) return Promise.resolve([]);
@@ -6938,6 +7001,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }).catch(function () {});
   }
   function spendPanel(C) {
+    savMatch();
     var keys = {}; spend.forEach(function (e) { keys[e.key] = 1; });
     var cur = monthKeyOf(new Date()); keys[cur] = 1;
     var list = Object.keys(keys).sort().reverse(); if (!spendMonth || !keys[spendMonth]) spendMonth = cur;
@@ -6968,7 +7032,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var row = function (e) {
       var d = parseD(e.d);
       return '<div class="srow' + (e.kind === "none" || e.unsorted ? " wait" : e.kind === "skip" ? " off" : "") + '"><span class="sd">' + d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + "</span>" +
-        '<span class="ss"><b title="' + esc(e.raw || e.s) + '">' + esc(e.s) + "</b><small>" + (HOLD.test(String(e.raw || "") + " " + String(e.s || "")) ? (holdName(e), heldNow(e) ? "Your bank is holding this deposit for now; it counts as income and will show as released when your bank lets it go · " : "Your bank held this deposit at first; it’s been released · ") : e.raw && nk(e.raw) !== nk(e.s) ? esc(e.raw) + " · " : "") + (e.src === "receipt" ? "Receipt" : e.src === "manual" ? "Logged by you" : e.was ? (e.was === "receipt" ? "Receipt" : "Logged by you") + ", matched to your bank" : "Bank") + (e.pend ? " · pending, counted now" : "") + (e.restored ? " · put back in the record by you" : "") + (e.kind === "skip" ? (goneByBank(e) ? " · canceled by the bank, taken back out" : /^hold released/.test(e.why || "") ? " · " + esc(e.why) : " · not counted in your budget") : e.unsorted ? ' · <b class="bdead">counted in ' + esc(e.cat) + " until you pick where it goes</b>" : e.kind === "none" ? (e.fixedBack || e.wasCat || e.want ? ' · <b class="bdead">' + esc(e.why || "pick a category to add it") + "</b>" : " · pick a category to add it") : e.fromHold ? " · " + esc(e.why || "released from a hold") : e.auto ? " · added automatically" : "") + (e.mv && (e.kind === "ex" || e.kind === "in") ? (e.key === spendMonth ? ' · <b class="stgood">came out in ' + keyMonth(bankKey(e)) + ", counted in " + keyMonth(e.key) + "</b>" : ' · <b class="stgood">counted in ' + keyMonth(e.key) + "’s budget</b>") : "") + (e.kind === "ex" && e.off ? ' <em class="offtag">Not in plan' + (e.why === "nothing planned" ? "" : ": closest match" + (e.want ? " (" + esc(e.want) + " isn’t in your budget)" : "")) + "</em>" : "") + "</small></span>" +
+        '<span class="ss"><b title="' + esc(e.raw || e.s) + '">' + esc(e.s) + "</b><small>" + (HOLD.test(String(e.raw || "") + " " + String(e.s || "")) ? (holdName(e), heldNow(e) ? "Your bank is holding this deposit for now; it counts as income and will show as released when your bank lets it go · " : "Your bank held this deposit at first; it’s been released · ") : e.raw && nk(e.raw) !== nk(e.s) ? esc(e.raw) + " · " : "") + (e.src === "receipt" ? "Receipt" : e.src === "manual" ? "Logged by you" : e.was ? (e.was === "receipt" ? "Receipt" : "Logged by you") + ", matched to your bank" : "Bank") + (e.pend ? " · pending, counted now" : "") + (e.restored ? " · put back in the record by you" : "") + (e.kind === "skip" ? (goneByBank(e) ? " · canceled by the bank, taken back out" : /^hold released/.test(e.why || "") ? " · " + esc(e.why) : e.sv ? " · savings account: counted in your Savings tab, not your budget" : " · not counted in your budget") : e.unsorted ? ' · <b class="bdead">' + (e.toSav ? esc(savWhy(e)) + " Until then it’s counted in " + esc(e.cat) + "." : "counted in " + esc(e.cat) + " until you pick where it goes") + "</b>" : e.kind === "none" ? (e.fixedBack || e.wasCat || e.want || e.toSav ? ' · <b class="bdead">' + esc((e.toSav && savWhy(e)) || e.why || "pick a category to add it") + "</b>" : " · pick a category to add it") : e.fromHold ? " · " + esc(e.why || "released from a hold") : e.auto ? " · added automatically" : "") + (e.mv && (e.kind === "ex" || e.kind === "in") ? (e.key === spendMonth ? ' · <b class="stgood">came out in ' + keyMonth(bankKey(e)) + ", counted in " + keyMonth(e.key) + "</b>" : ' · <b class="stgood">counted in ' + keyMonth(e.key) + "’s budget</b>") : "") + (e.kind === "ex" && e.off ? ' <em class="offtag">Not in plan' + (e.why === "nothing planned" ? "" : ": closest match" + (e.want ? " (" + esc(e.want) + " isn’t in your budget)" : "")) + "</em>" : "") + "</small></span>" +
         '<span class="sa ' + (e.kind === "in" ? "in" : "") + '">' + (e.dir === "in" || (e.kind === "in" && e.auto === false) ? "+" : "") + money.format(e.a) + "</span>" +
         '<span class="sc"><select data-spend="' + esc(e.id) + '" aria-label="Category for ' + esc(e.s) + '">' + opts(e) + "</select>" + moPick(e) + "</span></div>" + dupAsk(e) + unmatchHtml(e);
     };
@@ -7526,19 +7590,25 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function savFunds() { return goals.filter(function (g) { return g.kind === "save"; }); }
   var savEta = function (g) { var left = Math.max(0, (+g.target || 0) - (+g.current || 0)); if (!(g.target > 0)) return null; return etaMonths(left, goalMonthly(g)); };
   function renderSavings() {
-    var v = $("savingsView"), F = savFunds();
+    var v = $("savingsView"), F = savFunds(), SA = savAccts(), bankTot = SA.length ? savTotal() : null;
     var h = '<h1>Savings</h1><p class="sub">Every fund you’re building, what’s in it, what goes in each month, and when each one is full.</p>';
     if (!F.length) {
-      v.innerHTML = h + '<div class="panel"><h2>No savings goals yet</h2><p class="sub">Start in Goals: pick <b>Save for something</b> (an emergency fund, a rainy day fund, health savings…). It shows up here with its own line in the chart.</p><p><button type="button" class="btn" data-gotool="goals">Set a savings goal</button></p></div>' + (SP ? savePlanHtml() : "");
+      v.innerHTML = h + '<div class="panel"><h2>No savings goals yet</h2><p class="sub">' + (bankTot !== null ? "Your savings account (" + esc(SA.map(savLbl).join(", ")) + ") has <b>" + money.format(bankTot) + "</b>. Give it funds so you know what each dollar is for. " : "") + 'Start in Goals: pick <b>Save for something</b> (an emergency fund, a rainy day fund, health savings…). It shows up here with its own line in the chart.</p><p><button type="button" class="btn" data-gotool="goals">Set a savings goal</button></p></div>' + (SP ? savePlanHtml() : "");
       return;
     }
     var tot = F.reduce(function (t, g) { return t + (+g.current || 0); }, 0), mon = F.reduce(function (t, g) { return t + goalMonthly(g); }, 0);
     var left = F.reduce(function (t, g) { return t + Math.max(0, (+g.target || 0) - (+g.current || 0)); }, 0);
     var SIM = savSim(F, savPlan.extra), last = SIM.last; savEta = function (g) { var x = SIM.full[g.id]; return x === undefined ? null : x; };
-    h += '<div class="cards"><div class="stat"><small>Total saved</small><b>' + money.format(tot) + "</b></div>" +
+    h += '<div class="cards"><div class="stat"><small>Total saved</small><b>' + money.format(bankTot !== null ? bankTot : tot) + "</b>" + (bankTot !== null ? '<small style="font-weight:500">in ' + esc(SA.map(savLbl).join(", ")) + "</small>" : "") + "</div>" +
       '<div class="stat"><small>Going in each month</small><b id="sMon">' + money.format(mon + savPlan.extra) + '</b><small style="font-weight:500" id="sMonSub">' + (savPlan.extra ? money.format(mon) + " planned + " + money.format(savPlan.extra) + " extra" : "planned in your budget") + "</small></div>" +
       '<div class="stat"><small>Still to go</small><b>' + money.format(left) + "</b></div>" +
       '<div class="stat"><small>Every goal reached by</small><b id="sLast">' + (left <= 0 ? "Done" : last === null ? "—" : monYr(last)) + '</b><small style="font-weight:500" id="sLastSub">' + (left <= 0 ? "" : last === null ? "not at this rate yet" : durTxt(last)) + "</small></div></div>";
+    if (bankTot !== null) {   // what's really in the savings account vs what your funds say they hold, to the cent
+      var gap = Math.round((bankTot - tot) * 100) / 100;
+      h += '<div class="panel svbank"><h2>Your savings account</h2><p class="sub" style="margin:0">' + (Math.abs(gap) < 0.005 ? "<b>All " + money.format(bankTot) + " is in a fund.</b> Your funds match your bank to the cent." :
+        gap > 0 ? "<b>" + money.format(gap) + " isn’t in a fund yet.</b> Your bank has " + money.format(bankTot) + "; your funds hold " + money.format(tot) + ". To give it a home, tap <b>Log money in</b> on a fund and pick <b>Another account</b>." :
+        "<b>Your funds add up to " + money.format(-gap) + " more than your savings account has.</b> Your bank has " + money.format(bankTot) + "; your funds hold " + money.format(tot) + ". Some money may still be in checking, or it was taken out. When money leaves savings, Monerem asks which fund it came from.") + "</p></div>";
+    }
     var smax = Math.max(savSlideMax(F), Math.ceil((savPlan.extra || 0) / 100) * 100), oNames = SIM.order.map(function (id) { return esc(goalById(id).name); });
     h += '<div class="panel"><h2>Your fill-up plan</h2>' +
       '<div class="dplan"><label>Extra each month, on top of your budget’s plan<input id="sExtra" inputmode="decimal" value="' + (savPlan.extra ? money.format(savPlan.extra) : "") + '" placeholder="$0.00"></label>' +
@@ -7560,6 +7630,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
           '<td class="act"><button type="button" class="sm" data-supd="' + g.id + '">Update</button><button type="button" class="sm" data-slog="' + g.id + '">Log money in</button></td></tr>';
         var X = g.ext || [];
         if (X.length) row += '<tr class="dpnote"><td colspan="6"><span><b>' + money.format(X.reduce(function (t, x) { return t + x.a; }, 0)) + " put in from another account</b>: " + X.slice().sort(function (p, q) { return p.d < q.d ? 1 : -1; }).slice(0, 8).map(function (x) { return money.format(x.a) + " on " + dayLbl(x.d) + (x.who ? " by " + esc(x.who) : "") + ' <button type="button" class="linkbtn dpundo" data-sxundo="' + g.id + '" data-x="' + esc(x.id) + '">Undo</button>'; }).join(", ") + " (not in your budget)</span></td></tr>";
+        var WD = g.wd || [];
+        if (WD.length) row += '<tr class="dpnote"><td colspan="6"><span><b>' + money.format(Math.round(WD.reduce(function (t, x) { return t + x.a; }, 0) * 100) / 100) + " taken out of savings</b>: " + WD.slice().sort(function (p, q) { return p.d < q.d ? 1 : -1; }).slice(0, 8).map(function (x) { return money.format(x.a) + " on " + dayLbl(x.d); }).join(", ") + "</span></td></tr>";
         if (g.id === savEditing) row += '<tr class="dpnote"><td colspan="6"><div class="dedwrap">' + savFormHtml(g) + "</div></td></tr>";
         if (g.id === savLogging) row += '<tr class="dpnote"><td colspan="6">' + savLogHtml(g) + "</td></tr>";
         return row;
@@ -7735,6 +7807,23 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (g.kind === "save" && nk(oldName) !== nk(g.name)) { g.base = g.current; g.fromBudget = 0; syncSaveGoals().then(function (c) { if (c) renderGoals(); }); }
   });
   function goalById(id) { return goals.filter(function (g) { return g.id === id; })[0]; }
+  // money taken out of a linked savings account (since Monerem started watching it) that hasn't been matched to a fund yet
+  function savAsks() {
+    var S = savAcctIds();
+    return spend.filter(function (e) { return e.sv && S[e.acct] && (e.dir || "out") === "out" && !e.svDone && svFrom[e.acct] && e.d >= svFrom[e.acct]; }).sort(function (a, b) { return a.d < b.d ? -1 : 1; });
+  }
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest && ev.target.closest("[data-svwd]"); if (!b) return;
+    var e = spendFind(b.getAttribute("data-svwd")), gid = b.getAttribute("data-fund"); if (!e || e.svDone) return;
+    b.disabled = true;
+    var g = gid ? goalById(gid) : null;
+    if (g) { g.base = Math.round(((+g.base || 0) - e.a) * 100) / 100; g.current = Math.round((g.base + (+g.fromBudget || 0)) * 100) / 100; (g.wd = g.wd || []).push({ a: e.a, d: e.d, id: e.id }); saveGoals(); }
+    e.svDone = g ? g.id : "none";
+    spendSave().then(function () {
+      toast(g ? "<b>" + esc(g.name) + " updated</b><br>" + money.format(e.a) + " came out of it. It now has " + money.format(g.current) + "." : "<b>Got it</b><br>That " + money.format(e.a) + " wasn’t from a fund.");
+      if (tool && (tool.type === "home" || tool.id === "savings")) openTool();
+    });
+  });
   function addStep(id) {
     var inp = document.querySelector('input[data-stepin="' + id + '"]'), g = goalById(id), t = inp && inp.value.trim().slice(0, 120);
     if (!g || !t || g.steps.length >= 40) return;
@@ -9293,6 +9382,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function hFromBank() {
     if (hist.busy) return; hist.busy = true; hist.msg = "Reading what your bank sent…"; drawWizard();
     bankCall("history").then(function (r) {
+      var SVh = savAcctIds(); if (r && Array.isArray(r.tx)) r.tx = r.tx.filter(function (t) { return !SVh[t.account]; });   // moving money to and from savings isn't spending or income
       hist.busy = false; hist.tx = []; hist.first = {}; hist.last = {}; hist.src = "bank";
       var acc = {}, today = iso(new Date());
       (r.accounts || []).forEach(function (a) { acc[a.id] = a; });
@@ -11066,6 +11156,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (soon.length > show.length) L.push(nyItem("warn", (soon.length - show.length) + " more bills due soon", "", '<button type="button" class="linkbtn" data-gotool="bills">See all</button>'));
     if (debtLoaded && Object.keys(debtState.linkWait || {}).length) L.push(nyItem("warn", "A linked card needs matching", "Tell Monerem which of your debts it is, so it isn’t counted twice.", '<button type="button" class="linkbtn" data-gotool="debt">Match</button>'));
     if (debtLoaded) { var dq = dpAsks().length; if (dq) L.push(nyItem("warn", dq + (dq === 1 ? " payment needs" : " payments need") + " a debt", "Pick which debt it paid, and Monerem remembers next time.", '<button type="button" class="linkbtn" data-gotool="debt">Pick</button>')); }
+    if (goalsLoaded && savFunds().length) {
+      var SF = savFunds();
+      savAsks().slice(0, 3).forEach(function (e) {
+        var it = nyItem("warn", money.format(e.a) + " left your savings", "On " + dayLbl(e.d) + ". Which fund did it come out of?");
+        it.after = '<div class="svpick">' + SF.map(function (g) { return '<button type="button" class="sm" data-svwd="' + esc(e.id) + '" data-fund="' + esc(g.id) + '">' + esc(g.name) + "</button>"; }).join("") + '<button type="button" class="sm" data-svwd="' + esc(e.id) + '" data-fund="">Not from a fund</button></div>';
+        L.push(it);
+      });
+    }
     if (navOk("bank")) {
       var wait = spend.filter(function (e) { return e.kind === "none" || e.unsorted; }).length;
       if (wait) L.push(nyItem("warn", wait + (wait === 1 ? " transaction needs" : " transactions need") + " a category", "Pick one and Monerem remembers it next time.", '<button type="button" class="linkbtn" data-gotool="bank">Sort</button>'));
@@ -11363,7 +11461,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var A = (bankData && bankData.accounts || []).filter(function (a) { return a.status !== "disconnected"; });
     var h = '<div class="panel bkc"><h2>Bank</h2>';
     if (!A.length) return h + '<p class="sub">No bank linked yet.' + (testWs() ? " In the Testing budget, linking adds a fake bank so you can try it." : "") + "</p>" + (pageOn("bank") ? '<p style="margin-top:10px"><button class="btn" data-go="bank">Link a bank</button></p>' : "") + "</div>";
-    var nCash = A.filter(function (x) { return (x.balance || {}).kind === "cash"; }).length;
+    var nCash = A.filter(isCashChk).length;
     h += A.map(function (a) {
       var b = a.balance || {}, av = b.kind === "cash" ? availNow(a, nCash) : null;
       var bal = b.kind === "credit" ? (typeof b.owed === "number" ? money.format(b.owed) + " owed" : "—") : av ? money.format(av.v) : typeof b.current === "number" ? money.format(b.current) : "—";
