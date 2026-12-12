@@ -1648,6 +1648,17 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 .mlbadge{align-self:start;border-radius:99px;font-size:12px;font-weight:700;padding:3px 10px;white-space:nowrap}
 .mlmeta{grid-column:1/-1;font-size:12.5px;color:var(--muted)}
 :root[data-theme="dark"] .mlrow,:root[data-theme="dark"] .mlchips button{background:var(--card,#111a2e)}
+/* Testing budget: personal greeting + daily money quote on Home */
+.mquote{position:relative;margin:0 0 16px;padding:16px 18px 14px 20px;border-radius:16px;border:1px solid #C9DAF8;background:linear-gradient(135deg,#F4F8FF,#E6EFFF);box-shadow:0 4px 14px rgba(29,78,216,.08);overflow:hidden}
+.mquote::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:linear-gradient(180deg,#1D4ED8,#3B6FF0)}
+.mquote small{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#1D4ED8;margin-bottom:6px}
+.mquote p{margin:0;font-size:17px;line-height:1.45;font-weight:600;color:#0B1F4D}
+.mquote .qby{display:block;margin-top:6px;font-size:13px;font-weight:500;color:#3F5586}
+.hname{color:var(--blue)}
+.addname{font:600 13px/1 inherit;font-family:inherit;color:var(--blue);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+:root[data-theme="dark"] .mquote{background:linear-gradient(135deg,#121B2E,#16213A);border-color:#2B3A5A;box-shadow:none}
+:root[data-theme="dark"] .mquote small{color:#8AAEFF}:root[data-theme="dark"] .mquote p{color:#E6EDFB}:root[data-theme="dark"] .mquote .qby{color:#B8C6E3}
+:root[data-theme="dark"] .hname,:root[data-theme="dark"] .addname{color:#8AAEFF}
 </style>
 </head>
 <body>
@@ -10944,10 +10955,69 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         return res.json();
       }).then(function (j) { return j.values; });
   }
+
+  /* ---------- Testing budget: greet the member by name + a positive money quote that changes every day ---------- */
+  var MONEY_QUOTES = [
+    "Every dollar you plan is a dollar that works for you.",
+    "You don’t have to be perfect with money. You just have to keep showing up.",
+    "A budget isn’t a cage. It’s permission to spend on what matters.",
+    "Small, steady steps beat big, rushed leaps.",
+    "Knowing your numbers is the first step to changing them.",
+    "Today’s choices are tomorrow’s breathing room.",
+    "Progress counts, even when it’s slow.",
+    "You’re not behind. You’re building.",
+    "Money is a tool. You get to decide what it builds.",
+    "Paying yourself first is a promise to your future self.",
+    "Every bill paid on time is a win worth noticing.",
+    "Peace of mind is the best thing a budget can buy.",
+    "One honest look at your spending can change a whole year.",
+    "Saving a little is still saving.",
+    "You can’t control every cost, but you can control your plan.",
+    "Debt shrinks one payment at a time. Keep going.",
+    "A plan made today saves a scramble tomorrow.",
+    "The goal isn’t to spend nothing. It’s to spend on purpose.",
+    "Your money habits are being built right now, and they can be good ones.",
+    "Clarity beats guessing, every single time.",
+    "Every emergency fund starts with one dollar.",
+    "You’re allowed to enjoy money and still be smart with it.",
+    "Ahead is a place you can get to, and you’re on the way.",
+    "Tracking isn’t about guilt. It’s about knowing.",
+    "A good month starts with a clear plan.",
+    "Little wins add up to big freedom.",
+    "Spend like you mean it. Save like you mean it.",
+    "The best time to start was earlier. The next best time is today.",
+    "Your future self is cheering for what you do today.",
+    "Being careful with money is a form of self-respect.",
+    "Consistency turns small amounts into real security.",
+    "You decide where your money goes, not the other way around.",
+    "A cushion in the bank is calm in your life.",
+    "Every mistake with money is a lesson, not a life sentence.",
+    "Plan for the bills, then breathe easy with the rest.",
+    "Wealth is built in quiet, ordinary days like this one.",
+    "Know what’s coming, and nothing catches you off guard.",
+    "Steady beats flashy when it comes to money.",
+    "You’re doing better than you think. Keep checking in.",
+    "Choosing what matters most makes every dollar go further."
+  ];
+  function dailyQuote() {
+    var d = new Date(), start = new Date(d.getFullYear(), 0, 1), day = Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - start) / 864e5);
+    return MONEY_QUOTES[(day + d.getFullYear() * 7) % MONEY_QUOTES.length];   // the same quote all day, a new one tomorrow
+  }
+  function firstName() { var n = displayName(currentUser()).trim(); return n ? n.split(/\s+/)[0] : ""; }
+  function greetWord() { var h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; }
+  function setGreeting() {
+    var h1 = $("homeView").querySelector("h1"); if (!h1) return;
+    if (!testWs()) { h1.textContent = "Welcome back"; return; }
+    var fn = firstName();
+    h1.innerHTML = fn ? greetWord() + ', <span class="hname">' + esc(fn) + "</span>" : greetWord() + ' <button type="button" class="addname" id="addName">Add your name</button>';
+    var b = $("addName"); if (b) b.addEventListener("click", function () { tool = TOOLS.filter(function (t) { return t.id === "account"; })[0]; navPush("account"); makeTabs(); openTool(); setTimeout(function () { var i = $("acName"); if (i) i.focus(); }, 60); });
+  }
+  function quoteHtml() { return testWs() ? '<div class="mquote" role="note"><small>Today’s money thought</small><p>' + esc(dailyQuote()) + "</p></div>" : ""; }
   var homeRef = null, homeDoc = null;
   function renderHome(mine) {
     homeCmp = null; homeActV = null; homeRef = null; homeDoc = null;
     var d = new Date(), key = "monthly-budget:" + d.getFullYear() + "-" + pad(d.getMonth() + 1), Lref = null, srcDoc = null;
+    setGreeting();
     $("homeSub").textContent = "Here’s where things stand for " + MONTHS[d.getMonth()] + ".";
     $("homeBody").innerHTML = '<p class="sub">Loading…</p>';
     loadBills().then(loadGoals).then(loadSetup).then(loadGrowth).then(loadDebts).then(function () { return spendLoad().catch(function () {}); }).then(function () {
@@ -11354,7 +11424,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }
     if (!LITE) h += homeNetWorth();
     if (!LITE) h += '<div class="panel"><h2>Your tools</h2><p style="display:flex;gap:8px;flex-wrap:wrap"><button class="linkbtn" data-go="monthly-budget">Monthly budget</button><button class="linkbtn" data-go="yearly-projection">Annual budget</button><button class="linkbtn" data-go="calendar">Calendar</button><button class="linkbtn" data-gotool="money" data-sub="paycheck">Paycheck</button><button class="linkbtn" data-gotool="money" data-sub="afford">Can I afford it?</button><button class="linkbtn" data-gotool="money" data-sub="subs">Subscriptions</button><button class="linkbtn" data-gotool="money" data-sub="reports">Reports</button><button class="linkbtn" data-go="receipts">Receipts</button><button class="linkbtn" data-go="setup">Change my categories</button></p></div>';
-    $("homeBody").innerHTML = h;
+    $("homeBody").innerHTML = quoteHtml() + h;
     if (NY) fillNeedsWarn();
     $("logFab").hidden = !!$("homeBody").querySelector(".safe");   // the blue card has its own Log button
   }
@@ -11385,7 +11455,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (cardOn("toolsc")) { var T = [["monthly-budget", "Monthly budget"], ["yearly-projection", "Annual budget"], ["calendar", "Calendar"], ["savings", "Savings"], ["debt", "Debt"], ["bank", "Bank"], ["money", "Tools"]].filter(function (x) { return navOk(x[0]); }); if (T.length) { h += '<div class="panel"><h2>Shortcuts</h2><p style="display:flex;gap:8px;flex-wrap:wrap">' + T.map(function (x) { return '<button class="linkbtn" data-go="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</p></div>"; any = true; } }
     if (!any) h += '<div class="panel"><p class="sub">Nothing is turned on for Home yet. Tap <b>Customize</b> above and pick what you want to see.</p></div>';
     h += installCard();
-    $("homeBody").innerHTML = h;
+    $("homeBody").innerHTML = quoteHtml() + h;
     if ($("needsYou")) fillNeedsWarn();
     $("logFab").hidden = !!$("homeBody").querySelector(".safe") || (V.focus === "bank" || V.focus === "save");   // the blue card has its own Log button; bank-only and save-only views don't log by hand
   }
