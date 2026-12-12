@@ -1648,7 +1648,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 .mlbadge{align-self:start;border-radius:99px;font-size:12px;font-weight:700;padding:3px 10px;white-space:nowrap}
 .mlmeta{grid-column:1/-1;font-size:12.5px;color:var(--muted)}
 :root[data-theme="dark"] .mlrow,:root[data-theme="dark"] .mlchips button{background:var(--card,#111a2e)}
-/* Testing budget: personal greeting + daily money quote on Home */
+/* Home: personal greeting + daily money quote on Home */
 .mquote{position:relative;margin:0 0 16px;padding:16px 18px 14px 20px;border-radius:16px;border:1px solid #C9DAF8;background:linear-gradient(135deg,#F4F8FF,#E6EFFF);box-shadow:0 4px 14px rgba(29,78,216,.08);overflow:hidden}
 .mquote::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:linear-gradient(180deg,#1D4ED8,#3B6FF0)}
 .mquote small{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#1D4ED8;margin-bottom:6px}
@@ -6077,7 +6077,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return autoBusy;
   }
   function budgetAlert() {
-    if (testWs() && !pageOn("monthly-budget") && !cardOn("needs")) return;   // Make it yours: no budget pop-ups for someone who turned the budget off
+    if (custOn() && !pageOn("monthly-budget") && !cardOn("needs")) return;   // Make it yours: no budget pop-ups for someone who turned the budget off
     var n = new Date(), mk = n.getFullYear() + "-" + pad(n.getMonth() + 1);
     monthWarnings(n.getFullYear(), n.getMonth()).then(function (W) {
       var fresh = W.filter(function (w) { var k = "monerem-warned:" + mk + ":" + nk(w.name) + ":" + w.k; try { if (localStorage.getItem(k)) return false; localStorage.setItem(k, "1"); } catch (e) {} return true; });
@@ -10956,7 +10956,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       }).then(function (j) { return j.values; });
   }
 
-  /* ---------- Testing budget: greet the member by name + a positive money quote that changes every day ---------- */
+  /* ---------- Home: greet the member by name + a positive money quote that changes every day ---------- */
   var MONEY_QUOTES = [
     "Every dollar you plan is a dollar that works for you.",
     "You don’t have to be perfect with money. You just have to keep showing up.",
@@ -11007,12 +11007,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function greetWord() { var h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; }
   function setGreeting() {
     var h1 = $("homeView").querySelector("h1"); if (!h1) return;
-    if (!testWs()) { h1.textContent = "Welcome back"; return; }
     var fn = firstName();
     h1.innerHTML = fn ? greetWord() + ', <span class="hname">' + esc(fn) + "</span>" : greetWord() + ' <button type="button" class="addname" id="addName">Add your name</button>';
     var b = $("addName"); if (b) b.addEventListener("click", function () { tool = TOOLS.filter(function (t) { return t.id === "account"; })[0]; navPush("account"); makeTabs(); openTool(); setTimeout(function () { var i = $("acName"); if (i) i.focus(); }, 60); });
   }
-  function quoteHtml() { return testWs() ? '<div class="mquote" role="note"><small>Today’s money thought</small><p>' + esc(dailyQuote()) + "</p></div>" : ""; }
+  function quoteHtml() { return '<div class="mquote" role="note"><small>Today’s money thought</small><p>' + esc(dailyQuote()) + "</p></div>"; }
   var homeRef = null, homeDoc = null;
   function renderHome(mine) {
     homeCmp = null; homeActV = null; homeRef = null; homeDoc = null;
@@ -11021,7 +11020,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     $("homeSub").textContent = "Here’s where things stand for " + MONTHS[d.getMonth()] + ".";
     $("homeBody").innerHTML = '<p class="sub">Loading…</p>';
     loadBills().then(loadGoals).then(loadSetup).then(loadGrowth).then(loadDebts).then(function () { return spendLoad().catch(function () {}); }).then(function () {
-      if (testWs() && cardOn("bankcard") && !(bankData && (bankData.accounts || []).length)) return bankCall("list").then(function (d) { if (d && (d.accounts || []).length) bankData = d; }).catch(function () {});
+      if (custOn() && cardOn("bankcard") && !(bankData && (bankData.accounts || []).length)) return bankCall("list").then(function (d) { if (d && (d.accounts || []).length) bankData = d; }).catch(function () {});
     }).then(function () { return carryFor(d.getFullYear(), d.getMonth()).catch(function () {}); }).then(function () { return loadSaved(key); }).then(function (saved) {
       return fetch("monthly-budget.layout.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (Lm) {
         Lref = Lm;
@@ -11719,7 +11718,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   var VIEW_CARDS = [["safe", "Safe to spend"], ["glance", "Month at a glance"], ["needs", "Needs you"], ["saveadv", "Ways to save more"], ["bankcard", "Bank balances & activity"], ["debtcard", "Debt payoff"], ["where", "Where your money went"], ["pva", "Plan vs. actual"], ["goals", "Goals"], ["networth", "Net worth"], ["steps", "Getting started"], ["toolsc", "Shortcuts"]];
   var ALL_PAGES = VIEW_PAGES.map(function (x) { return x[0]; }), ALL_CARDS = VIEW_CARDS.map(function (x) { return x[0]; });
   var VIEW_FOCUS = [
-    { k: "everything", n: "Everything", s: "The full app, as it comes", pages: ALL_PAGES, cards: ["safe", "glance", "needs", "steps"], detail: "standard" },
+    { k: "everything", n: "Everything", s: "The full app, as it comes", pages: ALL_PAGES, cards: ["safe", "glance", "needs", "steps", "pva", "goals", "networth", "toolsc"], detail: "standard" },
     { k: "spending", n: "Just track spending", s: "What came in, what went out, where it went", pages: ["bills", "bank"], cards: ["safe", "needs", "where"], detail: "simple" },
     { k: "save", n: "Save more", s: "Only savings, and how to save more", pages: ["savings"], cards: ["saveadv", "goals"], detail: "standard" },
     { k: "bank", n: "Just my bank", s: "Balances and transactions, nothing else", pages: ["bank"], cards: ["bankcard"], detail: "simple" },
@@ -11739,7 +11738,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function viewPut(v) { try { localStorage.setItem(VIEW_KEY, JSON.stringify(v)); } catch (e) {} }
   var PAGE_OF = { "monthly-budget": "budget", "yearly-projection": "annual", "bills": "bills", "calendar": "calendar", "savings": "savings", "debt": "debt", "bank": "bank", "money": "tools", "receipts": "tools" };
-  function custOn() { return testWs() || (typeof betaUser !== "undefined" && betaUser); }   // Customize: Testing budget + gift-code beta testers (not regular members yet)
+  function custOn() { return true; }   // Customize (Make Monerem yours): on for every member
   function pageOn(id) {   // is this page turned on? (pages not in the list, like Home, Account and My categories, always are)
     if (!custOn()) return true;
     var v = myView();
