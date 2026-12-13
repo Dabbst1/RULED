@@ -5855,12 +5855,12 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
      the posted charge as a brand-new transaction with a new ID. This finds that posted twin: same account, money moving the
      same way, same store, posted the same day or up to 7 days later, about the same amount (tips and gas holds change).
      One-for-one, oldest first, so two real same-day payments still both count. */
-  function pendTwin(e, taken) {
+  function pendTwin(e, taken, exact) {
     var nm = nk(cleanStore(e.raw || e.s)).slice(0, 6); if (!nm || !e.d) return null;
     var lim = parseD(e.d); lim.setDate(lim.getDate() + 7); var limS = iso(lim);
     return spend.filter(function (x) {
       return x !== e && x.src === "bank" && !x.pend && !x.fromPend && !taken[x.id] && x.kind !== "skip" && (x.acct || "") === (e.acct || "") && x.dir === e.dir &&
-        x.d >= e.d && x.d <= limS && Math.abs(x.a - e.a) <= Math.max(1, e.a * 0.25) && nk(cleanStore(x.raw || x.s)).slice(0, 6) === nm;
+        x.d >= e.d && x.d <= limS && (exact ? Math.abs(x.a - e.a) < 0.01 : Math.abs(x.a - e.a) <= Math.max(1, e.a * 0.25)) && nk(cleanStore(x.raw || x.s)).slice(0, 6) === nm;
     }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : Math.abs(a.a - e.a) - Math.abs(b.a - e.a); })[0] || null;
   }
   // taken out by the bank (canceled, or counted once under its posted twin): the clean-up passes must never bring these back
@@ -5885,7 +5885,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (t && t.status !== "void") {
       var na = typeof t.amount === "number" ? Math.round(Math.abs(t.amount) * 100) / 100 : e.a;
       if (t.status !== "pending") return { na: na, post: true };              // the bank posted it (same ID): it's posted, full stop
-      if (tw) return { twin: tw };                                              // pending 5+ days and posted under a new ID for the exact amount: one payment
+      if (tw) return { twin: tw };                                              // posted under a new ID for the exact amount, pending copy not canceled yet: one payment, right away
       return Math.abs(na - e.a) > 0.004 ? { na: na, post: false } : null;      // still pending at the bank: stays pending, however many days
     }
     if (tw) return { twin: tw };                                                // posted under a new ID: the same payment, one line
@@ -5932,8 +5932,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     spend.filter(function (e) { return e.pend && e.src === "bank"; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; }).forEach(function (e) {
       var t = byId[e.id], act = null, tw = null;
       if (!t || t.status === "void") { tw = pendTwin(e, taken); if (tw) taken[tw.id] = 1; }
-      else if (t.status === "pending" && now - (parseD(e.d) || new Date()).getTime() > 5 * 864e5) {   // a stale pending copy the bank never canceled
-        tw = pendTwin(e, taken); if (tw && Math.abs(tw.a - e.a) < 0.01) taken[tw.id] = 1; else tw = null;
+      else if (t.status === "pending") {   // the bank posted it under a NEW ID but hasn't canceled the pending copy yet: pair them right away
+        tw = pendTwin(e, taken, true); if (tw) taken[tw.id] = 1;   // exact to the cent only
       }
       act = pendAct(e, t, tw, !t || t.status === "void" ? comingTwin(e) : false, full, haveTruth, now);
       if (act) (months[e.key] = months[e.key] || []).push({ e: e, act: act });
@@ -8749,8 +8749,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       stIs(r && r.v, "canceled by the bank didn’t come out");
       r = pendAct(e(), { id: "p1", status: "void", amount: -20.1 }, { id: "p2", a: 20.1 }, false, true, true, now);
       stIs(r && r.twin, "posted under a NEW ID wasn’t kept as one line");
-      r = pendAct(e(6), { id: "p1", status: "pending", amount: -20.1 }, { id: "p2", a: 20.1 }, false, true, true, now);
-      stIs(r && r.twin, "a stale pending copy the bank never canceled wasn’t paired with its exact posted copy (would count twice)");
+      r = pendAct(e(1), { id: "p1", status: "pending", amount: -20.1 }, { id: "p2", a: 20.1 }, false, true, true, now);
+      stIs(r && r.twin, "posted under a new ID before the bank canceled the pending copy wasn’t paired right away (would count twice)");
       r = pendAct(e(30), null, null, false, true, false, now);
       stIs(r === null, "with no word from the bank, a pending charge was canceled on a guess");
       r = pendAct(e(2), null, null, false, true, true, now);
