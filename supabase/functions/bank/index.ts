@@ -29,7 +29,8 @@ const MAX_ACCOUNTS_BETA = 1;        // gift-code beta testers (no paid bank plan
    Balance: ONCE a day per account (10c each), the first time the member opens Monerem that day (a "day" runs
    5 AM to 5 AM in their own time zone). No backup checks, no Refresh button. Between checks the app adds every
    transaction since. Worst case per account: about $3.00 a month in balance checks.
-   Transactions: once in each of four windows a day (5-11 AM, 11 AM-5 PM, 5-11 PM, 11 PM-5 AM), plus Stripe's own daily update.
+   Transactions: as often as Stripe allows (it says when the next check can run: next_refresh_available_at), at most once
+   every 15 minutes per account, whenever the member has Monerem open, plus Stripe's own daily update.
    Stripe bills transactions per bank per month (30c), not per check, so these cost nothing extra.
    Members whose plan doesn't include it can still see, sort and unlink what's already here, but nothing new
    is asked of the bank, and Stripe's daily transaction updates are switched off for their accounts. */
@@ -97,6 +98,7 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
     if (prev.tx_new_at) upd.balance.tx_new_at = prev.tx_new_at;   // when new transactions last came in (kept between syncs)
     if (prev.bal_try_at) upd.balance.bal_try_at = prev.bal_try_at;
     if (prev.tx_win) upd.balance.tx_win = prev.tx_win;
+    if (prev.tx_ask_at) upd.balance.tx_ask_at = prev.tx_ask_at;
     if (prev.bal_day) upd.balance.bal_day = prev.bal_day;
     const win = windowKey(tzMin);
     const tr0 = acct.transaction_refresh;
@@ -105,9 +107,14 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
     if (acct.status === "active" && !(acct.subscriptions || []).includes("transactions")) {
       try { await stripe.financialConnections.accounts.subscribe(row.id, { features: ["transactions"] }); } catch { /* try again next time */ }
     }
-    // new transactions: once per window (four a day)
-    if (acct.status === "active" && tr0?.status !== "pending" && prev.tx_win !== win) {
-      upd.balance.tx_win = win;   // marked even if the bank refuses, so a refusal never turns into repeated asks
+    // new transactions: as soon as Stripe allows another check (it costs nothing extra: transactions are billed per month),
+    // never more than once every 15 minutes per account, so the bank is never pestered
+    const nra = tr0 ? tr0.next_refresh_available_at : undefined;
+    const nextOk = nra === undefined ? 0 : nra === null ? null : nra * 1000;   // null = Stripe says not now; missing = no limit given
+    const lastAsk = prev.tx_ask_at ? Date.parse(prev.tx_ask_at) : 0;
+    void win;
+    if (acct.status === "active" && tr0?.status !== "pending" && nextOk !== null && Date.now() >= nextOk && Date.now() - lastAsk >= 15 * 60000) {
+      upd.balance.tx_ask_at = new Date().toISOString();   // marked even if the bank refuses, so a refusal never turns into repeated asks
       try { await stripe.financialConnections.accounts.refresh(row.id, { features: ["transactions"] }); refreshing = true; upd.balance.tx_err = ""; }
       catch (err) { upd.balance.tx_err = String((err as Any)?.message || err).slice(0, 160); }   // shown on the Bank tab, so a refused check is never silent
     }
