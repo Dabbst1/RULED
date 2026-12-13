@@ -6616,6 +6616,47 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var hasCur = typeof b.current === "number", same = function (x) { return Math.abs(Math.round(x * 100) / 100 - feed) < 0.005; };
     // (either every pending one adds up, or the new ones do: a pending flag Monerem hasn't cleared yet can't block this)
     var allIn = hasCur && Math.abs(pendNet) >= 0.005 && same(b.current + pendNet) ? pendIds : hasCur && Math.abs(candNet) >= 0.005 && same(b.current + candNet) ? candIds : null;
+    /* Third proof, by the order things arrived: transactions that came in from the bank in the same sync as its balance
+       (or before it) can look "new" to Monerem even though that balance already includes them. Dec 13: Chase's balance
+       showed $389.41 on hold; $102.05 of those charges reached Monerem 7 seconds after the balance, so they were taken
+       off a second time. Walking the pending ones oldest-first, a batch is proven to be in the bank's number when
+       posted + everything pending up to that batch = available, to the cent. Only the bank's own numbers decide this. */
+    if (!allIn && hasCur) {
+      var addedOf = {};
+      ((bankData && bankData.settled) || []).concat((bankData && bankData.review) || []).forEach(function (t) { if (t && t.id && t.added) addedOf[t.id] = t.added; });
+      var P = [];
+      (spend || []).forEach(function (e) {
+        if (e.src !== "bank" || !e.pend || e.restored || (e.kind === "skip" && goneByBank(e))) return;
+        if (!(e.acct === a.id || (!e.acct && nCash === 1))) return;
+        var at = addedOf[e.id] || (e.fromPend && addedOf[e.fromPend]); if (!at) { P = null; return; }
+        if (!P) return;
+        var inn = e.kind === "in" || (e.dir === "in" && e.kind !== "ex");
+        P.push({ at: at, v: inn ? e.a : -e.a, k: seen[e.id] !== undefined ? e.id : e.fromPend && seen[e.fromPend] !== undefined ? e.fromPend : e.id });
+      });
+      if (P && P.length) {
+        P.sort(function (x, y) { return x.at < y.at ? -1 : x.at > y.at ? 1 : 0; });
+        var run = 0, ids = [];
+        for (var i = 0; i < P.length; i++) {
+          run += P[i].v; ids.push(P[i].k);
+          if (i + 1 < P.length && P[i + 1].at.slice(0, 19) === P[i].at.slice(0, 19)) continue;   // same sync: test the whole batch together
+          if (Math.abs(run) >= 0.005 && same(b.current + run)) allIn = ids.slice();
+        }
+      }
+    }
+    /* Backup when the numbers alone can't prove it (e.g. a held charge has since posted): a pending transaction that
+       reached Monerem no later than 2 minutes after the moment of the bank's balance came in the same check as that
+       balance, so the balance already counts it. It is never taken off again. */
+    if (!allIn && a.balance_at) {
+      var balT = Date.parse(a.balance_at), addOf2 = {};
+      ((bankData && bankData.settled) || []).concat((bankData && bankData.review) || []).forEach(function (t) { if (t && t.id && t.added) addOf2[t.id] = t.added; });
+      (spend || []).forEach(function (e) {
+        if (e.src !== "bank" || !e.pend || e.restored || (e.kind === "skip" && goneByBank(e))) return;
+        if (!(e.acct === a.id || (!e.acct && nCash === 1))) return;
+        var at = addOf2[e.id] || (e.fromPend && addOf2[e.fromPend]); if (!at || !(Date.parse(at) <= balT + 120000)) return;
+        var k1 = seen[e.id] !== undefined ? e.id : e.fromPend && seen[e.fromPend] !== undefined ? e.fromPend : e.id;
+        if (seen[k1] !== 1) { seen[k1] = 1; changed = true; }
+      });
+    }
     if (allIn) {
       allIn.forEach(function (id) { if (seen[id] !== 1) { seen[id] = 1; changed = true; } });
     }
