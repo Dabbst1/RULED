@@ -664,7 +664,8 @@ button,a,.tab,input,select,label,summary{touch-action:manipulation;-webkit-tap-h
 .svcgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}.svcgrid button,.tierbtn{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;text-align:left;cursor:pointer;font-family:inherit;color:var(--ink)}
 .svcgrid button b{display:block;font-size:14px}.svcgrid button small{display:block;font-size:12px;color:var(--muted);margin-top:3px}.svcgrid button:active,.tierbtn:active{border-color:var(--blue)}
 .tierlist{display:flex;flex-direction:column;gap:8px;margin:10px 0 14px}.tierbtn{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px}.tierbtn small{display:block;font-size:12px;color:var(--muted);font-weight:500}.tierbtn>b small{display:inline;margin-left:2px}
-.subother{margin-top:4px}.subday{margin:12px 0 4px}.subday .dfld{display:block}
+.subother{margin-top:4px}
+.custask{position:relative}.custask h2{margin-top:8px}.custask .x{position:absolute;top:10px;right:10px;border:0;background:none;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;padding:4px 8px}.custbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.custask ol{margin:8px 0 8px 20px;list-style:decimal}.subday{margin:12px 0 4px}.subday .dfld{display:block}
 :root[data-theme="dark"] .svcgrid button,:root[data-theme="dark"] .tierbtn,:root[data-theme="dark"] .subq{background:#16213A;border-color:#2B3A5A;color:var(--ink)}:root[data-theme="dark"] .suboff{background:#2A1D10;border-color:#7C4A16;color:var(--ink)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .svcgrid button,:root:not([data-theme="light"]) .tierbtn,:root:not([data-theme="light"]) .subq{background:#16213A;border-color:#2B3A5A;color:var(--ink)}:root:not([data-theme="light"]) .suboff{background:#2A1D10;border-color:#7C4A16;color:var(--ink)}}
 .subrow{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
@@ -1862,10 +1863,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     <p class="sub">Tell me what’s broken, what doesn’t match your bank, or what would make Monerem better. Every message is read.</p>
     <div class="panel" id="betaVidPanel" hidden><h2>Beta welcome video</h2><p class="sub">What to test and how to send feedback, in 50 seconds. Watch it again any time.</p>
       <video class="betainline" src="beta-welcome.mp4?v=2" poster="beta-welcome.jpg" controls playsinline preload="none"></video></div>
+    <div class="panel custask" id="custAskPanel" hidden><span class="tagb">New to test</span><h2>Make Monerem yours</h2><p class="sub">Monerem can look like your own budget: only the pages, Home cards and level of detail you want. Please try it for a day or two and tell me how it went.</p>
+      <ol class="glist"><li>On <b>Home</b>, tap <b>Customize</b> at the top.</li><li>Under <b>Start from</b>, pick the one closest to you: <i>Just track spending</i>, <i>Save more</i>, <i>Just my bank</i>, <i>Pay off debt</i>, <i>Every number</i>…</li><li>Turn tabs, pages and Home cards on or off until you see only what you want.</li><li>Try <b>Simple</b>, <b>Standard</b> and <b>Detailed</b> for the numbers.</li><li>Use Monerem that way for a day or two. You can change it back any time; nothing is lost.</li></ol>
+      <p class="sub"><b>Tell me:</b> Could you make it show only what you want? Was anything missing, hidden that shouldn’t be, or confusing? Which view did you end up with?</p>
+      <p class="custbtns"><button type="button" class="btn ghost" data-custask="try">Try it on Home</button><button type="button" class="btn" data-custask="send">Send feedback on this</button></p></div>
     <div class="panel acform"><h2>Send feedback</h2>
       <form id="fbForm">
         <label for="fbKind">What is it about?</label>
-        <select id="fbKind"><option value="bug">Something isn’t working</option><option value="numbers">A number doesn’t match my bank</option><option value="idea">An idea or a wish</option><option value="other">Something else</option></select>
+        <select id="fbKind"><option value="bug">Something isn’t working</option><option value="numbers">A number doesn’t match my bank</option><option value="custom">Making Monerem mine (Customize)</option><option value="idea">An idea or a wish</option><option value="other">Something else</option></select>
         <label for="fbText">What happened? <small id="fbWhere" class="sub"></small></label>
         <textarea id="fbText" rows="5" maxlength="4000" required placeholder="The more exact, the faster it gets fixed: which screen, what you expected, what you saw."></textarea>
         <button class="btn" type="submit">Send</button>
@@ -8291,8 +8296,20 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   /* ---------- admin: business tools (the "admin" server function checks you're an admin) ---------- */
   /* ---------- feedback (members) ---------- */
   var fbFrom = "";
-  var FB_KIND = { bug: "Something isn’t working", numbers: "A number doesn’t match my bank", idea: "Idea", other: "Something else" };
+  var FB_KIND = { bug: "Something isn’t working", numbers: "A number doesn’t match my bank", custom: "Making Monerem mine (Customize)", idea: "Idea", other: "Something else" };
+  var CUST_ASK = "monerem-custask";   // the ask to test Customize: "1" once they've sent that feedback or closed it on Home
+  function custAskOn() { var v = null; try { v = localStorage.getItem(CUST_ASK); } catch (e) {} return isBeta() && custOn() && !v; }
+  function custFeedback() { tool = TOOLS.filter(function (t) { return t.id === "feedback"; })[0]; navPush("feedback"); makeTabs(); openTool(); window.scrollTo(0, 0);
+    setTimeout(function () { var k = $("fbKind"), t = $("fbText"); if (k) k.value = "custom"; if (t) { t.placeholder = "Which view did you pick? Could you see only what you wanted? Anything missing, hidden that shouldn’t be, or confusing?"; t.focus(); t.scrollIntoView({ block: "center" }); } }, 150); }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-custask]"); if (!b) return;
+    var a = b.getAttribute("data-custask");
+    if (a === "send") { custFeedback(); return; }
+    if (a === "try") { viewOpen = true; tool = TOOLS.filter(function (t) { return t.id === "home"; })[0]; navPush("home"); makeTabs(); openTool(); window.scrollTo(0, 0); return; }
+    if (a === "close") { try { localStorage.setItem(CUST_ASK, "1"); } catch (x) {} var c = b.closest(".custask"); if (c) c.remove(); }
+  });
   function renderFeedback() {
+    $("custAskPanel").hidden = !(isBeta() && custOn());
     supa.from("gift_redemptions").select("code").limit(1).then(function (r) { $("betaVidPanel").hidden = !(r && r.data && r.data.length) && !isAdmin(); });
     $("fbWhere").textContent = fbFrom ? "(you came from " + fbFrom + ")" : "";
     supa.from("feedback").select("kind,message,status,created_at").order("created_at", { ascending: false }).limit(20).then(function (r) {
@@ -8309,6 +8326,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     supa.from("feedback").insert({ user_id: session.user.id, email: session.user.email, kind: $("fbKind").value, page: fbFrom || null, message: txt }).then(function (r) {
       btn.disabled = false;
       if (r.error) { $("fbMsg").textContent = "Couldn’t send it (" + r.error.message + "). Try again."; return; }
+      if ($("fbKind").value === "custom") { try { localStorage.setItem(CUST_ASK, "1"); } catch (x) {} }
       $("fbText").value = ""; $("fbMsg").textContent = "Thank you. It’s sent."; renderFeedback();
     });
   });
@@ -11787,7 +11805,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function viewBar() {
     var V = myView(), F = VIEW_FOCUS.filter(function (x) { return x.k === V.focus; })[0];
     var h = '<div class="dlv"><div class="dlvhd"><b>Your view: ' + (F ? F.n : "Your own mix") + "</b><span>" + (F ? F.s : V.pages.length + " pages · " + V.cards.length + " Home cards") + '</span></div><button type="button" class="btn ghost myvbtn" data-myv="toggle" aria-expanded="' + viewOpen + '">' + (viewOpen ? "Done" : "Customize") + "</button></div>";
-    if (!viewOpen) return h;
+    if (!viewOpen) return h + (custAskOn() ? '<div class="panel custask"><button type="button" class="x" data-custask="close" aria-label="Close">×</button><span class="tagb">New to test</span><h2>Make Monerem yours</h2><p class="sub">Tap <b>Customize</b> above, pick a view and turn on only what you want to see. Use it that way for a day or two, then tell me how it went.</p><p class="custbtns"><button type="button" class="btn ghost" data-myv="toggle">Customize now</button><button type="button" class="btn" data-custask="send">Send feedback</button></p></div>' : "");
     var chip = function (attr, k, n, on) { return '<button type="button" class="chip' + (on ? " on" : "") + '" aria-pressed="' + on + '" ' + attr + '="' + k + '">' + (on ? "✓ " : "") + esc(n) + "</button>"; };
     h += '<div class="panel myview"><h2>Make Monerem yours</h2><p class="sub">Show as little or as much as you want. Everything is still tracked to the cent behind the scenes, so you can change this any time without losing anything.</p>' +
       '<h3 class="wizh3">Start from</h3><div class="myvgrid">' + VIEW_FOCUS.map(function (f) { var on = V.focus === f.k; return '<button type="button" class="myvf' + (on ? " on" : "") + '" aria-pressed="' + on + '" data-myvf="' + f.k + '"><b>' + esc(f.n) + "</b><span>" + esc(f.s) + "</span></button>"; }).join("") + "</div>" +
@@ -11795,7 +11813,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       '<h3 class="wizh3">On your Home screen</h3><div class="chips">' + VIEW_CARDS.map(function (x) { return chip("data-myvc", x[0], x[1], V.cards.indexOf(x[0]) >= 0); }).join("") + "</div>" +
       '<h3 class="wizh3">How much detail in the numbers?</h3><div class="dlvseg" role="group" aria-label="How much detail">' + [["simple", "Simple"], ["standard", "Standard"], ["detailed", "Detailed"]].map(function (x) { return '<button type="button" data-myvd="' + x[0] + '" aria-pressed="' + (V.detail === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       '<p class="sub" style="margin-top:6px">' + (V.detail === "simple" ? "Simple: just what came in and what went out." : V.detail === "detailed" ? "Detailed: the math behind Safe to spend is open, plus Can I afford this?" : "Standard: the totals, with the math one tap away.") + "</p>" +
-      '<p style="margin-top:14px"><button type="button" class="btn" data-myv="toggle">Done</button></p></div>';
+      '<p style="margin-top:14px"><button type="button" class="btn" data-myv="toggle">Done</button></p>' + (isBeta() ? '<p class="sub" style="margin-top:10px">Beta tester? Tell me how this worked for you: <button type="button" class="linkbtn" data-custask="send">Send feedback on Customize</button></p>' : "") + "</div>";
     return h;
   }
   document.addEventListener("click", function (e) {
