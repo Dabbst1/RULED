@@ -468,6 +468,9 @@ tr.carryrow td{background:#F1FBF6}tr.carryrow .carrynm{font-weight:600;color:#0F
 .dscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}#debtView .dplan .seg{border:0;padding:0;background:none;box-shadow:none;border-radius:0}
 @media (max-width:700px){#debtView .cards{grid-template-columns:1fr 1fr}#debtView .cards .stat:last-child{grid-column:auto}#debtView .stat b{font-size:22px}
 .hb{grid-template-columns:1fr auto;row-gap:4px}.hb-t{grid-column:1/-1;grid-row:2}.dtable{min-width:520px}.dtable.cmp{min-width:0}.dtable.cmp th:nth-child(4),.dtable.cmp td:nth-child(4){display:none}.dtable th:nth-child(5),.dtable td:nth-child(5){display:none}.dplan input{width:100%}.dplan label{width:100%}}
+.bkopts{display:grid;grid-template-columns:1fr;gap:0;margin:10px 0 2px;border:1px solid var(--line,#D6E3F8);border-radius:12px;padding:4px 12px}
+.bkopts .chk{align-items:flex-start;padding:10px 0}.bkopts .chk:first-child{border-top:0}.bkopts .chk input{margin:1px 0 0;flex:0 0 20px}.bkopts .chk b{display:block;font-size:14px}.bkopts .chk small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+:root[data-theme="dark"] .bkopts{border-color:#2B3A5A}
 .admsel{height:40px;border:1px solid var(--line,#D6E3F8);border-radius:10px;padding:0 8px;font:inherit;font-size:14px;background:#fff;width:100%;max-width:100%;text-overflow:ellipsis}
 .dmiss{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#FFF7ED;font-size:14px}
 #debtView .dtable tr.dinc td{background:#FFFBF5}.dgoal{display:inline-block;font:700 11px/18px inherit;font-family:inherit;padding:0 7px;border-radius:99px;background:#E3ECFF;color:var(--blue);vertical-align:1px}
@@ -1796,6 +1799,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         <h4 class="admh4">Fill with sample data</h4>
         <div class="admlist">
           <div class="admitem"><span class="admctl"><button class="btn ghost" type="button" data-adm="samplegen">Load sample budget</button><select id="sampleKind" class="admsel" aria-label="Kind of sample"><option value="pos">Positive: money left over</option><option value="even">Break-even: just about zero</option><option value="neg">Negative: spent more than came in</option><option value="mix">Mixed: under in some, over in others</option></select><select id="sampleMonths" class="admsel" aria-label="How many months"><option value="1">This month</option><option value="3">Last 3 months</option><option value="6">Last 6 months</option></select></span><p class="sub">Plan and Actual fully filled out for every row, income included. Amounts change a little each time you load one.</p></div>
+          <div class="admitem" id="bankSampleItem"><span class="admctl"><button class="btn ghost" type="button" data-adm="banksample">Load bank sample</button><select id="bankKind" class="admsel" aria-label="Kind of bank sample"><option value="pos">Positive: everything works</option><option value="pick">Pick what goes wrong</option></select></span><div class="bkopts" id="bankOpts" hidden></div><p class="sub">Testing budget only. A fake bank and the budget it feeds, from the same numbers: Positive ends every month up, with a positive Safe to spend and the bank matching Monerem to the cent. Replaces your Testing budget’s months and bank history.</p></div>
           <div class="admitem"><button class="btn ghost" type="button" data-adm="sampleyear">Load sample annual budget</button><p class="sub">Fills all 12 months: seasonal bills, holidays, a summer trip and three savings goals.</p></div>
           <div class="admitem"><span class="admctl"><button class="btn ghost" type="button" data-adm="sampledebts">Load debt example</button><select id="debtEx" class="admsel" aria-label="Debt example">
             <option value="mixed">Mixed: 2 cards, car, student loan, medical</option>
@@ -3976,7 +3980,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function rcApply(s, cat, col, amt, sign) {
     var e = s.cats.filter(function (c) { return nk(c.name) === nk(cat); })[0]; if (!e) return null;
     var a = e.addrs[Math.min(col, e.addrs.length - 1)], k = "a:" + a, cur = typeof s.doc[k] === "number" ? s.doc[k] : 0, v = Math.round((cur + sign * amt) * 100) / 100;
-    s.doc[k] = v < 0 ? 0 : v; return a;
+    s.doc[k] = v < 0 ? 0 : v;
+    // money that really landed in a row you'd hidden: show the row again, so it's never missing from your totals
+    var m = s.doc.__meta; if (sign > 0 && amt > 0 && m && Array.isArray(m.hidden) && m.hidden.map(Number).indexOf(e.row) >= 0) m.hidden = m.hidden.filter(function (x) { return +x !== e.row; });
+    return a;
   }
   function rcOcr() {
     if (window.Tesseract) return Promise.resolve(window.Tesseract);
@@ -4799,7 +4806,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function fkFrom() { var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 4); return iso(d); }
   // every fake transaction from `from` through today: { id, account, cents (money out negative), description, date, status }
-  function fkTx(from, svFrom) {
+  function fkTx(from, svFrom, scn) {
+    if (scn) return fkScnTx(from, svFrom, scn);   // a bank sample loaded from Admin tools (Demo data)
     var out = [], today = iso(new Date()), cardBill = {};
     var add = function (day, acct, key, cents, desc) {
       var k = iso(day);
@@ -4848,8 +4856,84 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     });
     return out;
   }
+  /* ---------- Bank samples (Admin tools → Demo data, Testing budget only) ----------
+     "Positive" is a clean, believable bank: checking opened with $0 on the 1st of the first month, paid on the 1st and
+     16th, every bill and purchase from stores Monerem knows, nothing pending, no card, and a savings account that only
+     earns interest. Spending stays well under plan, so every month ends up and the bank matches Monerem to the cent.
+     "Pick what goes wrong" starts from that same clean bank and adds only the problems you tick, all in this month. */
+  var BS_OPTS = [
+    ["over", "Over plan in a few categories", "A big dinner out and an Amazon order push Restaurants and Shopping over plan."],
+    ["neg", "Spent more than came in this month", "A large purchase puts this month’s Net Income below $0 (last month’s carry-over still covers it)."],
+    ["overdraw", "Checking account overdrawn", "A purchase bigger than the whole balance, plus a $35 overdraft fee: the bank goes below $0 and so does Safe to spend."],
+    ["short", "A paycheck came in short", "This month’s latest paycheck is $310.00 less than planned."],
+    ["billmiss", "A bill didn’t get paid", "This month’s State Farm insurance never leaves the account."],
+    ["unknown", "A store Monerem doesn’t know", "One purchase waits for you to pick its category."],
+    ["pend", "A pending charge", "Today’s Publix trip is still pending at the bank."],
+    ["dup", "Two same-day, same-amount buys", "Two real Chick-fil-A charges of $11.89 today: both should count."],
+    ["mismatch", "Bank doesn’t match Monerem", "The bank took $63.47 that it never sent to Monerem, so Net Income and the bank are off."],
+    ["savout", "Money taken out of savings", "$200.00 moved from savings to checking: Monerem asks which fund it came from."],
+    ["card", "Credit card linked", "A Visa with this month’s gas on it, not paid yet: spending your checking account hasn’t paid for."]
+  ];
+  var BS_PLAN = [   // [row, column, plan]: what the sample budget plans each month (B = 1st–15th, C = 16th–end)
+    ["Check", "B", 3100], ["Check", "C", 3100], ["Rent", "B", 1450], ["Insurance", "B", 162.3], ["Utilities", "B", 260], ["Utilities", "C", 85],
+    ["Digital Entertainment", "B", 27.48], ["Groceries", "B", 340], ["Groceries", "C", 340], ["Gasoline", "B", 150], ["Gasoline", "C", 150],
+    ["Restaurants", "B", 100], ["Restaurants", "C", 100], ["Shopping", "C", 90], ["Healthcare", "B", 40]
+  ];
+  var BS_TOSAV = "ONLINE TRANSFER TO SAV ••0003", BS_SAVE = "Vacation Fund";
+  function fkScnTx(from, svFrom, scn) {
+    var o = scn.opts || {}, out = [], now = new Date(), today = iso(now), curM = today.slice(0, 7), tDom = now.getDate(), seed = String(scn.seed || "");
+    var add = function (day, acct, key, cents, desc, pend) {
+      var k = iso(day);
+      out.push({ id: "fs_" + k.replace(/-/g, "") + "_" + key, account: acct, cents: cents, description: desc, date: new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12).toISOString(), status: pend ? "pending" : "posted", day: k });
+    };
+    var spend = function (k, tag, lo, hi) { return -(lo + Math.floor(fkRand(k + tag + seed) * (hi - lo))); };
+    fkDays(from).forEach(function (day) {
+      var k = iso(day), dom = day.getDate(), dow = day.getDay(), cur = k.slice(0, 7) === curM;
+      // money coming in: paid on the 1st and the 16th
+      var shortPay = o.short && cur && ((dom === 16 && tDom >= 16) || (dom === 1 && tDom < 16));
+      if (dom === 1) add(day, "fk_chk", "pay1", shortPay ? 279000 : 310000, "ACME LOGISTICS DIR DEP PAYROLL");
+      if (dom === 16) add(day, "fk_chk", "pay2", shortPay ? 279000 : 310000, "ACME LOGISTICS DIR DEP PAYROLL");
+      // every payday, 20% of pay goes to savings in all ($500 on the 1st, $740 on the 16th), counted in the budget's Vacation Fund line
+      if (dom === 1 || dom === 16) { var sv = dom === 1 ? 50000 : 74000; add(day, "fk_chk", "tosav" + dom, -sv, BS_TOSAV); add(day, "fk_sav", "fromchk" + dom, sv, "ONLINE TRANSFER FROM CHK ••0001"); }
+      // bills, all from checking and all from companies Monerem knows
+      if (dom === 3) add(day, "fk_chk", "rent", -145000, "LIVABLE RENT PAYMENT");
+      if (dom === 3 && !(o.billmiss && cur)) add(day, "fk_chk", "ins", -16230, "STATE FARM INSURANCE AUTO");
+      if (dom === 8) add(day, "fk_chk", "power", spend(k, "pw", 14000, 17000), "DUKE ENERGY FL BILL PAY");
+      if (dom === 9) add(day, "fk_chk", "nflx", -1549, "NETFLIX.COM");
+      if (dom === 12) add(day, "fk_chk", "net", -7999, "SPECTRUM INTERNET");
+      if (dom === 14) add(day, "fk_chk", "spot", -1199, "SPOTIFY USA");
+      if (dom === 20) add(day, "fk_chk", "phone", -8500, "T-MOBILE AUTOPAY");
+      // everyday spending on the debit card
+      if (dow === 6) add(day, "fk_chk", "groc", spend(k, "gr", 8500, 11000), "PUBLIX #1432 SANFORD FL");
+      if (dow === 4) add(day, "fk_chk", "gas", spend(k, "gs", 3500, 4800), "WAWA 5123 ORLANDO FL");
+      if (dow === 2 || dow === 5) add(day, "fk_chk", "cfa", spend(k, "cf", 900, 1500), "CHICK-FIL-A #0234");
+      if (dom === 21) add(day, "fk_chk", "tgt", spend(k, "tg", 4500, 6000), "TARGET 00012345");
+      if (dom === 6) add(day, "fk_chk", "cvs", spend(k, "cv", 1800, 2800), "CVS/PHARMACY #0721");
+      // savings: only interest, unless you ask for a withdrawal
+      if (dom === 28) add(day, "fk_sav", "int", 137, "INTEREST PAYMENT");
+      // credit card (only when asked): gas this month, not paid yet
+      if (o.card && cur && (dow === 1 || dow === 3)) add(day, "fk_card", "shell", spend(k, "sh", 3800, 5200), "SHELL OIL 57444");
+    });
+    var td = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+    if (o.over) { add(td, "fk_chk", "olive", -16842, "OLIVE GARDEN #1123"); add(td, "fk_chk", "amzn", -18999, "AMAZON MKTPL*2K4L19"); }
+    if (o.unknown) add(td, "fk_chk", "mike", -1412, "SQ *MIKES CORNER STORE");
+    if (o.pend) add(td, "fk_chk", "pend", -3640, "PUBLIX #1432 SANFORD FL", true);
+    if (o.dup) { add(td, "fk_chk", "dupa", -1189, "CHICK-FIL-A #0234"); add(td, "fk_chk", "dupb", -1189, "CHICK-FIL-A #0234"); }
+    if (o.mismatch) add(td, "fk_chk", "hidden", -6347, "WALMART SUPERCENTER #1234");   // marked as already sent, so Monerem never gets it
+    if (o.card && !out.some(function (t) { return t.account === "fk_card"; })) add(td, "fk_card", "shell", -4316, "SHELL OIL 57444");
+    if (o.savout) { add(td, "fk_sav", "tochk", -20000, "ONLINE TRANSFER TO CHK ••0001"); add(td, "fk_chk", "fromsav", 20000, "ONLINE TRANSFER FROM SAV ••0003"); }
+    // a purchase sized from the real numbers: this month below $0, or the whole account below $0
+    if (o.neg || o.overdraw) {
+      var bal = 0, mon = 0;
+      out.forEach(function (t) { if (t.account !== "fk_chk") return; bal += t.cents; if (t.day.slice(0, 7) === curM) mon += t.cents; });
+      var big = o.overdraw ? bal + 30000 : Math.min(mon + 25000, bal - 5000);
+      if (big > 0) add(td, "fk_chk", "bestbuy", -big, "BEST BUY #512");
+      if (o.overdraw) add(td, "fk_chk", "odfee", -3500, "OVERDRAFT FEE");
+    }
+    return out;
+  }
   function fkView(st) {
-    var all = fkTx(st.from, st.svFrom), now = new Date().toISOString(), on = function (id) { return st.accts && st.accts[id]; };
+    var all = fkTx(st.from, st.svFrom, st.scn), now = new Date().toISOString(), on = function (id) { return st.accts && st.accts[id]; };
     var accounts = FB_ACCTS.filter(function (a) { return on(a.id); }).map(function (a) {
       var posted = (st.base && typeof st.base[a.id] === "number") ? st.base[a.id] : a.start, pend = 0;
       all.forEach(function (t) { if (t.account !== a.id) return; if (t.status === "pending") pend += t.cents; else posted += t.cents; });
@@ -4869,7 +4953,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (action === "history") {   // read-only: works even before the fake bank is linked
         var from = fkFrom(), A = FB_ACCTS.filter(function (a) { return !st || st.accts[a.id]; });
         return { accounts: A.map(function (a) { return { id: a.id, institution: a.institution, name: a.name, last4: a.last4, card: a.category === "credit", linked: from }; }),
-          tx: fkTx(from, st && st.svFrom).filter(function (t) { return A.some(function (a) { return a.id === t.account; }); }).map(function (t) { return { account: t.account, cents: t.cents, description: t.description, date: t.date }; }) };
+          tx: fkTx(from, st && st.svFrom, st && st.scn).filter(function (t) { return A.some(function (a) { return a.id === t.account; }); }).map(function (t) { return { account: t.account, cents: t.cents, description: t.description, date: t.date }; }) };
       }
       if (action === "session" || action === "save" || action === "relink") {   // "linking" adds both fake accounts (or turns one back on)
         if (!st) {   // balances on the day of linking look like a real account (checking about $1,850, card about $1,240 owed); after that they move with each transaction
@@ -5177,7 +5261,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var v = $("bankView"), A = bankData.accounts || [], R = bankData.review || [], h = "";
       h += '<h1>Bank accounts<span class="betab">Beta</span></h1><p class="sub">Optional. Monerem works fully without a bank: what you log with <b>+ Log</b> is your Actual, to the cent. Linking is read-only, so Monerem can never move money.</p>';
       h += '<p class="sub bnote betaonly"><b>Bank linking is in beta.</b> Banks don’t always send everything right away or the same way, so check what comes in against your bank’s app. If something looks off, you can unlink anytime and keep logging by hand.</p>';
-      if (testWs()) h += '<p class="bmsg"><b>Testing budget: fake bank.</b> Everything here is made-up data from “Fake Test Bank” (checking ••0001, a Visa ••0002 and a savings account ••0003): paychecks, weekly rent, bills, card spending, a store Monerem doesn’t know, a refund, a pending charge, two same-day same-amount buys, and money moved to and from savings. No real bank is touched. Unlink them all to start over.</p>';
+      var fkS = testWs() ? fkState() : null, fkSc = fkS && fkS.scn;
+      if (fkSc) h += '<p class="bmsg"><b>Testing budget: bank sample (' + (fkSc.kind === "pos" ? "positive" : "you picked what goes wrong") + ').</b> Made-up data from “Fake Test Bank”: checking ••0001 opened with $0 on ' + esc(parseD(fkS.from).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })) + ', paid on the 1st and 16th, bills and everyday spending from stores Monerem knows, and savings ••0003 that earns interest' + (fkSc.kind === "pos" ? "" : BS_OPTS.filter(function (x) { return fkSc.opts && fkSc.opts[x[0]]; }).map(function (x) { return ". " + esc(x[1]); }).join("")) + '. No real bank is touched. Load another sample in Admin tools → Demo data.</p>';
+      else if (testWs()) h += '<p class="bmsg"><b>Testing budget: fake bank.</b> Everything here is made-up data from “Fake Test Bank” (checking ••0001, a Visa ••0002 and a savings account ••0003): paychecks, weekly rent, bills, card spending, a store Monerem doesn’t know, a refund, a pending charge, two same-day same-amount buys, and money moved to and from savings. No real bank is touched. Unlink them all to start over.</p>';
       if (bankMsg) h += '<p class="bmsg">' + bankMsg + "</p>";
       if (bankData.addon === false) {   // bank linking is a paid add-on: show the offer (and keep anything already linked readable)
         h += addonPanel(A.length > 0);
@@ -6543,7 +6629,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (!v || typeof v.D35 !== "number") return null;
       var net = v.D35, hid = ((st.doc.__meta || {}).hidden || []).map(Number);   // net is recomputed below from the rows themselves
       var linkedIds = accts.map(function (a) { return a.id; });
-      var rows = spend.filter(function (e) { return e.key === key && (!e.acct || e.src !== "bank" || linkedIds.indexOf(e.acct) >= 0); });   // an unlinked account's transactions aren't this bank's money
+      var svIds = savAcctIds();   // a savings account's own transactions are never this budget's money (moving money to it is counted on the checking side)
+      var rows = spend.filter(function (e) { return e.key === key && (!e.acct || e.src !== "bank" || (linkedIds.indexOf(e.acct) >= 0 && !svIds[e.acct])); });   // an unlinked account's transactions aren't this bank's money
       // the bank's own view: everything that moved in or out this month, whichever month's budget it counts in
       var bankRows = spend.filter(function (e) { return bankKey(e) === key && (!e.acct || e.src !== "bank" || linkedIds.indexOf(e.acct) >= 0); });
       var G = { skipIn: [], skipOut: [], waitIn: [], waitOut: [], card: [], cardIn: [], handOut: [], handIn: [] }, pendOut = 0, recBy = {};
@@ -7984,6 +8071,65 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }).then(function (made) { admMsg("Loaded " + NAME + " sample" + (made.length > 1 ? "s" : "") + ", Plan and Actual filled in. Actual net income: " + made.reverse().join(" · ") + ". Open Monthly budget to see it."); })
       .catch(function () { admMsg("Couldn’t load the sample. Try again."); });
   }
+  /* Bank sample (Testing budget only): wipes the Testing budget's months and bank record, plans every month from the
+     fake bank's first month through this one, links the fake bank with that scenario, then reloads so the real bank
+     import fills Actual exactly as it would for a member. */
+  function testMonthKeys() {
+    if (CFG.devMode) return Promise.resolve(Object.keys(localStorage).filter(function (k) { return k.indexOf("moneres-dev-t~monthly-budget:") === 0; }).map(function (k) { return k.slice(12); }));
+    return supa.from("member_inputs").select("sheet_id").eq("user_id", session.user.id).like("sheet_id", "t~monthly-budget:%").then(function (r) { if (r.error) throw r.error; return (r.data || []).map(function (x) { return x.sheet_id; }); });
+  }
+  function loadBankSample(kind, opts) {
+    if (!testWs()) { admMsg("Switch to your Testing budget first: bank samples only go there, never into your main budget."); return Promise.resolve(); }
+    opts = kind === "pos" ? {} : (opts || {});
+    admMsg("Building the bank sample…"); flushSave();
+    var from = fkFrom(), f0 = new Date(+from.slice(0, 4), +from.slice(5, 7) - 1, 1), n = new Date(), cur = n.getFullYear() * 12 + n.getMonth();
+    return Promise.all([layoutsP(), testMonthKeys(), loadGrowth(), rcLoad()]).then(function (a) {
+      var Lm = a[0][0];
+      rcRules[nk(merchantKey(BS_TOSAV))] = BS_SAVE;   // the payday move to savings is already sorted, like a member who picked it once
+      // 1) the Testing budget starts clean: no month, transaction, bank check or account choice from before
+      return Promise.all(a[1].map(function (k) { return stDelete(k); })).then(function () {
+        carryReset(); carryKnown = {};
+        var jobs = [];
+        for (var t = f0.getFullYear() * 12 + f0.getMonth(); t <= cur; t++) (function (t) {
+          var d0 = new Date(Math.floor(t / 12), t % 12, 1), key = "monthly-budget:" + d0.getFullYear() + "-" + pad(d0.getMonth() + 1);
+          var doc = { __meta: { labels: {}, custom: [], hidden: [], removed: [], gone: [] } }, used = {};
+          Lm.rows.forEach(function (r) { if (r.toggle) doc[r.toggle] = 0; });
+          BS_PLAN.forEach(function (x) { var ad = rowAddr(Lm, x[0], x[1]); if (ad) { doc[ad] = x[2]; used[x[0]] = 1; } });
+          // savings: 20% of pay ($500 from the first check, $740 from the second), on its own line in the Savings section
+          var blk = Lm.rows.filter(function (r) { return r.type === "custom" && r.group !== "income"; })[0], sl = blk && blk.slots[0];
+          if (sl) { var cs = inAddrs(sl.cells).sort(function (x, y) { return colKey(x) - colKey(y); }); if (cs[0]) doc[cs[0]] = 500; if (cs[1]) doc[cs[1]] = 740; doc.__meta.custom = [sl.row]; doc.__meta.labels[sl.row] = BS_SAVE; }
+          // only the rows this sample uses are shown (Tithe stays, switched off)
+          Lm.rows.forEach(function (r) { if (r.type !== "data" || r.toggle || used[r.label]) return; if (rowInputs(r.row, Lm).length) doc.__meta.hidden.push(r.row); });
+          jobs.push(doSave(key, doc));
+        })(t);
+        reconStart = {}; reconHist = []; reconFlags = { fresh: {}, thru: {}, out: {} };
+        spend = []; spendLoaded = true; spendBaseSet([]); acctOk = ["fk_chk"].concat(opts.card ? ["fk_card"] : []); bankHeld = {};
+        svFrom = { fk_sav: iso(new Date(n.getFullYear(), n.getMonth(), 1)) };   // savings history before this month is kept on record only
+        grow.roll = true;
+        jobs.push(doSave("spendlog", { __log: [] }), doSave("recon", { __start: {}, __hist: [], __flags: reconFlags }), acctOkSave(), saveGrowth(true), rcSave());
+        jobs.push(ensureGoal(BS_SAVE).then(function () { var g = goals.filter(function (x) { return x.kind === "save" && nk(x.name) === nk(BS_SAVE); })[0]; if (g && !(g.target >= 10000)) { g.target = 10000; saveGoals(); } return syncSaveGoals(); }));
+        // 2) the fake bank, with this scenario
+        var st = { linked: Date.now(), from: from, svFrom: from, accts: { fk_chk: "active", fk_sav: "active" }, marks: {}, base: { fk_chk: 0, fk_card: 0, fk_sav: 0 }, scn: { kind: kind, opts: opts, seed: String(Date.now() % 997) } };
+        if (opts.card) st.accts.fk_card = "active";
+        // savings started at $0 too: its balance is exactly what was moved there, plus interest
+        if (opts.mismatch) st.marks["fs_" + iso(n).replace(/-/g, "") + "_hidden"] = "i";
+        fkPut(st);
+        return Promise.all(jobs);
+      });
+    }).then(function () {
+      var picked = BS_OPTS.filter(function (x) { return opts[x[0]]; }).map(function (x) { return x[1]; });
+      try { sessionStorage.setItem("monerem-banksample", kind === "pos" ? "Positive bank sample loaded: everything should be positive, and the bank should match Monerem to the cent." : "Bank sample loaded with: " + (picked.length ? picked.join(", ") : "nothing picked, so it’s the positive one") + "."); } catch (e) {}
+      admMsg("Loaded. Reloading…");
+      setTimeout(function () { location.hash = "#home"; location.reload(); }, 300);
+    }).catch(function (e) { admMsg("Couldn’t load the bank sample (" + (e && e.message ? e.message : "error") + "). Try again."); });
+  }
+  (function () {   // bank sample: the list of things that can go wrong, shown when "Pick what goes wrong" is chosen
+    var box = $("bankOpts"), sel = $("bankKind"); if (!box || !sel) return;
+    box.innerHTML = BS_OPTS.map(function (x) { return '<label class="chk"><input type="checkbox" data-bo="' + x[0] + '"><span><b>' + esc(x[1]) + "</b><small>" + esc(x[2]) + "</small></span></label>"; }).join("");
+    sel.addEventListener("change", function () { box.hidden = sel.value !== "pick"; });
+    var done = null; try { done = sessionStorage.getItem("monerem-banksample"); sessionStorage.removeItem("monerem-banksample"); } catch (e) {}
+    if (done) setTimeout(function () { toast("<b>Bank sample</b><br>" + esc(done)); }, 2500);   // after the reload that loaded it
+  })();
   function loadSampleYear() {
     admMsg("Loading a sample year…"); flushSave();
     var M12 = COLS12.split("");
@@ -8066,6 +8212,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var b = e.target.closest && e.target.closest("[data-adm]"); if (!b || !isAdmin()) return;
     var a = b.getAttribute("data-adm");
     if (a === "sample") { if (window.confirm("Replace this month’s Monthly budget with a sample budget?")) loadSample(); }
+    else if (a === "banksample") { var bk = $("bankKind").value, bo = {}; Array.prototype.forEach.call(document.querySelectorAll("#bankOpts input[data-bo]"), function (c) { if (c.checked) bo[c.getAttribute("data-bo")] = true; }); if (window.confirm("Replace your Testing budget’s months, bank history and fake bank with this sample? Your main budget isn’t touched.")) loadBankSample(bk, bo); }
     else if (a === "samplegen") { var sk = $("sampleKind").value, sm = +$("sampleMonths").value || 1; if (window.confirm("Replace " + (sm === 1 ? "this month’s" : "the last " + sm + " months’") + " Monthly budget with a sample?")) loadSampleKind(sk, sm); }
     else if (a === "sampleyear") { if (window.confirm("Replace your Annual budget with a sample year? Months of this year you’ve already filled in are updated to match.")) loadSampleYear(); }
     else if (a === "resetcats") resetCategories();
@@ -11134,7 +11281,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (k === "savings") { R.lines = R.lines || {}; R.lines[nk(e.name)] = (R.lines[nk(e.name)] || 0) + p; R.save += p; R.saved += a; R.pSave += Math.max(0, pp * R.pace - pa); R.mSaveDue += Math.max(0, p * pm - a); return; }
       if (k === "bills") { R.bills += p; R.billsPaid += a; R.billsLeftM += Math.max(0, p - a); R.billsPace += p * R.paceM; R.mBillsDue += Math.max(0, p * pm - a); R.pBillsLeft += Math.max(0, pp * R.pace - pa); R.pSpent += pa0; return; }
       R.spend += p; R.spent += a; R.spentReal = (R.spentReal || 0) + a0; R.pSpent += pa0;
-      if (p > 0 && a / p >= WARN_AT && (!R.hot || a / p > R.hot.r)) R.hot = { n: e.name, r: a / p };
+      if (p > 0 && a / p >= WARN_AT && Math.abs(a - p) >= 0.005 && (!R.hot || a / p > R.hot.r)) R.hot = { n: e.name, r: a / p };   // exactly on plan (a bill paid in full) is "On plan", not a warning
     });
     R.got = got; R.safe = Math.round((got - R.pBillsLeft - R.pSave - R.pSpent) * 100) / 100;
     R.days = Math.max(1, Math.round((end - t) / 864e5) + 1);
