@@ -657,6 +657,16 @@ button,a,.tab,input,select,label,summary{touch-action:manipulation;-webkit-tap-h
 .verdict.bad{border-left-color:#DC2626;background:#FFF1F1}
 .verdict b{font-size:18px}.verdict p{margin-top:6px}
 .afseg button{min-height:40px}
+.subrow em{display:block;font-style:normal;font-size:13px;margin-top:4px}.subrow em.subdue{color:var(--muted);font-weight:600}.subrow>div>small+small{margin-top:2px}
+.suboff{margin-top:8px;font-size:13px;color:var(--ink);background:#FFF7ED;border:1px solid #FED7AA;border-radius:10px;padding:8px 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.subseg{margin:2px 0 12px}.subq{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;padding:0 14px;font:500 16px inherit;font-family:inherit;color:var(--ink);background:#fff;outline:none}.subq:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(29,78,216,.15)}
+.subgrp{margin:16px 0 8px;font:700 12px/1 inherit;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.svcgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}.svcgrid button,.tierbtn{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;text-align:left;cursor:pointer;font-family:inherit;color:var(--ink)}
+.svcgrid button b{display:block;font-size:14px}.svcgrid button small{display:block;font-size:12px;color:var(--muted);margin-top:3px}.svcgrid button:active,.tierbtn:active{border-color:var(--blue)}
+.tierlist{display:flex;flex-direction:column;gap:8px;margin:10px 0 14px}.tierbtn{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px}.tierbtn small{display:block;font-size:12px;color:var(--muted);font-weight:500}.tierbtn>b small{display:inline;margin-left:2px}
+.subother{margin-top:4px}.subday{margin:12px 0 4px}.subday .dfld{display:block}
+:root[data-theme="dark"] .svcgrid button,:root[data-theme="dark"] .tierbtn,:root[data-theme="dark"] .subq{background:#16213A;border-color:#2B3A5A;color:var(--ink)}:root[data-theme="dark"] .suboff{background:#2A1D10;border-color:#7C4A16;color:var(--ink)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .svcgrid button,:root:not([data-theme="light"]) .tierbtn,:root:not([data-theme="light"]) .subq{background:#16213A;border-color:#2B3A5A;color:var(--ink)}:root:not([data-theme="light"]) .suboff{background:#2A1D10;border-color:#7C4A16;color:var(--ink)}}
 .subrow{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .subrow small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
 .subrow>div:first-child{min-width:0;word-break:break-word}
@@ -4876,7 +4886,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   ];
   var BS_PLAN = [   // [row, column, plan]: what the sample budget plans each month (B = 1st–15th, C = 16th–end)
     ["Check", "B", 3100], ["Check", "C", 3100], ["Rent", "B", 1450], ["Insurance", "B", 162.3], ["Utilities", "B", 260], ["Utilities", "C", 85],
-    ["Digital Entertainment", "B", 27.48], ["Groceries", "B", 340], ["Groceries", "C", 340], ["Gasoline", "B", 150], ["Gasoline", "C", 150],
+    ["Digital Entertainment", "B", 32.98], ["Groceries", "B", 340], ["Groceries", "C", 340], ["Gasoline", "B", 150], ["Gasoline", "C", 150],
     ["Restaurants", "B", 100], ["Restaurants", "C", 100], ["Shopping", "C", 90], ["Healthcare", "B", 40]
   ];
   var BS_TOSAV = "ONLINE TRANSFER TO SAV ••0003", BS_SAVE = "Vacation Fund";
@@ -4899,9 +4909,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (dom === 3) add(day, "fk_chk", "rent", -145000, "LIVABLE RENT PAYMENT");
       if (dom === 3 && !(o.billmiss && cur)) add(day, "fk_chk", "ins", -16230, "STATE FARM INSURANCE AUTO");
       if (dom === 8) add(day, "fk_chk", "power", spend(k, "pw", 14000, 17000), "DUKE ENERGY FL BILL PAY");
-      if (dom === 9) add(day, "fk_chk", "nflx", -1549, "NETFLIX.COM");
+      if (dom === 9) add(day, "fk_chk", "nflx", -1999, "NETFLIX.COM");
       if (dom === 12) add(day, "fk_chk", "net", -7999, "SPECTRUM INTERNET");
-      if (dom === 14) add(day, "fk_chk", "spot", -1199, "SPOTIFY USA");
+      if (dom === 14) add(day, "fk_chk", "spot", -1299, "SPOTIFY USA");
       if (dom === 20) add(day, "fk_chk", "phone", -8500, "T-MOBILE AUTOPAY");
       // everyday spending on the debit card
       if (dow === 6) add(day, "fk_chk", "groc", spend(k, "gr", 8500, 11000), "PUBLIX #1432 SANFORD FL");
@@ -6158,6 +6168,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         if (svDone.length && tool && (tool.type === "home" || tool.id === "savings")) openTool();
         refreshOpenMonth(touched.concat(settled.touched));
         if (added.length || settled.touched.length) { budgetAlert(); if (tool && tool.type === "home") openTool(); }
+        if (added.length) subsSync();   // a subscription charge that just came in shows as paid (on Subscriptions and in Bills)
         return { added: added.length - matched.length, matched: matched.length, skipped: skipped.length, waiting: waiting };
       });
     }).then(function (r) { autoBusy = null; return r; }, function (e) { autoBusy = null; throw e; });
@@ -10159,7 +10170,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     tool = t; wantActual = false; makeTabs(); openTool(); window.scrollTo(0, 0);
   });
   /* ---------- the Tools tab ---------- */
-  var moneySub = "paycheck";
+  var moneySub = "weekly";   // Tools opens on Weekly updates
   var MSUBS = [["paycheck", "Paycheck"], ["afford", "Can I afford it?"], ["subs", "Subscriptions"], ["networth", "Net worth"], ["reports", "Reports"], ["annual", "Annual budget"], ["roadmap", "Money roadmap"], ["learn", "Learn"], ["receipts", "Receipts"]];
   function renderMoney(mine) {
     var v = $("moneyView");
@@ -10174,7 +10185,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (mine !== loadSeq) return;
       var f = { paycheck: drawPay, afford: drawAfford, subs: drawSubs, networth: drawNetWorth, reports: drawReports, roadmap: drawRoadmapTool, learn: drawLearn, weekly: drawWeekly }[moneySub] || drawPay;
       return f(mine);
-    }).catch(function (e) { if (e && e.message === "stop") return; $("mBody").innerHTML = '<div class="panel"><p>Couldn’t load this right now. Try again in a moment.</p></div>'; });
+    }).catch(function (e) { if (e && e.message === "stop") return; console.error("money tool:", e && e.stack || e); $("mBody").innerHTML = '<div class="panel"><p>Couldn’t load this right now. Try again in a moment.</p></div>'; });
   }
   $("moneyView").addEventListener("click", function (e) {
     var c = e.target.closest && e.target.closest("[data-msub]"); if (!c) return;
@@ -10309,8 +10320,41 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function verdict(g, head, body) { return '<div class="panel verdict ' + g + '"><b>' + (g === "good" ? "✓ " : g === "warn" ? "! " : "✕ ") + head + "</b><p>" + body + "</p></div>"; }
   function moveIn(rent) { return '<div class="panel"><h2>Cash you’ll need to move in</h2><div class="kv"><span>First month’s rent</span><b>' + money.format(rent) + '</b></div><div class="kv"><span>Security deposit (often one month)</span><b>' + money.format(rent) + '</b></div><div class="kv"><span>Application fees, moving, basics</span><b>' + money.format(500) + '</b></div><div class="kv tot"><span>Have saved before signing</span><b>' + money.format(rent * 2 + 500) + "</b></div></div>"; }
 
-  /* ---------- 3. Subscriptions (from bank transactions) ---------- */
-  var SUB_NAMES = /netflix|spotify|hulu|disney|hbo|\bmax\b|paramount|peacock|youtube|apple\.com|icloud|google one|google storage|amazon prime|prime video|audible|kindle|xbox|playstation|nintendo|adobe|microsoft 365|office 365|dropbox|chatgpt|openai|anthropic|claude\.ai|patreon|planet fitness|la fitness|crunch fitness|anytime fitness|peloton|duolingo|headspace|calm\.com|new york times|nytimes|wsj|siriusxm|pandora|tidal|crunchyroll|dashpass|uber one|instacart|walmart\+|grubhub|linkedin|canva|tinder|bumble|hinge|match\.com/i;
+  /* ---------- 3. Subscriptions ----------
+     "My subscriptions": the ones you pay, picked from common services and their usual plans (US list prices before tax,
+     checked Dec 2026; edit if yours differs) or typed in. Each one is matched against what your bank sends and what you
+     log in the budget: a charge with the service's name and its price (up to 12% more for sales tax) near the billing day
+     marks that month (or year) Paid by itself, and moves its bill in Bills to paid too. Below that, charges Monerem sees
+     repeating that you haven't added yet. */
+  var SUB_KNOWN = /netflix|spotify|hulu|disney|hbo|\bmax\b|paramount|peacock|youtube|apple\.com|icloud|google one|google storage|amazon prime|prime video|audible|kindle|xbox|playstation|nintendo|adobe|microsoft 365|office 365|dropbox|chatgpt|openai|anthropic|claude\.ai|patreon|planet fitness|la fitness|crunch fitness|anytime fitness|peloton|duolingo|headspace|calm\.com|new york times|nytimes|wsj|siriusxm|pandora|tidal|crunchyroll|dashpass|uber one|instacart|walmart\+|grubhub|linkedin|canva|tinder|bumble|hinge|match\.com/i;
+  // id, name, what the bank shows, kind, plans [name, price, "m" monthly or "y" yearly]
+  var SUB_CAT = [
+    ["netflix", "Netflix", /netflix/i, "Video", [["Standard with ads", 8.99, "m"], ["Standard", 19.99, "m"], ["Premium", 26.99, "m"]]],
+    ["disney", "Disney+", /disney\s*\+|disneyplus|disney plus/i, "Video", [["Basic (with ads)", 12.49, "m"], ["Premium (no ads)", 21.49, "m"]]],
+    ["hulu", "Hulu", /hulu/i, "Video", [["With ads", 12.49, "m"], ["No ads", 21.49, "m"]]],
+    ["dhbundle", "Disney+ & Hulu bundle", /disney|hulu/i, "Video", [["With ads", 12.99, "m"], ["No ads", 21.99, "m"]]],
+    ["max", "HBO Max", /hbo\s*max|hbomax|\bmax\.com|\bwbd\b/i, "Video", [["Basic with ads", 10.99, "m"], ["Standard", 18.49, "m"], ["Premium", 22.99, "m"]]],
+    ["paramount", "Paramount+", /paramount/i, "Video", [["Essential", 8.99, "m"], ["Premium", 13.99, "m"], ["Essential (yearly)", 89.99, "y"], ["Premium (yearly)", 139.99, "y"]]],
+    ["peacock", "Peacock", /peacock/i, "Video", [["Select", 8.99, "m"], ["Premium", 12.99, "m"], ["Premium Plus", 19.99, "m"]]],
+    ["appletv", "Apple TV", /apple\.com|apple tv|itunes/i, "Video", [["Monthly", 14.99, "m"]]],
+    ["youtube", "YouTube Premium", /youtube|google\s*\*\s*youtube/i, "Video", [["Lite", 8.99, "m"], ["Individual", 15.99, "m"]]],
+    ["crunchyroll", "Crunchyroll", /crunchyroll/i, "Video", [["Fan", 9.99, "m"]]],
+    ["spotify", "Spotify", /spotify/i, "Music", [["Student", 6.99, "m"], ["Individual", 12.99, "m"], ["Duo", 18.99, "m"], ["Family", 21.99, "m"]]],
+    ["applemusic", "Apple Music", /apple\.com|apple music|itunes/i, "Music", [["Student", 6.99, "m"], ["Individual", 11.99, "m"], ["Family", 19.99, "m"]]],
+    ["appleone", "Apple One", /apple\.com|apple one|itunes/i, "Bundles", [["Individual", 21.95, "m"], ["Family", 27.95, "m"], ["Premier", 39.95, "m"]]],
+    ["icloud", "iCloud+", /apple\.com|icloud|itunes/i, "Storage", [["50 GB", 0.99, "m"], ["200 GB", 2.99, "m"], ["2 TB", 9.99, "m"], ["6 TB", 29.99, "m"], ["12 TB", 59.99, "m"]]],
+    ["googleone", "Google One", /google\s*one|google\s*\*?\s*storage|google\s*\*\s*google one/i, "Storage", [["100 GB", 1.99, "m"]]],
+    ["prime", "Amazon Prime", /amazon prime|amzn prime|prime membership|prime video|amazon\.com\*?\s*prime|primevideo/i, "Shopping", [["Monthly", 14.99, "m"], ["Yearly", 139, "y"]]],
+    ["walmart", "Walmart+", /walmart\s*\+|walmart plus|wmt\s*plus|walmartplus/i, "Shopping", [["Monthly", 12.95, "m"], ["Yearly", 98, "y"]]],
+    ["chatgpt", "ChatGPT", /openai|chatgpt/i, "AI & apps", [["Go", 8, "m"], ["Plus", 20, "m"]]],
+    ["claude", "Claude", /anthropic|claude/i, "AI & apps", [["Pro", 20, "m"]]],
+    ["googleai", "Google AI Pro", /google\s*\*?\s*(ai|gemini|one)/i, "AI & apps", [["Monthly", 19.99, "m"]]],
+    ["m365", "Microsoft 365", /microsoft|msft|office 365/i, "AI & apps", [["Personal", 9.99, "m"], ["Family", 12.99, "m"], ["Premium", 19.99, "m"], ["Personal (yearly)", 99.99, "y"]]],
+    ["duolingo", "Super Duolingo", /duolingo/i, "AI & apps", [["Monthly", 12.99, "m"], ["Yearly", 83.99, "y"]]],
+    ["audible", "Audible", /audible/i, "AI & apps", [["Plus", 8.99, "m"], ["Premium Plus", 14.95, "m"]]],
+    ["xbox", "Xbox Game Pass", /xbox|game\s*pass|microsoft\s*\*\s*xbox/i, "Games", [["Essential", 9.99, "m"], ["PC", 13.99, "m"], ["Ultimate", 22.99, "m"]]],
+    ["psplus", "PlayStation Plus", /playstation|sony\s*(interactive|ent)|psn/i, "Games", [["Essential", 9.99, "m"], ["Premium", 17.99, "m"]]]
+  ];
   function findSubs() {
     var groups = {};
     txh.forEach(function (t) {
@@ -10320,7 +10364,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var out = [];
     Object.keys(groups).forEach(function (k) {
       if (grow.subs.no.indexOf(k) >= 0) return;
-      var g = groups[k].slice().sort(function (a, b) { return a.d < b.d ? -1 : 1; }), amts = g.map(function (t) { return -t.a; }), last = g[g.length - 1], named = SUB_NAMES.test(last.s);
+      var g = groups[k].slice().sort(function (a, b) { return a.d < b.d ? -1 : 1; }), amts = g.map(function (t) { return -t.a; }), last = g[g.length - 1], named = SUB_KNOWN.test(last.s);
       var gaps = []; for (var i = 1; i < g.length; i++) gaps.push(Math.round((parseD(g[i].d) - parseD(g[i - 1].d)) / 86400000));
       gaps.sort(function (a, b) { return a - b; });
       var med = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0, amtMed = amts.slice().sort(function (a, b) { return a - b; })[Math.floor(amts.length / 2)];
@@ -10333,38 +10377,171 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     });
     return out.sort(function (a, b) { return b.yearly - a.yearly; });
   }
+  function subSvc(id) { return SUB_CAT.filter(function (c) { return c[0] === id; })[0] || null; }
+  function subMine() { if (!Array.isArray(grow.subs.mine)) grow.subs.mine = []; return grow.subs.mine; }
+  var subTab = "svc", subPick = null, subQ = "";   // the Add panel: Services or Tiers, the service being looked at, the search text
+  function subDue(s, y, m) {   // the billing date in month m of year y (yearly: only in its own month)
+    if (s.freq === "yearly") { var b = parseD(s.date); if (b.getMonth() !== m) return null; return new Date(y, m, Math.min(b.getDate(), dim(y, m))); }
+    return new Date(y, m, Math.min(+s.day || 1, dim(y, m)));
+  }
+  function subDues(s, from, to) {   // every billing date between two dates
+    var out = [], d = new Date(from.getFullYear(), from.getMonth(), 1);
+    while (d <= to) { var x = subDue(s, d.getFullYear(), d.getMonth()); if (x && x >= from && x <= to) out.push(x); d.setMonth(d.getMonth() + 1); }
+    return out;
+  }
+  function subNameHit(s, desc) {
+    var c = subSvc(s.svc); if (c) return c[2].test(desc);
+    var k = nk(merchantKey(desc)); if (s.key && k && k === s.key) return true;
+    var n = String(s.name || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").trim(); return n.length >= 4 && desc.toLowerCase().indexOf(n) >= 0;
+  }
+  function subCharges() {   // every money-out line Monerem knows: from the bank, and logged by hand in the budget
+    var out = [], seen = {};
+    txh.forEach(function (t) { if (t.a < 0) { seen[t.id] = 1; out.push({ id: t.id, d: t.d, s: t.s, a: -t.a, src: "bank" }); } });
+    (spendLoaded ? spend : []).forEach(function (e) {
+      if (e.dir !== "out" || !(e.a > 0) || seen[e.id] || e.pend) return;
+      out.push({ id: e.id, d: e.d, s: String(e.raw || e.s || ""), a: e.a, src: e.src === "bank" ? "bank" : "budget" });
+    });
+    return out;
+  }
+  // which billing dates are paid, and by what: a charge counts for the billing date it's nearest (within 10 days)
+  function subStatus(s, charges) {
+    var today = todayD(), from = new Date(today.getFullYear() - 1, today.getMonth(), 1), dues = subDues(s, from, new Date(today.getFullYear(), today.getMonth() + 2, 0));
+    var lo = s.price - 0.005, hi = s.price * 1.12 + 0.005, paid = {}, off = null, used = s.used || {};
+    charges.forEach(function (t) {
+      if (!subNameHit(s, t.s)) return;
+      var td = parseD(t.d), best = null;
+      dues.forEach(function (d) { var g = Math.abs(td - d) / 864e5; if (g <= 10 && (!best || g < best.g)) best = { d: d, g: g }; });
+      if (!best) return;
+      var k = iso(best.d), ok = (t.a >= lo && t.a <= hi) || (s.seen && Math.abs(t.a - s.seen) < 0.005);
+      if (ok) { if (!paid[k]) paid[k] = { d: t.d, a: t.a, src: t.src }; }
+      else if (!used[t.id] && (!off || t.d > off.d)) off = { d: t.d, a: t.a, id: t.id };   // the right name, not the price you have
+    });
+    Object.keys(s.man || {}).forEach(function (k) { if (s.man[k] === "paid" && !paid[k]) paid[k] = { d: k, a: s.price, src: "you" }; else if (s.man[k] === "no") delete paid[k]; });
+    // the billing date to talk about: this period's, or last period's if it's not paid yet and still recent
+    var past = dues.filter(function (d) { return d <= today; }), next = dues.filter(function (d) { return d > today; })[0] || null, cur = past[past.length - 1] || null;
+    return { paid: paid, cur: cur, next: next, off: off && (!cur || !paid[iso(cur)]) ? off : null, dues: dues };
+  }
+  function subFrom(c) { var m = c[4].filter(function (t) { return t[2] === "m"; }).map(function (t) { return t[1]; }); return m.length ? Math.min.apply(null, m) : c[4][0][1]; }
+  function subMonthly(s) { return s.freq === "yearly" ? s.price / 12 : s.price; }
+  function subEvery(s) { return s.freq === "yearly" ? "a year" : "a month"; }
+  // keep each subscription's bill in Bills in step: what the bank or budget shows as paid is paid there too
+  function subsSync() {
+    return Promise.all([loadGrowth(), loadBills(), loadTx()]).then(function () {
+      var ch = subCharges(), changed = false;
+      subMine().forEach(function (s) {
+        var b = s.billId && bills.filter(function (x) { return x.id === s.billId; })[0]; if (!b) return;
+        var st = subStatus(s, ch), last = Object.keys(st.paid).sort().pop();
+        if (last && (!b.paidThrough || b.paidThrough < last)) { b.paidThrough = last; changed = true; }
+      });
+      if (changed) saveBills();
+      return changed;
+    }).catch(function () { return false; });
+  }
+  function subAdd(svc, tier, price, freq, day, name) {
+    var c0 = subSvc(svc);
+    var dup = subMine().filter(function (x) { return c0 ? x.svc === svc && nk(x.tier) === nk(tier || "") : !x.svc && nk(x.name) === nk(name || ""); })[0]; if (dup) return dup;   // already on your list
+    var c = c0, today = todayD(), nm = name || (c ? c[1] : "Subscription"), s = { id: newId(), svc: c ? svc : "", name: nm, tier: tier || "", price: Math.round(price * 100) / 100, freq: freq === "yearly" ? "yearly" : "monthly", day: Math.max(1, Math.min(31, +day || today.getDate())), man: {}, used: {} };
+    if (!c) s.key = nk(merchantKey(nm));
+    if (s.freq === "yearly") { var yd = new Date(today.getFullYear(), today.getMonth(), Math.min(s.day, dim(today.getFullYear(), today.getMonth()))); s.date = iso(yd); }
+    // its bill in Bills, so it's planned and you get a reminder (one already there with the same name is used instead)
+    var first = s.freq === "yearly" ? parseD(s.date) : new Date(today.getFullYear(), today.getMonth(), Math.min(s.day, dim(today.getFullYear(), today.getMonth())));
+    var label = nm + (s.tier ? " " + s.tier : ""), have = bills.filter(function (b) { return nk(b.name) === nk(label) || nk(b.name) === nk(nm); })[0];
+    if (have) s.billId = have.id;
+    else { var b = { id: newId(), name: label.slice(0, 40), amount: s.price, date: iso(first), freq: s.freq, remind: 3, sub: s.id }; bills.push(b); s.billId = b.id; saveBills(); }
+    subMine().push(s); saveGrowth();
+    return s;
+  }
+  function subPlanRow(c, t, i) {
+    return '<button type="button" class="tierbtn" data-tier="' + i + '"><span><b>' + esc(t[0]) + "</b><small>" + esc(c[1]) + "</small></span><b>" + money.format(t[1]) + "<small>" + (t[2] === "y" ? "/yr" : "/mo") + "</small></b></button>";
+  }
   function drawSubs(mine) {
-    return Promise.all([loadTx(), loadBills(), bankCall("list").then(function (d) { return d; }).catch(function () { return null; })]).then(function (a) {
-      return (a[2] && a[2].review ? recordTx(a[2].review).catch(function () {}) : Promise.resolve()).then(function () { return a; });
-    }).then(function (a) {
+    var paint = function (linked) {
       if (mine !== loadSeq) return;
-      var linked = a[2] && (a[2].accounts || []).length, list = findSubs(), tot = list.reduce(function (t, s) { return t + s.yearly; }, 0);
-      var h = '<div class="panel"><h2>Your ' + term("subscription", "subscriptions") + "</h2>";
-      if (!list.length) {
-        h += linked ? '<p class="sub">Nothing repeating found yet. Monerem looks at your bank transactions as they come in, so it gets better after a month or two.</p>'
-          : '<p class="sub">Add the subscriptions you pay to <button type="button" class="linkbtn" data-gotool="bills">Bills</button> so they’re planned and you get a reminder. Or, if you link a bank (optional<span class="betaonly">, in beta</span>), Monerem spots charges that repeat, like streaming, apps and gyms, and adds up what they cost you each year.</p>';
-      } else {
-        h += '<p class="sub">We found <b>' + list.length + "</b> charges that repeat. Together they cost about <b>" + money.format(tot).replace(".00", exactOn() ? ".00" : "") + " a year</b>. Cancel anything you don’t use and that money goes back into your budget.</p>";
+      var list = subMine(), ch = subCharges(), tot = list.reduce(function (t, s) { return t + subMonthly(s); }, 0);
+      var h = '<div class="panel"><h2>My subscriptions</h2>';
+      if (!list.length) h += '<p class="sub">Add the ones you pay below. Monerem watches your ' + (linked ? "bank and " : "") + 'budget for each charge and marks it <b>Paid</b> by itself when the name and price match.</p>';
+      else {
+        h += '<p class="sub">' + list.length + (list.length === 1 ? " subscription" : " subscriptions") + ": <b>" + money.format(tot) + " a month</b> (" + money.format(tot * 12) + " a year).</p>";
         h += list.map(function (s) {
-          var isBill = bills.some(function (b) { return nk(b.name) === nk(s.name) || merchantKey(b.name) === s.k; });
-          return '<div class="subrow"><div><b>' + esc(s.name) + "</b><small>" + money.format(s.amt) + " " + { monthly: "a month", yearly: "a year", weekly: "a week", quarterly: "every 3 months" }[s.freq] + " · last charged " + parseD(s.last).toLocaleDateString("en-US", { month: "short", day: "numeric" }) + (s.sure ? "" : " · possible") + '</small></div><div class="subr"><b>' + money.format(s.yearly).replace(".00", exactOn() ? ".00" : "") + "<small>/yr</small></b>" +
-            '<span>' + (isBill ? '<em class="okay">In Bills</em>' : '<button type="button" class="sm" data-sub="bill" data-k="' + esc(s.k) + '">Add to Bills</button>') + '<button type="button" class="sm" data-sub="no" data-k="' + esc(s.k) + '">Not a subscription</button></span></div></div>';
+          var st = subStatus(s, ch), c = st.cur, ck = c && iso(c), p = ck && st.paid[ck], today = todayD(), late = c && !p && (today - c) / 864e5 > 3;
+          var day = function (d) { return parseD(typeof d === "string" ? d : iso(d)).toLocaleDateString("en-US", { month: "short", day: "numeric" }); };
+          var stat = p ? '<em class="okay">✓ Paid ' + day(p.d) + " · " + money.format(p.a) + (p.src === "bank" ? " · from your bank" : p.src === "budget" ? " · logged in your budget" : " · you marked it") + "</em>"
+            : c ? '<em class="' + (late ? "warn" : "subdue") + '">' + (late ? "No charge seen yet for " + day(c) : "Due " + day(c)) + "</em>"
+            : st.next ? '<em class="subdue">Next charge ' + day(st.next) + "</em>" : "";
+          if (p && st.next) stat += '<small>Next charge ' + day(st.next) + "</small>";
+          var offH = st.off ? '<div class="suboff">Charged <b>' + money.format(st.off.a) + "</b> on " + day(st.off.d) + ", not your " + money.format(s.price) + '. <button type="button" class="sm" data-subact="useprice" data-id="' + esc(s.id) + '" data-a="' + st.off.a + '">Use ' + money.format(st.off.a) + '</button><button type="button" class="sm" data-subact="notit" data-id="' + esc(s.id) + '" data-t="' + esc(st.off.id) + '">Not this one</button></div>' : "";
+          var act = c ? (p && p.src === "you" ? '<button type="button" class="sm" data-subact="undo" data-id="' + esc(s.id) + '" data-k="' + ck + '">Undo</button>' : !p ? '<button type="button" class="sm" data-subact="paid" data-id="' + esc(s.id) + '" data-k="' + ck + '">Mark paid</button>' : "") : "";
+          return '<div class="subrow"><div><b>' + esc(s.name) + (s.tier ? " · " + esc(s.tier) : "") + "</b><small>" + money.format(s.price) + " " + subEvery(s) + " · billed " + (s.freq === "yearly" ? day(s.date) + " each year" : "on the " + ordinal(s.day)) + "</small>" + stat + offH + '</div><div class="subr"><span>' + act + '<button type="button" class="x" data-subact="rm" data-id="' + esc(s.id) + '" aria-label="Remove ' + esc(s.name) + '">×</button></span></div></div>';
         }).join("");
       }
       h += "</div>";
+      // add one: Services (common ones, searchable) or Tiers (the plans of the one you picked)
+      var c = subPick && subSvc(subPick);
+      h += '<div class="panel" id="subAdd"><h2>Add a subscription</h2><div class="seg subseg" role="tablist"><button type="button" role="tab" data-subtab="svc" class="' + (subTab === "svc" ? "on" : "") + '">Services</button><button type="button" role="tab" data-subtab="tier" class="' + (subTab === "tier" ? "on" : "") + '">' + (c ? esc(c[1]) + " plans" : "Plans") + "</button></div>";
+      if (subTab === "svc") {
+        h += '<input class="subq" id="subQ" type="search" placeholder="Search Netflix, Spotify, iCloud…" value="' + esc(subQ) + '" aria-label="Search services">';
+        var q = nk(subQ), groups = {};
+        SUB_CAT.forEach(function (x) { if (q && nk(x[1]).indexOf(q) < 0) return; (groups[x[3]] = groups[x[3]] || []).push(x); });
+        h += Object.keys(groups).map(function (g) { return '<p class="subgrp">' + esc(g) + '</p><div class="svcgrid">' + groups[g].map(function (x) { var hasIt = list.some(function (s) { return s.svc === x[0]; }); return '<button type="button" data-svc="' + x[0] + '"><b>' + esc(x[1]) + "</b><small>" + (hasIt ? "Added" : "from " + money.format(subFrom(x))) + "</small></button>"; }).join("") + "</div>"; }).join("") || '<p class="sub">No match. Add it below as something else.</p>';
+        h += '<p class="subgrp">Something else</p><form id="subOther" class="dfields subother">' + fld("Name", '<input name="name" maxlength="40" required placeholder="Gym, meal kit, app…">') + fld("Price", '<input name="price" inputmode="decimal" required placeholder="$0.00">') + fld("Billed", '<select name="freq"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select>') + fld("Billing day", '<input name="day" inputmode="numeric" maxlength="2" placeholder="' + todayD().getDate() + '">') + '<button class="btn" type="submit">Add</button></form>';
+      } else if (!c) h += '<p class="sub" style="margin-top:12px">Pick a service under <b>Services</b> to see its plans.</p>';
+      else {
+        h += '<div class="subday">' + fld("Billing day of the month", '<input id="subDay" inputmode="numeric" maxlength="2" value="' + (subSeenDay(c) || todayD().getDate()) + '">', subSeenDay(c) ? "From your bank’s last " + esc(c[1]) + " charge." : "From your receipt or bank. Change it if it’s different.") + "</div>";
+        h += '<p class="sub">Usual US prices before tax. Tap your plan to add it.</p><div class="tierlist">' + c[4].map(function (t, i) { return subPlanRow(c, t, i); }).join("") + "</div>";
+      }
+      h += "</div>";
+      // repeating charges not added yet
+      var found = findSubs().filter(function (f) {
+        if (list.some(function (s) { return subNameHit(s, f.name); })) return false;
+        var named = SUB_KNOWN.test(f.name); if (named) return true;
+        if (f.freq === "weekly" || f.amt > 250 || /rent|livable|bilt|landlord|apartment|mortgage|insurance|payroll|transfer|zelle/i.test(f.name)) return false;   // groceries every week and rent aren't subscriptions
+        return !bills.some(function (b) { return nk(b.name) === nk(f.name) || merchantKey(b.name) === f.k; });
+      });
+      if (found.length) h += '<div class="panel"><h2>Repeating charges we found</h2><p class="sub">Charges that came more than once, or from a service Monerem knows. Add the real ones to your list.</p>' + found.map(function (s) {
+        return '<div class="subrow"><div><b>' + esc(s.name) + "</b><small>" + money.format(s.amt) + " " + { monthly: "a month", yearly: "a year", weekly: "a week", quarterly: "every 3 months" }[s.freq] + " · last charged " + parseD(s.last).toLocaleDateString("en-US", { month: "short", day: "numeric" }) + (s.sure ? "" : " · possible") + '</small></div><div class="subr"><span><button type="button" class="sm" data-sub="add" data-k="' + esc(s.k) + '">Add to my subscriptions</button><button type="button" class="sm" data-sub="no" data-k="' + esc(s.k) + '">Not a subscription</button></span></div></div>';
+      }).join("") + "</div>";
       h += '<details class="panel"><summary><b>How to cancel a subscription</b></summary><ul class="glist"><li><b>iPhone:</b> Settings → tap your name → Subscriptions.</li><li><b>Android:</b> Play Store → your picture → Payments & subscriptions → Subscriptions.</li><li><b>Everything else:</b> log in to the company’s website → Account or Billing → Cancel. Deleting the app does <i>not</i> cancel it.</li><li>Take a screenshot of the cancellation, and check your next statement to be sure the charge stopped.</li><li>Free trials turn into paid plans. Add the end date to Bills so you get a reminder.</li></ul></details>';
-      mBody(h);
+      var y = window.scrollY; mBody(h); window.scrollTo(0, y);
+      var qi = $("subQ"); if (qi) qi.addEventListener("input", function () { subQ = qi.value; var p = qi.selectionStart; paint(linked); var n = $("subQ"); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} } });
+      var fo = $("subOther"); if (fo) fo.onsubmit = function (e) { e.preventDefault(); var pr = num(fo.price.value); if (!(pr > 0)) { fo.price.focus(); return; } subAdd("", "", pr, fo.freq.value, fo.day.value, fo.name.value.trim()); subsSync(); paint(linked); };
       $("mBody").onclick = function (e) {
-        var b = e.target.closest && e.target.closest("[data-sub]"); if (!b) return;
-        var s = findSubs().filter(function (x) { return x.k === b.getAttribute("data-k"); })[0]; if (!s) return;
-        if (b.getAttribute("data-sub") === "no") { grow.subs.no.push(s.k); saveGrowth(); drawSubs(loadSeq); return; }
-        var next = parseD(s.last); next.setDate(next.getDate() + (s.freq === "yearly" ? 365 : s.freq === "monthly" ? 0 : s.gap));
-        if (s.freq === "monthly") next.setMonth(next.getMonth() + 1);
-        bills.push({ id: newId(), name: s.name.slice(0, 40), amount: Math.round(s.amt * 100) / 100, date: iso(next), freq: s.freq === "yearly" ? "yearly" : s.freq === "weekly" ? "weekly" : "monthly", remind: 3 });
-        saveBills(); drawSubs(loadSeq);
+        var t = e.target.closest && e.target.closest("[data-subtab],[data-svc],[data-tier],[data-subact],[data-sub]"); if (!t) return;
+        if (t.hasAttribute("data-subtab")) { subTab = t.getAttribute("data-subtab"); paint(linked); return; }
+        if (t.hasAttribute("data-svc")) { subPick = t.getAttribute("data-svc"); subTab = "tier"; paint(linked); var a = $("subAdd"); if (a) a.scrollIntoView({ block: "start" }); return; }
+        if (t.hasAttribute("data-tier")) { var cc = subSvc(subPick), tr = cc && cc[4][+t.getAttribute("data-tier")]; if (!tr) return; subAdd(cc[0], tr[0], tr[1], tr[2] === "y" ? "yearly" : "monthly", ($("subDay") || {}).value); subTab = "svc"; subPick = null; subQ = ""; subsSync(); paint(linked); window.scrollTo(0, 0); return; }
+        if (t.hasAttribute("data-sub")) {
+          var f = findSubs().filter(function (x) { return x.k === t.getAttribute("data-k"); })[0]; if (!f) return;
+          if (t.getAttribute("data-sub") === "no") { grow.subs.no.push(f.k); saveGrowth(); paint(linked); return; }
+          var hit = SUB_CAT.filter(function (x) { return x[2].test(f.name); })[0];
+          var tier = hit && hit[4].filter(function (x) { return f.amt >= x[1] - 0.005 && f.amt <= x[1] * 1.12 + 0.005; })[0];
+          var s = subAdd(hit ? hit[0] : "", tier ? tier[0] : "", f.amt, f.freq === "yearly" ? "yearly" : "monthly", parseD(f.last).getDate(), hit ? "" : f.name.slice(0, 40));
+          s.seen = f.amt; saveGrowth(); subsSync(); paint(linked); return;
+        }
+        var s2 = subMine().filter(function (x) { return x.id === t.getAttribute("data-id"); })[0]; if (!s2) return;
+        var act = t.getAttribute("data-subact"); s2.man = s2.man || {}; s2.used = s2.used || {};
+        if (act === "paid") { s2.man[t.getAttribute("data-k")] = "paid"; subsSync(); }
+        else if (act === "undo") { delete s2.man[t.getAttribute("data-k")]; }
+        else if (act === "useprice") { s2.price = Math.round(num(t.getAttribute("data-a")) * 100) / 100; s2.seen = s2.price; var bb = bills.filter(function (x) { return x.id === s2.billId; })[0]; if (bb) { bb.amount = s2.price; saveBills(); } subsSync(); }
+        else if (act === "notit") { s2.used[t.getAttribute("data-t")] = 1; }
+        else if (act === "rm") {
+          if (!window.confirm("Remove " + s2.name + " from your subscriptions? Its reminder in Bills goes too.")) return;
+          grow.subs.mine = subMine().filter(function (x) { return x.id !== s2.id; });
+          var nb = bills.filter(function (x) { return !(x.id === s2.billId && x.sub === s2.id); }); if (nb.length !== bills.length) { bills.length = 0; Array.prototype.push.apply(bills, nb); saveBills(); }
+        }
+        saveGrowth(); paint(linked);
       };
+    };
+    function subSeenDay(c) { var t = txh.filter(function (x) { return x.a < 0 && c[2].test(x.s); }).pop(); return t ? parseD(t.d).getDate() : 0; }
+    // draw right away from what's saved, then again once the bank has answered (it never waits on the bank to show)
+    return Promise.all([loadTx(), loadBills()]).then(function () {
+      paint(!!(bankData && (bankData.accounts || []).length));
+      bankCall("list").then(function (d) {
+        if (mine !== loadSeq || moneySub !== "subs") return;
+        return (d && d.review ? recordTx(d.review).catch(function () {}) : Promise.resolve()).then(function () { return subsSync(); }).then(function () { if (mine === loadSeq && moneySub !== "subs") return; if (!(document.activeElement && document.activeElement.id === "subQ")) paint(!!(d && (d.accounts || []).length)); });
+      }).catch(function () {});
     });
   }
+  function ordinal(n) { n = +n; var s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
   /* ---------- 4. Net worth ---------- */
   function drawNetWorth(mine) {
@@ -11732,7 +11909,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var el = e.target.closest ? e.target.closest("[data-go],[data-log]") : null; if (!el || !$("homeBody").contains(el)) return;
     if (el.getAttribute("data-log")) { logOpen(); return; }
     var id = el.getAttribute("data-go"); if (!id || !pageOn(id)) return;
-    wantActual = !!el.getAttribute("data-act");
+    wantActual = !!el.getAttribute("data-act"); toolsHome(id);
     tool = TOOLS.filter(function (x) { return x.id === id; })[0]; navPush(id); makeTabs(); openTool();
   });
 
@@ -11944,14 +12121,15 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var sel = $("tabs").querySelector('[aria-selected="true"]');
     if (sel) $("tabs").scrollLeft = Math.max(0, sel.offsetLeft - ($("tabs").clientWidth - sel.offsetWidth) / 2);
   }
+  function toolsHome(id) { if (id === "money") moneySub = weeklyOn() ? "weekly" : "paycheck"; }   // opening Tools from the menu lands on Weekly updates
   $("subSeg").addEventListener("click", function (e) {
     var btn = e.target.closest && e.target.closest("[data-t]"); var id = btn && btn.getAttribute("data-t"); if (!id || id === tool.id) return;
-    flushSave(); tool = TOOLS.filter(function (t) { return t.id === id; })[0]; navPush(id);
+    toolsHome(id); flushSave(); tool = TOOLS.filter(function (t) { return t.id === id; })[0]; navPush(id);
     makeTabs(); openTool(); window.scrollTo(0, 0);
   });
   $("tabs").addEventListener("click", function (e) {
     var btn = e.target.closest && e.target.closest("[data-t]"); var id = btn && btn.getAttribute("data-t"); if (!id || id === tool.id) return;
-    tool = TOOLS.filter(function (t) { return t.id === id; })[0]; navPush(id);
+    toolsHome(id); tool = TOOLS.filter(function (t) { return t.id === id; })[0]; navPush(id);
     makeTabs(); openTool(); window.scrollTo(0, 0);
   });
   $("sheet").addEventListener("focusout", function () { needFit = true; setTimeout(function () { var ae = document.activeElement; if (!ae || ae.tagName !== "INPUT") { fitFont(); needFit = false; } }, 400); });
