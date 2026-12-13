@@ -5209,7 +5209,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       renderBank();
       // a fresh balance takes a few seconds to arrive from the bank; check back a few times, then stop
       clearTimeout(bankPoll);
-      if (bankData && bankData.refreshing) { var tries = 0; (function again() { bankPoll = setTimeout(function () { if ($("bankView").hidden) return; var sig = function (x) { return JSON.stringify([(x.review || []).map(function (t) { return t.id + t.status; }), (x.accounts || []).map(function (a) { return a.balance_at + (a.balance && a.balance.current); })]); }, before = sig(bankData);
+      if (bankData && bankData.refreshing) { var tries = 0; (function again() { bankPoll = setTimeout(function () { if ($("bankView").hidden) return; var sig = function (x) { return JSON.stringify([(x.review || []).map(function (t) { return t.id + t.status; }), (x.settled || []).map(function (t) { return t.id + t.status; }), (x.accounts || []).map(function (a) { return a.balance_at + (a.balance && a.balance.current); })]); }, before = sig(bankData);
             bankCall("sync").then(function (d) { var changed = sig(d) !== before; bankData = d; if (changed) { syncCardsToDebt(d.accounts); autoImport(d.review, true).catch(function () {}).then(renderBank); } else if (!d.refreshing) renderBank(); if (d.refreshing && ++tries < 9) again(); }).catch(function () {}); }, 6000); })(); }
     }).catch(function (e) {
       $("bankView").innerHTML = '<h1>Bank accounts<span class="betab">Beta</span></h1><div class="panel"><p>' + (e.status === 404 ? "Bank linking isn’t set up yet. Deploy the <b>bank</b> function in Supabase to turn it on." : "Couldn’t load your bank accounts (" + esc(e.message) + "). Try again in a moment.") + "</p></div>";
@@ -5866,9 +5866,43 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   // taken out by the bank (canceled, or counted once under its posted twin): the clean-up passes must never bring these back
   var TWIN_WHY = "posted by the bank as its own entry, counted once there", WAIT_WHY = "already counted when it was pending";
   function goneByBank(e) { return !!e && (e.why === "canceled by the bank" || e.why === TWIN_WHY || e.why === WAIT_WHY); }
+  /* What to do with one pending line, decided ONLY from what the bank says (pure, so the self-tests can prove every case):
+     t = the bank's own record of this exact transaction (same ID), tw = its posted copy under a NEW ID (if the bank did it
+     that way), coming = that posted copy is arriving in this batch. Returns null (leave it pending), {na, post} (posted,
+     maybe for a different amount), {twin} (posted under a new ID: one line) or {v: true} (the bank canceled it). */
+  /* is this charge still pending? The bank's word right now wins over Monerem's own mark, so the bank check can never be
+     thrown off by a line that hasn't been settled yet */
+  var bankStatusOf = null, bankStatusFor = null;
+  function bankPend(e) {
+    if (bankStatusFor !== bankData) {
+      bankStatusFor = bankData; bankStatusOf = {};
+      ((bankData && bankData.settled) || []).concat((bankData && bankData.review) || []).forEach(function (t) { if (t && t.id) bankStatusOf[t.id] = t.status; });
+    }
+    var st = bankStatusOf[e.id];
+    return st ? st === "pending" : !!e.pend;
+  }
+  function pendAct(e, t, tw, coming, full, haveTruth, now) {
+    if (t && t.status !== "void") {
+      var na = typeof t.amount === "number" ? Math.round(Math.abs(t.amount) * 100) / 100 : e.a;
+      if (t.status !== "pending") return { na: na, post: true };              // the bank posted it (same ID): it's posted, full stop
+      if (tw) return { twin: tw };                                              // pending 5+ days and posted under a new ID for the exact amount: one payment
+      return Math.abs(na - e.a) > 0.004 ? { na: na, post: false } : null;      // still pending at the bank: stays pending, however many days
+    }
+    if (tw) return { twin: tw };                                                // posted under a new ID: the same payment, one line
+    if (coming) return null;                                                    // its posted copy is in this batch: paired right after the import
+    if (t) return { v: true };                                                  // the bank itself says canceled
+    /* the bank has no record of it at all. When the server sent the bank's full status list, a transaction missing from it
+       for over 10 days is gone; without that list nothing is ever canceled on a guess. */
+    if (full && haveTruth && now - (parseD(e.d) || new Date()).getTime() > 10 * 864e5) return { v: true };
+    return null;
+  }
   /* a pending purchase was counted right away; now it posted (maybe for a different amount) or the bank dropped it */
   function settlePending(list, full) {
-    var byId = {}, out = { posted: [], voided: [], touched: [] }; (list || []).forEach(function (t) { if (t && t.id) byId[t.id] = t; });
+    var byId = {}, out = { posted: [], voided: [], touched: [] };
+    /* status changes on transactions already in the record (a pending charge the bank posted or canceled under the SAME ID)
+       come back separately from new ones; the new list wins where both have it */
+    ((bankData && bankData.settled) || []).forEach(function (t) { if (t && t.id) byId[t.id] = t; });
+    (list || []).forEach(function (t) { if (t && t.id) byId[t.id] = t; });
     var months = {}, now = Date.now(), taken = {}, drop = {}, elsewhere = [];
     // older versions kept the pending line next to its posted twin, marked "canceled". Those lines are already settled
     // (their amounts were taken back out), so they just go: the posted line is the one record of the payment.
@@ -5894,18 +5928,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
           Math.abs(Math.abs(t.amount) - e.a) <= Math.max(1, e.a * 0.25) && nk(cleanStore(t.description)).slice(0, 6) === nm;
       });
     }
+    var haveTruth = !!(bankData && Array.isArray(bankData.settled));   // the server sent the bank's current status of every transaction in the record
     spend.filter(function (e) { return e.pend && e.src === "bank"; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; }).forEach(function (e) {
-      var t = byId[e.id], act = null;
-      if (t && t.status !== "void") {
-        if (typeof t.amount === "number") { var na = Math.round(Math.abs(t.amount) * 100) / 100; if (Math.abs(na - e.a) > 0.004 || t.status !== "pending") act = { na: na, post: t.status !== "pending" }; }
-      } else {
-        // the pending one is gone (or voided): if it came back posted under a new ID, it's the same payment, counted once
-        var tw = pendTwin(e, taken);
-        if (tw) { taken[tw.id] = 1; act = { twin: tw }; }
-        else if (comingTwin(e)) act = null;   // its posted copy is coming in with this batch: the pass after the import pairs them on one line
-        else if (t) act = { v: true };
-        else if (full && now - (parseD(e.d) || new Date()).getTime() > 3 * 864e5) act = { v: true };   // gone from the bank's list: the hold was dropped
+      var t = byId[e.id], act = null, tw = null;
+      if (!t || t.status === "void") { tw = pendTwin(e, taken); if (tw) taken[tw.id] = 1; }
+      else if (t.status === "pending" && now - (parseD(e.d) || new Date()).getTime() > 5 * 864e5) {   // a stale pending copy the bank never canceled
+        tw = pendTwin(e, taken); if (tw && Math.abs(tw.a - e.a) < 0.01) taken[tw.id] = 1; else tw = null;
       }
+      act = pendAct(e, t, tw, !t || t.status === "void" ? comingTwin(e) : false, full, haveTruth, now);
       if (act) (months[e.key] = months[e.key] || []).push({ e: e, act: act });
     });
     var keys = Object.keys(months); if (!keys.length) return Promise.resolve(out);
@@ -6293,7 +6323,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (!force && Date.now() - quietAt < 90 * 1000) return;
     quietBusy = true; quietAt = Date.now(); inBankQ(function () { return guessUndo().then(holdUndo).then(fixBadIncome).then(depositRescue).then(xferRescue).then(unZelle).then(rentRescue).then(countWaiting).then(keepInSync); });
     var tries = 0, last = "";
-    var sig = function (d) { return JSON.stringify((d.review || []).map(function (t) { return t.id + t.status + t.amount; })); };
+    var sig = function (d) { return JSON.stringify([(d.review || []).map(function (t) { return t.id + t.status + t.amount; }), (d.settled || []).map(function (t) { return t.id + t.status + t.amount; })]); };
     var pull = function (action) {
       return bankCall(action).then(function (d) {
         if (!d || !(d.accounts || []).length || d.addon === false) { noBank = true; quietBusy = false; if (d && d.addon === false && (d.accounts || []).length) { bankData = d; } return; }
@@ -6660,7 +6690,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
           else if (e.kind === "none") (isIn ? G.waitIn : G.waitOut).push(e);
         } else if (e.kind === "ex") G.handOut.push(e); else if (e.kind === "in") G.handIn.push(e);
       });
-      bankRows.forEach(function (e) { var isIn = e.kind === "in" || (e.dir === "in" && e.kind !== "ex"); if (e.src === "bank" && !(e.kind === "skip" && goneByBank(e)) && e.pend && !isIn && !credit[e.acct]) pendOut += e.a; });
+      bankRows.forEach(function (e) { var isIn = e.kind === "in" || (e.dir === "in" && e.kind !== "ex"); if (e.src === "bank" && !(e.kind === "skip" && goneByBank(e)) && bankPend(e) && !isIn && !credit[e.acct]) pendOut += e.a; });
       // counted in another month on purpose (next month's rent paid early, a late bill): the bank and the budget each see it in a different month
       var cashOf = function (e) { return e.src === "bank" && (cashIds[e.acct] || (!e.acct && !Object.keys(credit).length)); };
       var aheadL = bankRows.filter(function (e) { return e.mv && e.key !== key && cashOf(e) && (e.kind === "in" || e.kind === "ex"); });
@@ -8703,6 +8733,41 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
           stIs(!bad.length, bad.length + " sorted wrong: " + bad.slice(0, 4).map(function (c) { return "“" + c[1] + "” went to " + c.got + " (should be " + c[2] + ")"; }).join("; "));
           return stPass("all " + SORT_CASES_FULL.length + ": housing, utilities, car, food, health, kids, pets, school, debt, work, fun, travel and stores each land in their own category");
         } finally { rcRules = keep; }
+      });
+    }],
+    ["Math", "Pending charges flip to posted exactly when the bank says so (9 cases)", function () {
+      var now = Date.now(), day = function (n) { return iso(new Date(now - n * 864e5)); };
+      var e = function (n) { return { id: "p1", src: "bank", pend: true, a: 20.1, d: day(n || 1), s: "Amazon", raw: "POS DEBIT Amazon.com", dir: "out", acct: "a1" }; };
+      var r;
+      r = pendAct(e(), { id: "p1", status: "posted", amount: -20.1 }, null, false, true, true, now);
+      stIs(r && r.post && r.na === 20.1, "posted under the SAME ID didn’t flip to posted (the Dec 11 $20.10 Amazon case)");
+      r = pendAct(e(), { id: "p1", status: "posted", amount: -24.1 }, null, false, true, true, now);
+      stIs(r && r.post && r.na === 24.1, "posted for a different amount (a tip) didn’t take the posted amount");
+      r = pendAct(e(9), { id: "p1", status: "pending", amount: -20.1 }, null, false, true, true, now);
+      stIs(r === null, "still pending at the bank after 9 days was changed (it must stay pending until the bank posts it)");
+      r = pendAct(e(), { id: "p1", status: "void", amount: -20.1 }, null, false, true, true, now);
+      stIs(r && r.v, "canceled by the bank didn’t come out");
+      r = pendAct(e(), { id: "p1", status: "void", amount: -20.1 }, { id: "p2", a: 20.1 }, false, true, true, now);
+      stIs(r && r.twin, "posted under a NEW ID wasn’t kept as one line");
+      r = pendAct(e(6), { id: "p1", status: "pending", amount: -20.1 }, { id: "p2", a: 20.1 }, false, true, true, now);
+      stIs(r && r.twin, "a stale pending copy the bank never canceled wasn’t paired with its exact posted copy (would count twice)");
+      r = pendAct(e(30), null, null, false, true, false, now);
+      stIs(r === null, "with no word from the bank, a pending charge was canceled on a guess");
+      r = pendAct(e(2), null, null, false, true, true, now);
+      stIs(r === null, "a pending charge missing from the bank’s list for 2 days was canceled too soon");
+      var keep = bankData; bankData = { review: [], settled: [{ id: "p1", status: "posted" }] };
+      try { stIs(bankPend(e()) === false, "the bank check counted a POSTED charge as still on hold"); bankData = { review: [], settled: [{ id: "p1", status: "pending" }] }; stIs(bankPend(e()) === true, "the bank check missed a charge the bank still holds"); }
+      finally { bankData = keep; bankStatusFor = null; }
+      return stPass("same-ID post, new amount, still pending for days, canceled, new-ID post, no guessing, and the bank check uses the bank’s word");
+    }],
+    ["Your data", "Every pending charge in your record matches your bank right now", function () {
+      if (!bankData || !Array.isArray(bankData.settled)) return stPass("no linked bank (nothing to compare)");
+      return spendLoad().then(function () {
+        var st = {}; bankData.settled.concat(bankData.review || []).forEach(function (t) { st[t.id] = t.status; });
+        var off = spend.filter(function (e) { return e.src === "bank" && e.pend && st[e.id] && st[e.id] !== "pending"; });
+        stIs(!off.length, off.length + " still marked pending that your bank already " + off.map(function (e) { return (st[e.id] === "void" ? "canceled" : "posted") + " (" + e.s + " " + money.format(e.a) + ", " + e.d + ")"; }).slice(0, 4).join("; "));
+        var n = spend.filter(function (e) { return e.src === "bank" && e.pend; }).length;
+        return stPass(n + " pending, every one still pending at your bank");
       });
     }],
     ["Math", "Held deposits show as released when the bank lets them go", function () {

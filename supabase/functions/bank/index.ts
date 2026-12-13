@@ -208,9 +208,16 @@ async function pause(userId: string) {
 }
 
 async function view(userId: string, loading = false) {
-  const [{ data: accts }, { data: tx }] = await Promise.all([
+  const since45 = new Date(Date.now() - 45 * 864e5).toISOString();
+  const [{ data: accts }, { data: tx }, { data: done }] = await Promise.all([
     admin.from("bank_accounts").select("id,institution,name,last4,category,subcategory,status,status_action,balance,balance_at,updated_at").eq("user_id", userId).neq("status", "replaced").order("created_at"),
     admin.from("bank_transactions").select("id,account_id,amount_cents,description,transacted_at,status,dup_of").eq("user_id", userId).eq("state", "new").order("transacted_at", { ascending: false }).limit(300),
+    /* The bank's CURRENT status of every transaction already in the member's record (last 45 days): pending, posted or
+       canceled. The app settles its pending lines from this, never by guessing: a charge the bank POSTED under the same ID
+       flips to posted, one the bank canceled comes out, and one the bank still holds stays pending however long it takes.
+       Without it the app never heard that a charge posted, kept it "pending" (counted as on hold) and the bank check came
+       out off by exactly that amount. */
+    admin.from("bank_transactions").select("id,account_id,amount_cents,description,transacted_at,status").eq("user_id", userId).neq("state", "new").gte("transacted_at", since45).order("transacted_at", { ascending: false }).limit(1500),
   ]);
   /* For each account, the transactions the bank stamped AFTER the time of its balance. The bank's balance can't include
      those yet (e.g. a second $50 transfer made after Chase last sent its balance), so the app adds them on top of that
@@ -225,6 +232,7 @@ async function view(userId: string, loading = false) {
   return {
     accounts: accts || [],
     review: (tx || []).filter((t: Any) => (accts || []).some((a: Any) => a.id === t.account_id)).map((t: Any) => ({ id: t.id, account: t.account_id, amount: t.amount_cents / 100, description: t.description, date: t.transacted_at, status: t.status, dup_of: t.dup_of || null })),
+    settled: (done || []).map((t: Any) => ({ id: t.id, account: t.account_id, amount: t.amount_cents / 100, description: t.description, date: t.transacted_at, status: t.status })),
     loading,
   };
 }
