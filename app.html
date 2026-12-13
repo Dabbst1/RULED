@@ -3519,22 +3519,33 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var n = String(b.name || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").trim();
     return n.length >= 4 && desc.toLowerCase().indexOf(n) >= 0;
   }
-  // every payment toward this bill, each counted once (a pending copy and its posted copy share the bank's reference number)
+  /* every payment toward this bill, each counted once. The budget's own lines come first (they already swap a pending
+     copy for its posted one). Older bank history fills in the rest: there the bank keeps a pending copy AND a posted copy
+     of the same payment (same amount, date and reference number, written two ways), so in each such group the count is
+     the larger of the two copies, never both. Two real payments on the same day with the same reference both count. */
   function billPays(b) {
-    var out = [], ids = {}, refs = {};
-    var put = function (id, d, a, desc, mon) {
-      if (!(a > 0) || ids[id]) return; ids[id] = 1;
-      var m = /\d{8,}/.exec(desc), ref = Math.round(a * 100) + "|" + (m ? m[0] : d + "|" + nk(desc));
-      if (refs[ref]) return; refs[ref] = 1;
-      out.push({ id: id, d: d, a: Math.round(a * 100) / 100, mon: mon || String(d).slice(0, 7) });
-    };
+    var out = [], ids = {}, used = {};
+    var gk = function (a, d, desc) { var m = /\d{8,}/.exec(desc); return Math.round(a * 100) + "|" + d + "|" + (m ? m[0] : ""); };
     (spendLoaded ? spend : []).forEach(function (e) {
-      if (e.dir !== "out" || e.kind === "skip" || e.restored) return;
+      if (e.dir !== "out" || e.kind === "skip" || e.restored || !(e.a > 0) || ids[e.id]) return;
       var desc = String(e.raw || e.s || ""); if (!billHit(b, desc, e.cat)) return;
-      var mk = /(\d{4}-\d{2})$/.exec(e.early || e.key || ""); put(e.id, e.d, e.a, desc, mk ? mk[1] : null);
-      if (e.fromPend) ids[e.fromPend] = 1;
+      ids[e.id] = 1; if (e.fromPend) ids[e.fromPend] = 1;
+      var k = gk(e.a, e.d, desc); used[k] = (used[k] || 0) + 1;
+      var mk = /(\d{4}-\d{2})$/.exec(e.early || e.key || "");
+      out.push({ id: e.id, d: e.d, a: Math.round(e.a * 100) / 100, mon: mk ? mk[1] : String(e.d).slice(0, 7) });
     });
-    (txhLoaded ? txh : []).forEach(function (t) { if (t.a < 0 && billHit(b, String(t.s || ""), "")) put(t.id, t.d, -t.a, String(t.s || ""), null); });
+    var groups = {};
+    (txhLoaded ? txh : []).forEach(function (t) {
+      if (!(t.a < 0) || ids[t.id]) return;
+      var desc = String(t.s || ""); if (!billHit(b, desc, "")) return;
+      var k = gk(-t.a, t.d, desc), g = groups[k] = groups[k] || { a: -t.a, d: t.d, f: {}, ids: [] }, form = /^orig co name/i.test(desc) ? 1 : 0;
+      g.f[form] = (g.f[form] || 0) + 1; g.ids.push(t.id);
+    });
+    Object.keys(groups).forEach(function (k) {
+      var g = groups[k], ref = k.split("|")[2], n = ref ? Math.max(g.f[0] || 0, g.f[1] || 0) : g.ids.length;
+      n -= used[k] || 0;   // already counted from the budget
+      for (var i = 0; i < n; i++) out.push({ id: g.ids[i], d: g.d, a: Math.round(g.a * 100) / 100, mon: String(g.d).slice(0, 7) });
+    });
     return out.sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; });
   }
   function billMonth(b, ym, pays) {   // what's been paid toward this bill for one month
@@ -3545,9 +3556,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   /* Spot bills the member already pays in pieces: in at least 2 of their last 3 full months, the same number of
      payments (2 to 4). Set up once, never forced: if they change it back, Monerem leaves it alone (splitSet). */
   function splitDetect() {
-    var made = [], now = todayD();
+    var made = [], undone = 0, now = todayD();
     bills.forEach(function (b) {
-      if (b.freq !== "monthly" || b.splitSet || (b.split || 1) > 1) return;
+      if (b.freq !== "monthly" || b.splitSet === "you" || ((b.split || 1) > 1 && b.splitSet !== "auto")) return;   // a member's own choice is never changed
       var pays = billPays(b), counts = {};
       for (var k = 1; k <= 3; k++) {
         var d = new Date(now.getFullYear(), now.getMonth() - k, 1), ym = d.getFullYear() + "-" + pad(d.getMonth() + 1);
@@ -3555,13 +3566,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         if (c >= 2 && c <= 4) counts[c] = (counts[c] || 0) + 1;
       }
       var best = Object.keys(counts).filter(function (c) { return counts[c] >= 2; }).sort(function (x, y) { return counts[y] - counts[x] || y - x; })[0];
-      if (best) { b.split = +best; b.splitSet = "auto"; made.push(b); }
+      if (best && +best !== (b.split || 1)) { b.split = +best; b.splitSet = "auto"; made.push(b); }
+      else if (!best && b.splitSet === "auto") { b.split = 1; delete b.splitSet; undone++; }   // Monerem set it up, and the pattern is gone (e.g. paid in full): back to one payment
     });
     if (made.length) {
       saveBills();
       toast("<b>Split bills found</b><br>" + made.map(function (b) { return esc(b.name) + ": paid in " + b.split + " payments"; }).join("<br>") + "<br>Bills now tracks each payment.");
-    }
-    return made.length;
+    } else if (undone) saveBills();
+    return made.length + undone;
   }
   // a split bill shows as paid once that month's payments add up to its total (only ever moves forward)
   function splitSync() {
