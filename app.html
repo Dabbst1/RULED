@@ -390,8 +390,9 @@ tr.savehint td{background:#F3FBF5;border-left:4px solid var(--save);height:auto;
 .wsbanner{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 auto 12px;max-width:1100px;padding:10px 16px;border-radius:12px;background:#FFF4D6;border:1px solid #F2C14E;color:#5B4100;font-size:14px}
 .wsbanner b{font-size:15px}.wsbanner button{margin-left:auto;font:inherit;font-weight:600;padding:6px 12px;border-radius:99px;border:1px solid #D9A62E;background:#fff;color:#5B4100;cursor:pointer}
 .wsrow{margin:12px 0 4px;padding-bottom:12px;border-bottom:1px solid var(--line,#D6E3F8)}.wsrow-t{font-size:15px}.wsrow .wizseg{margin:8px 0}.wsrow .sub{margin:0;font-size:13px}
-.admtabs{display:flex;gap:6px;margin:14px 0 12px;overflow-x:auto;border-bottom:1px solid var(--line,#D6E3F8);padding-bottom:0}
+.admtabs{display:flex;gap:6px;margin:14px 0 12px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;border-bottom:1px solid var(--line,#D6E3F8);padding-bottom:0}
 .admtabs button{flex:0 0 auto;border:0;background:none;font:inherit;font-weight:600;font-size:15px;color:#51638f;padding:10px 14px;border-bottom:3px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}
+.admtabs::-webkit-scrollbar{display:none}
 .admtabs button.on{color:var(--blue,#1d4ed8);border-bottom-color:var(--blue,#1d4ed8)}
 .admtabs button:hover{color:var(--ink)}
 .admpane[hidden]{display:none}.admintro{margin:0 0 4px}
