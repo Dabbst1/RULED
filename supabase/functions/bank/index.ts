@@ -99,6 +99,7 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
     if (prev.bal_try_at) upd.balance.bal_try_at = prev.bal_try_at;
     if (prev.tx_win) upd.balance.tx_win = prev.tx_win;
     if (prev.tx_ask_at) upd.balance.tx_ask_at = prev.tx_ask_at;
+    if (Array.isArray(prev.tx_log)) upd.balance.tx_log = prev.tx_log;
     if (prev.bal_day) upd.balance.bal_day = prev.bal_day;
     const win = windowKey(tzMin);
     const tr0 = acct.transaction_refresh;
@@ -113,6 +114,13 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
     const nextOk = nra === undefined ? 0 : nra === null ? null : nra * 1000;   // null = Stripe says not now; missing = no limit given
     const lastAsk = prev.tx_ask_at ? Date.parse(prev.tx_ask_at) : 0;
     void win;
+    // record when Stripe allows the next check, so we can see how often each bank really lets Monerem look (last 40 changes)
+    upd.balance.tx_next_at = nra ? new Date(nra * 1000).toISOString() : nra === null ? "not now" : "";
+    if (tr0 && tr0.id && !(upd.balance.tx_log || []).some((x: Any) => x.r === tr0.id)) {
+      upd.balance.tx_log = [...(upd.balance.tx_log || []), { r: tr0.id, s: tr0.status, at: tr0.last_attempted_at ? new Date(tr0.last_attempted_at * 1000).toISOString() : null, next: upd.balance.tx_next_at }].slice(-40);
+    } else if (tr0 && tr0.id) {
+      upd.balance.tx_log = (upd.balance.tx_log || []).map((x: Any) => x.r === tr0.id ? { ...x, s: tr0.status, next: upd.balance.tx_next_at } : x);
+    }
     if (acct.status === "active" && tr0?.status !== "pending" && nextOk !== null && Date.now() >= nextOk && Date.now() - lastAsk >= 5 * 60000) {
       upd.balance.tx_ask_at = new Date().toISOString();   // marked even if the bank refuses, so a refusal never turns into repeated asks
       try { await stripe.financialConnections.accounts.refresh(row.id, { features: ["transactions"] }); refreshing = true; upd.balance.tx_err = ""; }
