@@ -279,6 +279,8 @@ h1{font-size:clamp(28px,4vw,38px);margin:14px 0 6px}
 .step{border-top:1px solid var(--line);padding:12px 0}
 .bsplitset{grid-column:1/-1;background:rgba(43,87,214,.06);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.bsplitset .bchk{display:flex !important;flex-direction:row !important;align-items:center;gap:10px;font-weight:600}.bsplitset .bchk input{width:20px !important;height:20px !important;margin:0;accent-color:var(--blue);box-shadow:none}.bprev p{margin:8px 0 4px;font-weight:600}.bprev ul{list-style:none;margin:0;padding:0}.bprev li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;color:var(--muted)}.bprev li b{color:var(--ink)}
 .bsplitset .bfee{display:flex !important;flex-direction:column;gap:4px;font-weight:600;font-size:13px;margin-top:10px}.bsplit li.fee{font-style:italic}.bsplit .linkbtn{margin-top:8px;padding:0;border:0;background:none;color:var(--blue);font:inherit;font-weight:600;text-align:left;cursor:pointer}.bmon{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:10px}.bmon label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:13px;flex:1 1 140px}.bmon input{height:40px;padding:0 10px;font:inherit;border:1px solid var(--line);border-radius:10px;background:inherit;color:inherit}.bmon input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(43,87,214,.18)}.bmon .btn{height:40px;margin:0;padding:0 14px}
+.bplan li.pedit{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:8px;align-items:center;padding:5px 0;color:inherit}.bplan input{height:40px;min-width:0;padding:0 10px;font:inherit;border:1px solid var(--line);border-radius:10px;background:inherit;color:inherit}.bplan input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(43,87,214,.18)}.bplan .btn{height:40px;margin:0;padding:0 14px}.bplan .pchk{margin:8px 0;font-weight:600}.bplan .pchk.ok{color:#1E7B46}:root[data-theme="dark"] .bplan .pchk.ok{color:#5BD08A}.bplan .pchk.bad{color:var(--bad)}.bplan .pbtn{display:flex;flex-wrap:wrap;gap:8px}.bsplit .linkbtn.sm{margin:0 0 0 6px;font-size:13px}
+@media (max-width:520px){.bplan li.pedit{grid-template-columns:1.25fr 1fr auto;gap:6px}.bplan li.pedit span{grid-column:1/-1;margin-top:4px}.bplan li.pedit input{padding:0 8px}.bplan li.pedit .btn{padding:0 12px}}
 .bsplit{flex:1 1 100%;margin-top:4px;font-size:14px}.bsplit .bsh{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:600}.bsplit .bbar{height:8px;border-radius:99px;background:rgba(120,140,180,.22);margin:6px 0 8px;overflow:hidden}.bsplit .bbar i{display:block;height:100%;border-radius:99px;background:var(--blue)}.bsplit ul{list-style:none;margin:0;padding:0}.bsplit li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;color:var(--muted)}.bsplit li.ok{color:inherit}.bsplit small{display:block;margin-top:6px;color:var(--muted)}
 .bill{border-left:4px solid var(--blue)}.bill.soon{border-left-color:#E0A100}.bill.late{border-left-color:var(--bad)}
 .btn{border-radius:10px;border:0;background:linear-gradient(135deg,#1D4ED8,#3B6FF0);box-shadow:0 4px 12px rgba(29,78,216,.28);transition:transform .12s,box-shadow .12s,filter .12s}
@@ -3549,6 +3551,18 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       n -= used[k] || 0;   // already counted from the budget
       for (var i = 0; i < n; i++) out.push({ id: g.ids[i], d: g.d, a: Math.round(g.a * 100) / 100, mon: String(g.d).slice(0, 7) });
     });
+    /* payments you marked paid yourself: they count right away. When the bank brings in the same payment (same amount,
+       within 5 days), the bank's line is the one that counts, so it's never counted twice. */
+    if (!fees && b.manual) {
+      var taken = {};
+      Object.keys(b.manual).forEach(function (ym) {
+        (b.manual[ym] || []).forEach(function (mp) {
+          var hit = out.filter(function (p) { return !p.man && !taken[p.id] && Math.abs(p.a - mp.a) < 0.005 && Math.abs(parseD(p.d) - parseD(mp.d)) <= 5 * 864e5; })[0];
+          if (hit) { taken[hit.id] = 1; return; }
+          out.push({ id: mp.id, d: mp.d, a: mp.a, mon: ym, man: true });
+        });
+      });
+    }
     return out.sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; });
   }
   /* what's been paid toward this bill for one month. A bill whose total changes month to month (rent with water in it)
@@ -3638,10 +3652,25 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var od = occ(b, q), ym = iso(od).slice(0, 7);
       if (ym < iso(t).slice(0, 7)) continue;
       var m = billMonth(b, ym, pays); if (m.full) continue;
-      var pp = Array.isArray(b.parts) && b.parts[m.list.length];
-      return pp ? partDate(od, pp.off) : od;
+      var sl = planSlots(b, ym, m, od)[0];
+      return sl && sl.d ? parseD(sl.d) : od;
     }
     return null;
+  }
+  /* the payments still to come for one month: your own amounts and dates where you typed them, the rest of what's
+     left split evenly between the others (exact to the cent), so they always add up to what's left */
+  function planSlots(b, ym, mm, dueM) {
+    var n = Math.max(0, (b.split || 1) - mm.list.length); if (mm.left < 0.005 || !n) return [];
+    var parts = Array.isArray(b.parts) ? b.parts : [];
+    var def = function (idx) { var pp = parts[idx]; return dueM ? iso(pp ? partDate(dueM, pp.off) : dueM) : ""; };
+    var sv = b.plan && b.plan[ym], L = [];
+    if (sv && Array.isArray(sv.slots)) L = sv.slots.slice(Math.max(0, mm.list.length - (sv.from || 0))).map(function (x) { return { d: x.d, a: x.a, fix: !!x.fix }; });
+    while (L.length < n) L.push({ d: def(mm.list.length + L.length), a: 0, fix: false });
+    L = L.slice(0, n);
+    var fixed = L.filter(function (x) { return x.fix; }), free = L.filter(function (x) { return !x.fix; });
+    var rem = Math.round((mm.left - fixed.reduce(function (t, x) { return t + x.a; }, 0)) * 100) / 100;
+    if (free.length) splitParts(Math.max(0, rem), free.length).forEach(function (v, i) { free[i].a = v; });
+    return L;
   }
   function partDate(due, off) { var d = new Date(due); d.setDate(d.getDate() + (off || 0)); return d; }
   function splitPaint(pre) {
@@ -4324,25 +4353,24 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         var showYm = (!m0.full && (m0.list.length || (x.d && iso(x.d).slice(0, 7) === cm))) || !x.d ? cm : iso(x.d).slice(0, 7), mm = showYm === cm ? m0 : billMonth(b, showYm, pays, feeL);
         var pct = mm.full ? 100 : Math.min(100, Math.round(mm.paid / mm.amt * 1000) / 10);
         var mName = MONTHS[+showYm.slice(5, 7) - 1];
-        var rows = mm.list.map(function (p, i) { return '<li class="ok"><span>Payment ' + (i + 1) + " · " + dateFmt.format(parseD(p.d)) + "</span><b>" + money.format(p.a) + " ✓</b></li>"; });
-        var slots = b.split - mm.list.length;   // what's left, spread over the payments still to come (exact to the cent)
+        var rows = [];
         var dueM = null; for (var q = 0; q < 1200; q++) { var od = occ(b, q); var oy = iso(od).slice(0, 7); if (oy === showYm) { dueM = od; break; } if (oy > showYm) break; }
-        if (mm.left > 0.004) {
-          // the payments still to come: your plan's amounts when they still add up to what's left, otherwise what's left spread evenly
-          var plan = Array.isArray(b.parts) && b.parts.length === b.split ? b.parts.slice(mm.list.length) : null;
-          var planSum = plan ? Math.round(plan.reduce(function (t, p) { return t + p.a; }, 0) * 100) / 100 : -1;
-          var amts = plan && Math.abs(planSum - mm.left) < 0.005 ? plan.map(function (p) { return p.a; }) : splitParts(mm.left, Math.max(1, slots));
-          amts.forEach(function (v, k) {
-            var pp = plan && plan[k], when = pp && dueM ? " · " + dateFmt.format(partDate(dueM, pp.off)) : "", feeNow = mm.list.length + k === 0 && b.fee > 0 && !mm.fees.length;
-            rows.push('<li><span>Payment ' + (mm.list.length + k + 1) + when + "</span><b>" + money.format(v) + (feeNow ? " + " + money.format(b.fee) + " fee" : "") + "</b></li>");
-          });
-        }
+        var slotsL = planSlots(b, showYm, mm, dueM), editing = inlinePlan === b.id + "|" + showYm;
+        rows = mm.list.map(function (p, i) { return '<li class="ok"><span>Payment ' + (i + 1) + " · " + dateFmt.format(parseD(p.d)) + (p.man ? " (you marked it)" : "") + "</span><b>" + money.format(p.a) + " ✓" + (p.man ? ' <button type="button" class="linkbtn sm" data-unman="' + b.id + '" data-ym="' + showYm + '" data-mid="' + esc(p.id) + '">Undo</button>' : "") + "</b></li>"; });
+        slotsL.forEach(function (x, k) {
+          var no = mm.list.length + k + 1, feeNow = no === 1 && b.fee > 0 && !mm.fees.length;
+          if (editing) rows.push('<li class="pedit" data-k="' + k + '"><span>Payment ' + no + '</span><input type="date" class="pd" value="' + esc(x.d) + '"><input class="pa" inputmode="decimal" autocomplete="off" value="' + x.a.toFixed(2) + '"' + (x.fix ? ' data-fix="1"' : "") + '><button type="button" class="btn ghost" data-ppaid="' + k + '">Paid</button></li>');
+          else rows.push('<li><span>Payment ' + no + (x.d ? " · " + dateFmt.format(parseD(x.d)) : "") + "</span><b>" + money.format(x.a) + (feeNow ? " + " + money.format(b.fee) + " fee" : "") + "</b></li>");
+        });
         mm.fees.forEach(function (p) { rows.push('<li class="fee"><span>Fee · ' + dateFmt.format(parseD(p.d)) + " (not part of " + esc(b.name) + ")</span><b>" + money.format(p.a) + "</b></li>"); });
         var head = mm.allIn && Math.abs(mm.paid - mm.amt) >= 0.005 ? esc(b.name) + " came to " + money.format(mm.paid) + " for " + esc(mName) : esc(mName) + ": " + money.format(mm.paid) + " of " + money.format(mm.amt) + " paid";
         var chg = inlineMon === b.id + "|" + showYm
           ? '<form class="bmon" data-mform="' + b.id + '" data-ym="' + showYm + '"><label>' + esc(mName) + "’s total<input inputmode=\"decimal\" autocomplete=\"off\" value=\"" + mm.amt + '"></label><button type="submit" class="btn">Save</button><button type="button" class="btn ghost" data-mcancel="1">Cancel</button>' + (b.monthAmt && typeof b.monthAmt[showYm] === "number" ? '<button type="button" class="btn ghost" data-mreset="' + b.id + '" data-ym="' + showYm + '">Use ' + money.format(b.amount) + "</button>" : "") + "</form>"
           : '<button type="button" class="linkbtn" data-mon="' + b.id + '" data-ym="' + showYm + '">' + esc(mName) + "’s total is different (like water changing it)</button>";
-        sp = '<div class="bsplit"><div class="bsh"><span>' + head + "</span><span>" + (mm.full ? "Done ✓" : money.format(mm.left) + " to go") + '</span></div><div class="bbar"><i style="width:' + pct + '%"></i></div><ul>' + rows.join("") + "</ul>" + chg +
+        sp = '<div class="bsplit"><div class="bsh"><span>' + head + "</span><span>" + (mm.full ? "Done ✓" : money.format(mm.left) + " to go") + '</span></div><div class="bbar"><i style="width:' + pct + '%"></i></div>' +
+          (editing
+            ? '<form class="bplan" data-pform="' + b.id + '" data-ym="' + showYm + '" data-left="' + mm.left + '"><ul>' + rows.join("") + '</ul><p class="pchk"></p><div class="pbtn"><button type="submit" class="btn">Save</button><button type="button" class="btn ghost" data-peven="1">Split evenly</button><button type="button" class="btn ghost" data-pcancel="1">Cancel</button></div></form>'
+            : "<ul>" + rows.join("") + "</ul>" + (slotsL.length ? '<button type="button" class="linkbtn" data-plan="' + b.id + '" data-ym="' + showYm + '">Change payments (amounts, dates, or one you already made)</button><br>' : "")) + chg +
           (b.splitSet === "auto" ? '<small>Monerem saw this bill paid in ' + b.split + " payments a month in your bank history and set it up this way.</small>" : "") + "</div>";
       }
       return '<div class="' + cls + '"><div class="bn"><strong>' + esc(b.name) + "</strong><span>" + (b.amount ? money.format(b.amount) : "No amount") + ((b.split || 1) > 1 ? " a month · " + b.split + " payments" + (b.payFreq ? ", " + REPEAT_TXT[b.payFreq].toLowerCase() : "") : " · " + rep) + "</span></div>" +
@@ -4368,7 +4396,19 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }
     resetBillForm(); saveBills(); renderBills(); splitRun();
   });
-  var inlineEdit = null, inlineMon = null;
+  var inlineEdit = null, inlineMon = null, inlinePlan = null;
+  function planCheck(f) {   // live: re-split the payments you haven't typed, and show the total
+    var left = +f.getAttribute("data-left"), ins = Array.prototype.slice.call(f.querySelectorAll(".pa"));
+    var fixed = ins.filter(function (i) { return i.getAttribute("data-fix"); }), free = ins.filter(function (i) { return !i.getAttribute("data-fix"); });
+    var fs = Math.round(fixed.reduce(function (t, i) { return t + (parseMoney(i.value) || 0); }, 0) * 100) / 100, rem = Math.round((left - fs) * 100) / 100;
+    if (free.length) splitParts(Math.max(0, rem), free.length).forEach(function (v, k) { free[k].value = v.toFixed(2); });
+    var tot = Math.round(ins.reduce(function (t, i) { return t + (parseMoney(i.value) || 0); }, 0) * 100) / 100, off = Math.round((tot - left) * 100) / 100;
+    var c = f.querySelector(".pchk");
+    c.className = "pchk" + (Math.abs(off) < 0.005 ? " ok" : " bad");
+    c.textContent = Math.abs(off) < 0.005 ? "Adds up to " + money.format(left) + ", exactly what's left ✓" : "Adds up to " + money.format(tot) + ", which is " + money.format(Math.abs(off)) + (off > 0 ? " more" : " less") + " than the " + money.format(left) + " left";
+    return Math.abs(off) < 0.005;
+  }
+  function planRead(f) { return Array.prototype.slice.call(f.querySelectorAll("li.pedit")).map(function (li) { var a = li.querySelector(".pa"); return { d: li.querySelector(".pd").value, a: Math.round((parseMoney(a.value) || 0) * 100) / 100, fix: !!a.getAttribute("data-fix") }; }); }
   function resetBillForm() {
     editingId = null; $("billForm").reset(); $("bSave").textContent = "Add bill"; $("bCancel").hidden = true; splitPaint("b");
   }
@@ -4389,9 +4429,34 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     } else if (t.getAttribute("data-icancel")) { inlineEdit = null; renderBills(); }
     else if ((id = t.getAttribute("data-mon"))) { inlineMon = id + "|" + t.getAttribute("data-ym"); renderBills0(); var mi = document.querySelector(".bmon input"); if (mi) { mi.focus(); mi.select(); } }
     else if (t.getAttribute("data-mcancel")) { inlineMon = null; renderBills0(); }
+    else if ((id = t.getAttribute("data-plan"))) { inlinePlan = id + "|" + t.getAttribute("data-ym"); renderBills0(); var pf = document.querySelector(".bplan"); if (pf) planCheck(pf); }
+    else if (t.getAttribute("data-pcancel")) { inlinePlan = null; renderBills0(); }
+    else if (t.getAttribute("data-peven")) { var f0 = t.closest(".bplan"); f0.querySelectorAll(".pa").forEach(function (i) { i.removeAttribute("data-fix"); }); planCheck(f0); }
+    else if (t.hasAttribute("data-ppaid")) {   // you made this payment: it counts now (the bank's copy replaces it when it comes in)
+      var f1 = t.closest(".bplan"), bid = f1.getAttribute("data-pform"), ym1 = f1.getAttribute("data-ym"), L1 = planRead(f1), k1 = +t.getAttribute("data-ppaid"), pd = L1[k1];
+      if (!pd || !(pd.a > 0) || !pd.d) return;
+      bills.forEach(function (b) { if (b.id !== bid) return;
+        b.manual = b.manual || {}; (b.manual[ym1] = b.manual[ym1] || []).push({ id: "man-" + newId(), d: pd.d, a: pd.a });
+        var rest = L1.filter(function (x, i) { return i !== k1; });
+        b.plan = b.plan || {}; b.plan[ym1] = { from: billMonth(b, ym1).list.length, slots: rest };
+      });
+      saveBills(); splitSync(); renderBills0(); renderBanner(); var pf2 = document.querySelector(".bplan"); if (pf2) planCheck(pf2);
+    }
+    else if ((id = t.getAttribute("data-unman"))) {
+      var ym2 = t.getAttribute("data-ym"), mid2 = t.getAttribute("data-mid");
+      bills.forEach(function (b) { if (b.id === id && b.manual && b.manual[ym2]) { b.manual[ym2] = b.manual[ym2].filter(function (m) { return m.id !== mid2; }); if (b.plan) delete b.plan[ym2]; } });
+      saveBills(); renderBills0(); renderBanner();
+    }
     else if ((id = t.getAttribute("data-mreset"))) { bills.forEach(function (b) { if (b.id === id && b.monthAmt) delete b.monthAmt[t.getAttribute("data-ym")]; }); inlineMon = null; saveBills(); splitSync(); renderBills0(); }
   });
   $("billList").addEventListener("submit", function (e) {
+    var pid = e.target.getAttribute("data-pform");
+    if (pid) {   // your own amounts and dates for the payments still to come
+      e.preventDefault(); if (!planCheck(e.target)) return;
+      var ymP = e.target.getAttribute("data-ym"), LP = planRead(e.target);
+      bills.forEach(function (b) { if (b.id === pid) { b.plan = b.plan || {}; b.plan[ymP] = { from: billMonth(b, ymP).list.length, slots: LP }; } });
+      inlinePlan = null; saveBills(); renderBills0(); renderBanner(); return;
+    }
     var mid = e.target.getAttribute("data-mform");
     if (mid) {   // one month's own total (rent with water in it): only that month changes
       e.preventDefault();
@@ -4408,6 +4473,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     bills.forEach(function (b) { if (b.id === id) { var dateChanged = b.date !== f.date || b.freq !== f.freq; Object.keys(f).forEach(function (k) { b[k] = f[k]; }); if (dateChanged) b.paidThrough = null; } });
     inlineEdit = null; saveBills(); renderBills(); splitRun();
     var c = document.querySelector('#billList [data-paid="' + id + '"], #billList [data-edit="' + id + '"]'); if (c) { var card = c.closest(".bill"); card.classList.add("justsaved"); setTimeout(function () { card.classList.remove("justsaved"); }, 1200); }
+  });
+  $("billList").addEventListener("input", function (e) {
+    var t = e.target; if (!t.classList || !t.classList.contains("pa")) return;
+    t.setAttribute("data-fix", "1"); planCheck(t.closest(".bplan"));
   });
   $("billList").addEventListener("keydown", function (e) { if (e.key === "Escape" && inlineEdit) { inlineEdit = null; renderBills(); } });
   $("dueBanner").addEventListener("click", function (e) {
