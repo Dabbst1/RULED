@@ -4796,6 +4796,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function dpApply() {
     var ch = false;
     debtState.debts.forEach(function (d) {
+      var top = Math.round(Math.max(+d.start || 0, +d.base || 0, +d.balance || 0) * 100) / 100; if (top > (+d.start || 0) + 0.004) { d.start = top; ch = true; }
       if (d.bankId) return;
       if (!d.baseAt) { if (!spendLoaded) return; dpSetBase(d, +d.balance || 0, iso(new Date()), "statement"); ch = true; }   // every debt now picks up its own payments, starting from the balance it shows today
       var paid = dpPaidTo(d).reduce(function (t, e) { return t + e.a; }, 0) + dpExt(d).reduce(function (t, x) { return t + x.a; }, 0), nb = Math.max(0, Math.round((d.base - paid) * 100) / 100);
@@ -5208,23 +5209,19 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function dpRowNote(d) {
     if (d.bankId) return "";
-    /* this month at a glance, like the budget's bars: paid so far vs. this month's minimum, and what's left */
     var Q = dpEarlier(d), now = todayD(), ym = now.getFullYear() + "-" + pad(now.getMonth() + 1);
     var PM = (d.baseAt ? dpPaidTo(d) : []).filter(function (e) { return String(e.d).slice(0, 7) === ym; });
     var XM = (d.ext || []).filter(function (x) { return String(x.d).slice(0, 7) === ym && (x.direct || dpExt(d).indexOf(x) >= 0); });
-    var paidM = Math.round((PM.reduce(function (t, e) { return t + e.a; }, 0) + XM.reduce(function (t, x) { return t + x.a; }, 0)) * 100) / 100;
-    var due = debtMonthMin(d, now.getFullYear(), now.getMonth()), weekly = debtStep(d) && d.payDay && +d.min > 0;
-    if (weekly && !Q.length && dpOpen !== d.id) return "";   // weekly debts already show this month's payments in their own row
+    var weekly = debtStep(d) && d.payDay && +d.min > 0;
+    /* the whole debt at a glance, like the budget's bars: paid off so far out of everything owed, and what's left.
+       "Everything owed" is the most this debt has been since you started tracking it (new charges raise it). */
+    var gl = goalsLoaded ? goals.filter(function (x) { return x.kind === "debt" && x.debtId === d.id; })[0] : null;   // its goal remembers what you owed when you started
+    var bal = Math.round((+d.balance || 0) * 100) / 100, owed = Math.round(Math.max(+d.start || 0, +d.base || 0, gl ? +gl.start || 0 : 0, bal) * 100) / 100;
+    var paidAll = Math.round(Math.max(0, owed - bal) * 100) / 100, fw = owed > 0 ? Math.min(100, paidAll / owed * 100) : 100;
     var h = '<tr class="dpnote"><td colspan="7">';
-    if (!weekly) {
-      var scale = Math.max(due, paidM) * (due > 0 ? 1.25 : 1) || 1, fw = Math.min(100, paidM / scale * 100), lw = due > 0 ? due / scale * 100 : null;
-      var left = Math.round((due - paidM) * 100) / 100;
-      var rt = due <= 0 ? (paidM > 0 ? '<b class="dpok">' + money.format(paidM) + " paid</b>" : '<span class="dpmut">No payments yet</span>') :
-        left > 0.004 ? '<b class="dpleft">' + money.format(left) + " left</b>" : left < -0.004 ? '<b class="dpok">' + money.format(-left) + " extra</b>" : '<b class="dpok">Paid ✓</b>';
-      h += '<div class="pvarow dpbar"><div class="pvan">' + MONTHS[now.getMonth()] + "<span>" + money.format(paidM) + (due > 0 ? " of " + money.format(due) + " minimum" : " paid") + "</span></div>" +
-        '<div class="pvatrack"><div class="pvafill' + (fw >= 99.5 ? "" : " off") + '" style="width:' + fw.toFixed(1) + '%"></div>' + (lw !== null ? '<i class="pvaline" style="left:' + lw.toFixed(1) + '%"></i>' : "") + "</div>" +
-        '<div class="pvar">' + rt + "</div></div>";
-    }
+    h += '<div class="pvarow dpbar"><div class="pvan">Paid off<span>' + money.format(paidAll) + " of " + money.format(owed) + "</span></div>" +
+      '<div class="pvatrack"><div class="pvafill' + (fw >= 99.5 ? "" : " off") + '" style="width:' + fw.toFixed(1) + '%"></div></div>' +
+      '<div class="pvar">' + (bal <= 0 ? '<b class="dpok">Paid off ✓</b>' : '<b class="dpleft">' + money.format(bal) + " left</b>") + "</div></div>";
     var chips = PM.map(function (e) { return { d: e.d, a: e.a, u: '<button type="button" class="linkbtn dpundo" data-dpkeep="' + d.id + '" data-tx="' + esc(e.id) + '">Undo</button>', w: e.src === "bank" ? "" : " (logged)" }; })
       .concat(XM.map(function (x) { return { d: x.d, a: x.a, u: '<button type="button" class="linkbtn dpundo" data-dpxundo="' + d.id + '" data-x="' + esc(x.id) + '">Undo</button>', w: " (" + (x.who ? esc(x.who) : "other account") + ")" }; }))
       .sort(function (p, q) { return p.d < q.d ? 1 : -1; });
