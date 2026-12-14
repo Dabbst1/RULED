@@ -1949,7 +1949,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       <label>Amount<input id="bAmt" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
       <label>Next due date<input id="bDate" type="date" required></label>
       <label>Repeats<select id="bFreq"><option value="weekly">Every week</option><option value="biweekly">Every 2 weeks</option><option value="monthly">Every month</option><option value="yearly">Every year</option><option value="once">One time</option></select></label>
-      <label id="bSplitL">Paid in<select id="bSplit"><option value="1">1 payment</option><option value="2">2 payments</option><option value="3">3 payments</option><option value="4">4 payments</option></select></label>
+      <label id="bSplitL">Paid in<select id="bSplit"><option value="1">1 payment</option><option value="2">2 payments</option><option value="3">3 payments</option><option value="4">4 payments</option><option value="5">5 payments</option></select></label>
       <div class="bsplitset" id="bSplitBox" hidden><label class="bchk" id="bTotalL"><input type="checkbox" id="bTotal" checked> The amount is the total for the month</label><label class="bfee">Set-up fee each month (optional, added to Payment 1)<input id="bFee" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label><div class="bprev" id="bPrev"></div></div>
       <label>Remind me<select id="bRemind"><option value="1">1 day before</option><option value="3" selected>3 days before</option><option value="7">7 days before</option><option value="14">14 days before</option></select></label>
       <div><button class="btn" type="submit" id="bSave">Add bill</button> <button type="button" class="tab" id="bCancel" hidden>Cancel</button></div>
@@ -3534,7 +3534,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var desc = String(e.raw || e.s || ""); if (!billHit(b, desc, e.cat, fees)) return;
       ids[e.id] = 1; if (e.fromPend) ids[e.fromPend] = 1;
       var k = gk(e.a, e.d, desc); used[k] = (used[k] || 0) + 1;
-      var mk = /(\d{4}-\d{2})$/.exec(e.early || e.key || "");
+      var mk = (b.split || 1) > 1 ? null : /(\d{4}-\d{2})$/.exec(e.early || e.key || "");   // a split bill's payments count in the month they were paid
       out.push({ id: e.id, d: e.d, a: Math.round(e.a * 100) / 100, mon: mk ? mk[1] : String(e.d).slice(0, 7) });
     });
     var groups = {};
@@ -3622,7 +3622,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var freq = $(pre + "Freq").value, amt = parseMoney($(pre + "Amt").value), weeks = freq === "weekly" || freq === "biweekly";
     var total = weeks && $(pre + "Total").checked;
     var plan = { freq: freq, split: 1, payFreq: null, parts: null };
-    if (total) { plan.freq = "monthly"; plan.payFreq = freq; plan.split = freq === "weekly" ? 4 : 2; }
+    if (total) { plan.freq = "monthly"; plan.payFreq = freq; plan.split = Number($(pre + "Split").value) || 1; if (plan.split < 2) plan.split = freq === "weekly" ? 4 : 2; }
     else if (freq === "monthly") plan.split = Number($(pre + "Split").value) || 1;
     if (plan.split > 1 && amt > 0) {
       var step = plan.payFreq === "weekly" ? 7 : plan.payFreq === "biweekly" ? 14 : Math.floor(28 / plan.split);
@@ -3630,10 +3630,24 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }
     return plan;
   }
+  // a split bill's next payment: the first one not paid yet, this month or a later one
+  function splitNext(b) {
+    if (!splitReady || (b.split || 1) < 2 || b.freq !== "monthly") return null;
+    var pays = billPays(b), t = todayD();
+    for (var q = 0; q < 1200; q++) {
+      var od = occ(b, q), ym = iso(od).slice(0, 7);
+      if (ym < iso(t).slice(0, 7)) continue;
+      var m = billMonth(b, ym, pays); if (m.full) continue;
+      var pp = Array.isArray(b.parts) && b.parts[m.list.length];
+      return pp ? partDate(od, pp.off) : od;
+    }
+    return null;
+  }
   function partDate(due, off) { var d = new Date(due); d.setDate(d.getDate() + (off || 0)); return d; }
   function splitPaint(pre) {
     var freq = $(pre + "Freq").value, weeks = freq === "weekly" || freq === "biweekly";
-    $(pre + "SplitL").hidden = freq !== "monthly";
+    var tot = weeks && $(pre + "Total").checked;
+    $(pre + "SplitL").hidden = !(freq === "monthly" || tot);
     var plan = splitPlan(pre), box = $(pre + "Prev"), amt = parseMoney($(pre + "Amt").value), dv = $(pre + "Date").value, fee = parseMoney($(pre + "Fee").value) || 0;
     $(pre + "SplitBox").hidden = !(weeks || plan.split > 1);
     $(pre + "TotalL").hidden = !weeks;
@@ -3644,7 +3658,12 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       return "<li><span>Payment " + (i + 1) + " · " + dateFmt.format(partDate(due, p.off)) + "</span><b>" + money.format(p.a) + (i === 0 && fee > 0 ? " + " + money.format(fee) + " fee" : "") + "</b></li>";
     }).join("") + "</ul>" + (fee > 0 ? "<p>" + money.format(Math.round((amt + fee) * 100) / 100) + " a month with the fee.</p>" : "");
   }
+  function splitDefault(pre) {
+    var f = $(pre + "Freq").value, sel = $(pre + "Split");
+    if ((f === "weekly" || f === "biweekly") && $(pre + "Total").checked && sel.value === "1") sel.value = f === "weekly" ? "4" : "2";
+  }
   function splitWire(pre) {
+    ["Freq", "Total"].forEach(function (k) { $(pre + k).addEventListener("change", function () { splitDefault(pre); splitPaint(pre); }); });
     ["Freq", "Amt", "Date", "Split", "Total", "Fee"].forEach(function (k) { var el = $(pre + k); if (el) { el.addEventListener("input", function () { splitPaint(pre); }); el.addEventListener("change", function () { splitPaint(pre); }); } });
     splitPaint(pre);
   }
@@ -3679,7 +3698,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function renderBanner() {
     var soon = [];
     bills.forEach(function (b) {
-      var d = nextDue(b); if (!d) return;
+      var d = splitNext(b) || nextDue(b); if (!d) return;
       var n = daysUntil(d); if (n <= (b.remind || 3)) soon.push({ b: b, n: n });
     });
     soon.sort(function (x, y) { return x.n - y.n; });
@@ -4284,7 +4303,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var active = items.filter(function (x) { return x.d; }).sort(function (x, y) { return x.d - y.d; });
     var done = items.filter(function (x) { return !x.d; });
     function card(x, isDone) {
-      var b = x.b, n = x.d ? daysUntil(x.d) : 0, cls = "bill";
+      var b = x.b, sn = splitNext(b); if (sn) x.d = sn;
+      var n = x.d ? daysUntil(x.d) : 0, cls = "bill";
       if (inlineEdit === b.id) {   // edit right here in the bill's own card, so you never lose your place
         return '<div class="bill editing" data-ie="' + b.id + '"><form class="billedit" data-iform="' + b.id + '">' +
           '<label>Bill name<input id="ieName" maxlength="40" required value="' + esc(b.name) + '"></label>' +
@@ -4292,7 +4312,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
           '<label>Next due date<input id="ieDate" type="date" required value="' + esc(b.date || "") + '"></label>' +
           '<label>Repeats<select id="ieFreq">' + $("bFreq").innerHTML + '</select></label>' +
           '<label id="ieSplitL">Paid in<select id="ieSplit">' + $("bSplit").innerHTML + '</select></label>' +
-          '<div class="bsplitset" id="ieSplitBox" hidden><label class="bchk" id="ieTotalL"><input type="checkbox" id="ieTotal"' + (b.payFreq ? " checked" : "") + '> The amount is the total for the month</label><label class="bfee">Set-up fee each month (optional, added to Payment 1)<input id="ieFee" inputmode="decimal" autocomplete="off" value="' + (b.fee ? esc(String(b.fee)) : "") + '" placeholder="$0.00"></label><div class="bprev" id="iePrev"></div></div>' +
+          '<div class="bsplitset" id="ieSplitBox" hidden><label class="bchk" id="ieTotalL"><input type="checkbox" id="ieTotal"' + (b.payFreq || !(b.freq === "weekly" || b.freq === "biweekly") ? " checked" : "") + '> The amount is the total for the month</label><label class="bfee">Set-up fee each month (optional, added to Payment 1)<input id="ieFee" inputmode="decimal" autocomplete="off" value="' + (b.fee ? esc(String(b.fee)) : "") + '" placeholder="$0.00"></label><div class="bprev" id="iePrev"></div></div>' +
           '<label>Remind me<select id="ieRemind">' + $("bRemind").innerHTML + '</select></label>' +
           '<div class="ieb"><button type="submit" class="btn">Save</button><button type="button" class="btn ghost" data-icancel="1">Cancel</button></div></form></div>';
       }
