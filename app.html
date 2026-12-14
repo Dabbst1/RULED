@@ -501,6 +501,8 @@ tr.carryrow td{background:#F1FBF6}tr.carryrow .carrynm{font-weight:600;color:#0F
 #debtView .dlist tr.dmain.dshut{display:grid}
 .dtaphint{display:block;margin:4px 0 0}
 }
+.daddrow .btn{display:inline-flex;align-items:center;gap:8px}.daddrow svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round}
+.dfld input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left;line-height:44px}.dfld input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 @media (max-width:820px){.dfields{grid-template-columns:1fr 1fr}}
 @media (max-width:520px){.dform{padding:16px}.dfields{grid-template-columns:1fr}.dform-actions,.dform-actions>div{flex-direction:column;align-items:stretch;width:100%}.dform-actions .btn{width:100%}}
 .dscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}#debtView .dplan .seg{border:0;padding:0;background:none;box-shadow:none;border-radius:0}
@@ -4972,6 +4974,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return out;
   }
   function renderDebt() { var r = renderDebt0.apply(this, arguments); studentPanel(); return r; }
+  var dAddOpen = false;   // the Add a debt form, closed until tapped (like Add a bill)
   var dCardOpen = {};   // debts opened on the phone list, kept open across redraws
   function renderDebt0() {
     var v = $("debtView"), ds = debtState.debts, tot = totalDebt();
@@ -5038,7 +5041,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       }).join("") + "</tbody></table></div></div>";
     var editing = debtEditing ? all.filter(function (x) { return x.id === debtEditing; })[0] : null;
     if (debtEditing && !editing) debtEditing = null;
-    h += debtFormHtml(null);   // "Add a debt" stays at the bottom; Update opens under its own row
+    h += dAddOpen ? debtFormHtml(null) : '<p class="baddrow daddrow"><button type="button" class="btn" data-debt="addopen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a debt</button></p>';   // "Add a debt" stays closed at the bottom until tapped; Update opens under its own row
     if (debtState.hist.length >= 2) h += '<div class="panel"><h2>Your progress</h2><div id="dHist"></div></div>';
     v.innerHTML = h;
     // charts
@@ -5196,7 +5199,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         fld("Balance as of", '<input name="asof" type="date" value="' + (e.baseAt || iso(new Date())) + '"><small>Payments made after this date lower the balance.</small>', "", "dasof")) +
       fld("Credit limit (optional)", '<input name="limit" inputmode="decimal" placeholder="$0.00" value="' + (+e.limit ? money.format(+e.limit) : "") + '">', e.type === "card" ? "" : " hidden", "dlimit") +
       "</div>" +
-      '<div class="dform-actions"><div><button class="btn" type="submit">' + (d ? "Save" : "Add debt") + "</button>" + (d ? '<button class="btn ghost" type="button" data-debt="cancel">Cancel</button>' : "") + "</div>" +
+      '<div class="dform-actions"><div><button class="btn" type="submit">' + (d ? "Save" : "Add debt") + "</button>" + (d ? '<button class="btn ghost" type="button" data-debt="cancel">Cancel</button>' : debtState.debts.length ? '<button class="btn ghost" type="button" data-debt="addcancel">Cancel</button>' : "") + "</div>" +
       (d ? '<div><button class="btn ghost" type="button" data-debt="paid" data-id="' + d.id + '">Mark paid off</button><button class="btn ghost danger" type="button" data-debt="del" data-id="' + d.id + '">Delete</button></div>' : "") + "</div></form>";
   }
   function debtSlideMax() { return Math.max(1000, Math.ceil((debtState.extra || 0) * 1.5 / 100) * 100); }
@@ -5233,7 +5236,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     rec.every = el.every ? el.every.value : ""; rec.payDay = rec.every ? (el.payday && el.payday.value ? el.payday.value : iso(new Date())) : "";
     var was0 = id !== "new" && debtState.debts.filter(function (x) { return x.id === id; })[0];
     if (!was0 || (was0.every || "") !== rec.every || Math.abs((+was0.min || 0) - rec.min) >= 0.005) rec.everySet = "you";   // your choice stands
-    if (id === "new") { if (debtState.debts.length >= 40) return; rec.id = newId(); debtState.debts.push(rec); if (rec.payCat) { dpSetBase(rec, rec.balance, asOf, "connect"); dpApply(); } }
+    if (id === "new") { if (debtState.debts.length >= 40) return; dAddOpen = false; rec.id = newId(); debtState.debts.push(rec); if (rec.payCat) { dpSetBase(rec, rec.balance, asOf, "connect"); dpApply(); } }
     else { var d = debtState.debts.filter(function (x) { return x.id === id; })[0]; if (d) { var newConn = nk(d.payCat || "") !== nk(rec.payCat) || !d.baseAt, reset = newConn || Math.abs((+d.balance || 0) - rec.balance) >= 0.005 || (asOf && asOf !== d.baseAt); Object.assign(d, rec); if (rec.payCat && !d.bankId && reset) { dpSetBase(d, rec.balance, asOf, newConn ? "connect" : "statement"); dpApply(); } pushDebtToGoal(d); } debtEditing = null; }
     saveDebts(); renderDebt();
   });
@@ -5254,6 +5257,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var b = e.target.closest && e.target.closest("[data-debt],[data-plan]"); if (!b) return;
     var p = b.getAttribute("data-plan"); if (p && b.closest("#debtView")) { debtState.plan = p; saveDebts(); renderDebt(); return; }
     var a = b.getAttribute("data-debt"), id = b.getAttribute("data-id");
+    if (a === "addopen") { dAddOpen = true; renderDebt(); var nf = document.querySelector('form[data-dform="new"]'), ni = nf && nf.querySelector("input[name=name]"); if (nf) nf.scrollIntoView({ behavior: "smooth", block: "start" }); if (ni) ni.focus({ preventScroll: true }); return; }
+    if (a === "addcancel") { dAddOpen = false; renderDebt(); return; }
     if (a === "edit") { debtEditing = id; renderDebt(); var fm = document.querySelector('form[data-dform="' + id + '"]'), f = fm && fm.querySelector("input[name=balance]"); if (fm) fm.scrollIntoView({ behavior: "smooth", block: "nearest" }); if (f) { f.focus({ preventScroll: true }); f.select(); } }
     else if (a === "cancel") { debtEditing = null; renderDebt(); }
     else if (a === "del") { if (window.confirm("Delete this debt?")) { debtState.debts.forEach(function (x) { if (x.id === id) pushDebtToGoal(x, true); }); debtState.debts = debtState.debts.filter(function (x) { return x.id !== id; }); debtEditing = null; saveDebts(); renderDebt(); } }
