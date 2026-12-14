@@ -3534,7 +3534,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var desc = String(e.raw || e.s || ""); if (!billHit(b, desc, e.cat, fees)) return;
       ids[e.id] = 1; if (e.fromPend) ids[e.fromPend] = 1;
       var k = gk(e.a, e.d, desc); used[k] = (used[k] || 0) + 1;
-      var mk = (b.split || 1) > 1 ? null : /(\d{4}-\d{2})$/.exec(e.early || e.key || "");   // a split bill's payments count in the month they were paid
+      var mk = /(\d{4}-\d{2})$/.exec(e.early || e.key || "");   // the month it counts in for the budget (a payment made early for next month counts there)
       out.push({ id: e.id, d: e.d, a: Math.round(e.a * 100) / 100, mon: mk ? mk[1] : String(e.d).slice(0, 7) });
     });
     var groups = {};
