@@ -1662,6 +1662,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 .dpskip summary{cursor:pointer;font-weight:700;color:var(--ink);list-style-position:inside}.dpskip summary small{color:var(--muted);font-weight:600;margin-left:4px}.dpskip[open] summary{margin-bottom:6px}
 .dpask .dpq p{margin:0}.dpask .dpq p span{display:block;font-size:13px;color:var(--muted)}.dpask .dpq div{display:flex;flex-wrap:wrap;gap:6px}
 .dpundo{padding:0 4px!important;font-size:12px!important;min-height:0!important}
+.dpbar{position:sticky;left:8px;max-width:min(760px,calc(100vw - 72px));padding:2px 0 4px}.dpbar .pvan{font-size:14px}.dpok{color:#13804f}.dpleft{color:var(--ink)}.dpmut{color:var(--muted)}
+:root[data-theme="dark"] .dpok{color:#4ade9a}
+.dpchips{position:sticky;left:8px;max-width:min(760px,calc(100vw - 72px));display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted);padding-bottom:4px}.dpchips span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .dpearly{position:sticky;left:8px;max-width:min(640px,calc(100vw - 72px));margin:8px 0 2px;padding:10px 12px;border-radius:10px;background:#FFF8E6;border:1px solid #F5D78E}
 .dpearly p{margin:0 0 8px;font-size:13px;line-height:1.45;white-space:normal}.dpearly p:last-child{margin:0}.dpearly span{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 :root[data-theme="dark"] .dpearly{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.4)}
@@ -4657,6 +4660,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
      Debts linked through Bank keep the lender's own balance and are never lowered by hand. */
   var debtCatNames = [];
   var DP_STOP = /^(card|cards|credit|loan|loans|payment|payments|bank|account|unlimited|rewards|cash|visa|mastercard|student|auto|personal|medical|bill|bills|mortgage|other|plus|preferred|the|and|one|my|signature|world|elite|platinum|gold|blue|rate|line|store|debt|new|old)$/;
+  var DP_BANKW = /^(online|orig|name|entry|descr|payment|payments|pymt|autopay|epay|ending|debit|purchase|transfer|zelle|mobile|recurring|web|ppd|ccd|thank|you)$/;
   var DP_ISSUER = [
     [/citi|simplicity|double ?cash|custom ?cash|diamond ?preferred|costco/i, /citi/i],
     [/freedom|sapphire|slate|chase|\bink\b|amazon prime|southwest|united explorer/i, /chase/i],
@@ -4682,7 +4686,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var desc = dpDesc(e), words = desc.split(/[^a-z0-9]+/).filter(Boolean), nm = (d.name || "") + " " + (d.alias || "");
     if (d.alias && nk(d.alias).length >= 3 && nk(desc).indexOf(nk(d.alias)) >= 0) return true;
     var toks = String(d.name || "").toLowerCase().split(/[^a-z0-9]+/).filter(function (t) { return t.length >= 4 && !DP_STOP.test(t); });
-    if (toks.some(function (t) { return words.some(function (w) { return w.length >= 4 && dpOff1(t, w); }); })) return true;
+    // a word in the bank's description that's just banking talk (CARD, ONLINE, PAYMENT…) never counts as a name; one letter
+    // off is allowed only for longer words, so CARE never matches CARD
+    words = words.filter(function (w) { return w.length >= 4 && !DP_STOP.test(w) && !DP_BANKW.test(w); });
+    if (toks.some(function (t) { return words.some(function (w) { return t === w || (t.length >= 6 && dpOff1(t, w)); }); })) return true;
     return DP_ISSUER.some(function (r) { return r[0].test(nm) && r[1].test(desc); });
   }
   function dpIsDebtCat(cat) {
@@ -4692,14 +4699,6 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function dpPayLike(e) { return dpIsDebtCat(e.cat) || CARD_PAY.test(dpDesc(e)) || /\b(pmt|pymt|payment|autopay|auto pay|epay|loan|payoff)\b/i.test(dpDesc(e)); }
   function dpAmtHit(d, e) { return +d.min > 0 && Math.abs((+d.min || 0) - e.a) < 0.005 && dpIsDebtCat(e.cat); }
-  function dpMine(d, e) {   // could this payment be this debt's?
-    if (d.bankId || !d.baseAt || (d.keepPays || []).indexOf(e.id) >= 0) return false;
-    if (dpPays()[e.id] === d.id || (d.addPays || []).indexOf(e.id) >= 0) return true;   // you picked this debt for it
-    if (!dpCounts(d, e)) return false;
-    if (dpPayLike(e) && dpNameHit(d, e)) return true;
-    return dpAmtHit(d, e) && !dpNamesOther(d, e);   // a payment that names a different card (CITI) never goes to this one just because the amount matches
-  }
-  function dpNamesOther(d, e) { return dpPayLike(e) && debtState.debts.some(function (x) { return x !== d && !x.bankId && dpNameHit(x, e); }) && !dpNameHit(d, e); }
   // the budget category a payment logged here counts in: the one it was set to before, else the match for its type
   function debtCat(d) {
     if (d.payCat) return d.payCat;
@@ -4721,29 +4720,45 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return e.d === d.baseAt && (d.baseSeen || []).indexOf(e.id) < 0;
   }
   function dpIsPay(e) { return e && e.kind === "ex" && +e.a > 0 && e.cat && !(e.kind === "skip"); }
-  function dpCands(e) { return debtState.debts.filter(function (d) { return dpMine(d, e); }); }
-  function dpWhich(e) {
-    if (!dpIsPay(e)) return null;
-    return dpRoute(e, dpCands(e));
+  /* Which debt a payment is for, looked at across ALL your debts (not only the ones counting payments that day):
+       1. you picked one for it → that one;
+       2. a card or loan payment of exactly one debt's minimum → that debt ($40.00 → the only card with a $40.00 minimum);
+       3. several debts share that minimum → the name decides (CITI → City Simplicity), then your last pick for that payee
+          and amount, otherwise you pick;
+       4. no minimum matches → the name decides, whatever the amount.
+     The payment then comes off that debt only if it's after the debt's "Balance as of" day; an earlier one shows on the
+     debt as "isn't taken off yet". */
+  function dpLive(d) { return !d.bankId && (+d.balance || 0) > 0; }
+  function dpPick(e) {
+    if (!dpIsPay(e)) return { id: null, C: [] };
+    var all = debtState.debts.filter(function (d) { return !d.bankId; }), byId = function (id) { return all.filter(function (d) { return d.id === id; })[0]; };
+    var P = dpPays()[e.id]; if (P === "none") return { id: null, C: [] };
+    if (P && P !== "ask" && byId(P)) return { id: P, C: [byId(P)], mine: true };
+    var ad = all.filter(function (d) { return (d.addPays || []).indexOf(e.id) >= 0; })[0]; if (ad) return { id: ad.id, C: [ad], mine: true };
+    var live = all.filter(dpLive), like = dpPayLike(e);
+    var A = dpIsDebtCat(e.cat) ? live.filter(function (d) { return +d.min > 0 && Math.abs(+d.min - e.a) < 0.005; }) : [];
+    var C = A.length ? A : like ? live.filter(function (d) { return dpNameHit(d, e); }) : [];
+    if (!C.length) return { id: null, C: [] };
+    if (C.length === 1) return { id: P === "ask" ? "ask" : C[0].id, C: C };
+    var N = like ? C.filter(function (d) { return dpNameHit(d, e); }) : [];
+    if (N.length === 1 && P !== "ask") return { id: N[0].id, C: C };
+    var L = dpLearn()[dpLearnKey(e)]; if (P !== "ask" && C.some(function (d) { return d.id === L; })) return { id: L, C: C };
+    return { id: "ask", C: N.length > 1 ? N : C };
   }
-  function dpRoute(e, C) {   // which of these debts a payment belongs to: an id, "ask", or null
-    if (!C.length) return null;
-    var has = function (id) { return id && C.some(function (d) { return d.id === id; }); };
-    var P = dpPays()[e.id]; if (P === "none") return null; if (P === "ask") return "ask"; if (has(P)) return P;
-    if (C.length === 1) return C[0].id;
-    var N = C.filter(function (d) { return dpNameHit(d, e); }); if (N.length === 1) return N[0].id; if (N.length > 1) C = N;   // the name says which card it paid
-    var L = dpLearn()[dpLearnKey(e)]; if (has(L)) return L;
-    var M = C.filter(function (d) { return Math.abs((+d.min || 0) - e.a) < 0.005; }); if (M.length === 1) return M[0].id;
-    return "ask";
+  function dpCands(e) { return dpPick(e).C; }
+  function dpWhich(e) {   // the debt this payment comes off now: an id, "ask", or null
+    var r = dpPick(e); if (!r.id) return null;
+    var ok = function (d) { return d && (d.keepPays || []).indexOf(e.id) < 0 && d.baseAt && (r.mine || dpCounts(d, e)); };
+    if (r.id === "ask") return r.C.some(ok) ? "ask" : null;
+    return ok(r.C.filter(function (d) { return d.id === r.id; })[0]) ? r.id : null;
   }
-  // payments dated on or before "Balance as of" (up to 60 days back) that look like they paid this debt and weren't taken off yet
+  // payments for this debt from before its "Balance as of" day (up to 60 days): you say whether the balance already had them in it
   function dpEarlier(d) {
-    // payments naming this debt from before its "Balance as of" day: you say whether the balance already had them in it
     if (d.bankId || !d.baseAt) return [];
     var from = iso(new Date(parseD(d.baseAt).getTime() - 60 * 864e5)), keep = d.keepPays || [];
     return spend.filter(function (e) {
-      if (!dpIsPay(e) || e.d > d.baseAt || e.d < from || keep.indexOf(e.id) >= 0 || dpPays()[e.id] === "none" || dpMine(d, e)) return false;
-      return dpPayLike(e) && dpNameHit(d, e) && dpWhich(e) === null;
+      if (!dpIsPay(e) || e.d > d.baseAt || e.d < from || keep.indexOf(e.id) >= 0) return false;
+      return dpPick(e).id === d.id && dpWhich(e) !== d.id;
     }).sort(function (a, b) { return a.d < b.d ? 1 : -1; });
   }
   function dpPaidTo(d) { return spend.filter(function (e) { return dpWhich(e) === d.id; }).sort(function (a, b) { return a.d < b.d ? 1 : -1; }); }
@@ -5171,12 +5186,27 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function dpRowNote(d) {
     if (d.bankId) return "";
-    var X = (d.ext || []).filter(function (x) { return x.direct || dpExt(d).indexOf(x) >= 0; });
-    var xs = X.length ? ' · <b>' + money.format(X.reduce(function (t, x) { return t + x.a; }, 0)) + " paid from another account</b>: " + X.slice().sort(function (p, q) { return p.d < q.d ? 1 : -1; }).slice(0, 8).map(function (x) { return money.format(x.a) + " on " + dayLbl(x.d) + (x.who ? " by " + esc(x.who) : "") + ' <button type="button" class="linkbtn dpundo" data-dpxundo="' + d.id + '" data-x="' + esc(x.id) + '">Undo</button>'; }).join(", ") + " (not in your budget)" : "";
-    var P = d.baseAt ? dpPaidTo(d) : [], tot = P.reduce(function (t, e) { return t + e.a; }, 0), since = d.baseAt ? dayLbl(d.baseAt) : "", Q = dpEarlier(d);
-    var how = "Picks up its own payments: " + (+d.min > 0 ? "any " + money.format(+d.min) + " card or loan payment" : "") + (+d.min > 0 ? ", or " : "") + "any payment naming <b>" + esc(d.alias || d.name) + "</b>, whatever the amount";
-    var h = '<tr class="dpnote"><td colspan="7"><span>' + how + (P.length ? " · <b>" + money.format(tot) + " paid toward payoff</b>: " + P.slice(0, 6).map(function (e) { return money.format(e.a) + " on " + dayLbl(e.d) + (e.src === "bank" ? " (bank)" : "") + ' <button type="button" class="linkbtn dpundo" data-dpkeep="' + d.id + '" data-tx="' + esc(e.id) + '">Undo</button>'; }).join(", ") + (P.length > 6 ? ", and " + (P.length - 6) + " more" : "") : " · new payments here come off this debt as soon as they’re in") +
-      xs + ". The balance is the " + money.format(d.base || 0) + " you entered minus these payments; your lender puts part of each payment toward interest, so <button type=\"button\" class=\"linkbtn\" data-debt=\"edit\" data-id=\"" + d.id + "\">enter your statement balance</button> when it comes.</span>";
+    /* this month at a glance, like the budget's bars: paid so far vs. this month's minimum, and what's left */
+    var Q = dpEarlier(d), now = todayD(), ym = now.getFullYear() + "-" + pad(now.getMonth() + 1);
+    var PM = (d.baseAt ? dpPaidTo(d) : []).filter(function (e) { return String(e.d).slice(0, 7) === ym; });
+    var XM = (d.ext || []).filter(function (x) { return String(x.d).slice(0, 7) === ym && (x.direct || dpExt(d).indexOf(x) >= 0); });
+    var paidM = Math.round((PM.reduce(function (t, e) { return t + e.a; }, 0) + XM.reduce(function (t, x) { return t + x.a; }, 0)) * 100) / 100;
+    var due = debtMonthMin(d, now.getFullYear(), now.getMonth()), weekly = debtStep(d) && d.payDay && +d.min > 0;
+    if (weekly && !Q.length && dpOpen !== d.id) return "";   // weekly debts already show this month's payments in their own row
+    var h = '<tr class="dpnote"><td colspan="7">';
+    if (!weekly) {
+      var scale = Math.max(due, paidM) * (due > 0 ? 1.25 : 1) || 1, fw = Math.min(100, paidM / scale * 100), lw = due > 0 ? due / scale * 100 : null;
+      var left = Math.round((due - paidM) * 100) / 100;
+      var rt = due <= 0 ? (paidM > 0 ? '<b class="dpok">' + money.format(paidM) + " paid</b>" : '<span class="dpmut">No payments yet</span>') :
+        left > 0.004 ? '<b class="dpleft">' + money.format(left) + " left</b>" : left < -0.004 ? '<b class="dpok">' + money.format(-left) + " extra</b>" : '<b class="dpok">Paid ✓</b>';
+      h += '<div class="pvarow dpbar"><div class="pvan">' + MONTHS[now.getMonth()] + "<span>" + money.format(paidM) + (due > 0 ? " of " + money.format(due) + " minimum" : " paid") + "</span></div>" +
+        '<div class="pvatrack"><div class="pvafill' + (fw >= 99.5 ? "" : " off") + '" style="width:' + fw.toFixed(1) + '%"></div>' + (lw !== null ? '<i class="pvaline" style="left:' + lw.toFixed(1) + '%"></i>' : "") + "</div>" +
+        '<div class="pvar">' + rt + "</div></div>";
+    }
+    var chips = PM.map(function (e) { return { d: e.d, a: e.a, u: '<button type="button" class="linkbtn dpundo" data-dpkeep="' + d.id + '" data-tx="' + esc(e.id) + '">Undo</button>', w: e.src === "bank" ? "" : " (logged)" }; })
+      .concat(XM.map(function (x) { return { d: x.d, a: x.a, u: '<button type="button" class="linkbtn dpundo" data-dpxundo="' + d.id + '" data-x="' + esc(x.id) + '">Undo</button>', w: " (" + (x.who ? esc(x.who) : "other account") + ")" }; }))
+      .sort(function (p, q) { return p.d < q.d ? 1 : -1; });
+    if (chips.length && !weekly) h += '<div class="dpchips">' + chips.map(function (c) { return "<span>" + dayLbl(c.d) + " · <b>" + money.format(c.a) + "</b>" + c.w + " " + c.u + "</span>"; }).join("") + "</div>";
     if (Q.length) h += '<div class="dpearly">' + Q.slice(0, 4).map(function (e) {
       return '<p><b>' + money.format(e.a) + " on " + dayLbl(e.d) + "</b> " + esc(e.s || "") + (e.src === "bank" ? " (bank)" : "") + ' isn’t taken off yet.<span><button type="button" class="btn sm" data-dpadd="' + d.id + '" data-tx="' + esc(e.id) + '">Take it off</button><button type="button" class="linkbtn" data-dpkeep="' + d.id + '" data-tx="' + esc(e.id) + '">Already in the balance</button></span></p>';
     }).join("") + "</div>";
