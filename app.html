@@ -279,6 +279,8 @@ h1{font-size:clamp(28px,4vw,38px);margin:14px 0 6px}
 .step{border-top:1px solid var(--line);padding:12px 0}
 .bsplitset{grid-column:1/-1;background:rgba(43,87,214,.06);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.bsplitset .bchk{display:flex !important;flex-direction:row !important;align-items:center;gap:10px;font-weight:600}.bsplitset .bchk input{width:20px !important;height:20px !important;margin:0;accent-color:var(--blue);box-shadow:none}.bprev p{margin:8px 0 4px;font-weight:600}.bprev ul{list-style:none;margin:0;padding:0}.bprev li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;color:var(--muted)}.bprev li b{color:var(--ink)}
 .bsplitset .bfee{display:flex !important;flex-direction:column;gap:4px;font-weight:600;font-size:13px;margin-top:10px}.bsplit li.fee{font-style:italic}.bsplit .linkbtn{margin-top:8px;padding:0;border:0;background:none;color:var(--blue);font:inherit;font-weight:600;text-align:left;cursor:pointer}.bmon{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:10px}.bmon label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:13px;flex:1 1 140px}.bmon input{height:40px;padding:0 10px;font:inherit;border:1px solid var(--line);border-radius:10px;background:inherit;color:inherit}.bmon input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(43,87,214,.18)}.bmon .btn{height:40px;margin:0;padding:0 14px}
+.fparts{list-style:none;margin:0;padding:0}.fparts li{display:grid;grid-template-columns:auto 1.25fr 1fr;gap:8px;align-items:center;padding:4px 0}.fparts input{height:40px !important;min-width:0;margin:0 !important;padding:0 10px}.bprev .pchk{margin:8px 0 4px;font-weight:600}.bprev .pchk.ok{color:#1E7B46}:root[data-theme="dark"] .bprev .pchk.ok{color:#5BD08A}.bprev .pchk.bad{color:var(--bad)}.bprev .linkbtn{padding:0;border:0;background:none;color:var(--blue);font:inherit;font-weight:600;cursor:pointer}
+@media (max-width:520px){.fparts li{grid-template-columns:1.25fr 1fr}.fparts li span{grid-column:1/-1;margin-top:4px}}
 .bplan li.pedit{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:8px;align-items:center;padding:5px 0;color:inherit}.bplan input{height:40px;min-width:0;padding:0 10px;font:inherit;border:1px solid var(--line);border-radius:10px;background:inherit;color:inherit}.bplan input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(43,87,214,.18)}.bplan .btn{height:40px;margin:0;padding:0 14px}.bplan .pchk{margin:8px 0;font-weight:600}.bplan .pchk.ok{color:#1E7B46}:root[data-theme="dark"] .bplan .pchk.ok{color:#5BD08A}.bplan .pchk.bad{color:var(--bad)}.bplan .pbtn{display:flex;flex-wrap:wrap;gap:8px}.bsplit .linkbtn.sm{margin:0 0 0 6px;font-size:13px}
 @media (max-width:520px){.bplan li.pedit{grid-template-columns:1.25fr 1fr auto;gap:6px}.bplan li.pedit span{grid-column:1/-1;margin-top:4px}.bplan li.pedit input{padding:0 8px}.bplan li.pedit .btn{padding:0 12px}}
 .bsplit{flex:1 1 100%;margin-top:4px;font-size:14px}.bsplit .bsh{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:600}.bsplit .bbar{height:8px;border-radius:99px;background:rgba(120,140,180,.22);margin:6px 0 8px;overflow:hidden}.bsplit .bbar i{display:block;height:100%;border-radius:99px;background:var(--blue)}.bsplit ul{list-style:none;margin:0;padding:0}.bsplit li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;color:var(--muted)}.bsplit li.ok{color:inherit}.bsplit small{display:block;margin-top:6px;color:var(--muted)}
@@ -3632,17 +3634,46 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   /* The payment plan a form describes. "Every week" / "Every 2 weeks" with "the amount is the total for the month" means
      one monthly bill paid in 4 / 2 payments, a week / two weeks apart. "Every month" with "Paid in" 2-4 spreads the
      payments evenly through the month. Amounts are exact to the cent and always add up to the total. */
+  function splitShape(pre) {   // how many payments the form describes, and how far apart by default
+    var freq = $(pre + "Freq").value, weeks = freq === "weekly" || freq === "biweekly", total = weeks && $(pre + "Total").checked;
+    var sh = { freq: freq, split: 1, payFreq: null };
+    if (total) { sh.freq = "monthly"; sh.payFreq = freq; sh.split = Number($(pre + "Split").value) || 1; if (sh.split < 2) sh.split = freq === "weekly" ? 4 : 2; }
+    else if (freq === "monthly") sh.split = Number($(pre + "Split").value) || 1;
+    sh.step = sh.payFreq === "weekly" ? 7 : sh.payFreq === "biweekly" ? 14 : Math.floor(28 / Math.max(1, sh.split));
+    return sh;
+  }
+  /* the plan the form describes: each payment's amount and date as you typed them (or split evenly), saved with the
+     bill and used every month from then on. Dates are kept as days from the due date, so they repeat each month. */
   function splitPlan(pre) {
-    var freq = $(pre + "Freq").value, amt = parseMoney($(pre + "Amt").value), weeks = freq === "weekly" || freq === "biweekly";
-    var total = weeks && $(pre + "Total").checked;
-    var plan = { freq: freq, split: 1, payFreq: null, parts: null };
-    if (total) { plan.freq = "monthly"; plan.payFreq = freq; plan.split = Number($(pre + "Split").value) || 1; if (plan.split < 2) plan.split = freq === "weekly" ? 4 : 2; }
-    else if (freq === "monthly") plan.split = Number($(pre + "Split").value) || 1;
-    if (plan.split > 1 && amt > 0) {
-      var step = plan.payFreq === "weekly" ? 7 : plan.payFreq === "biweekly" ? 14 : Math.floor(28 / plan.split);
-      plan.parts = splitParts(amt, plan.split).map(function (a, i) { return { a: a, off: i * step }; });
-    }
+    var sh = splitShape(pre), plan = { freq: sh.freq, split: sh.split, payFreq: sh.payFreq, parts: null };
+    var rows = Array.prototype.slice.call($(pre + "Prev").querySelectorAll("li.fpart"));
+    if (sh.split > 1 && rows.length === sh.split) plan.parts = rows.map(function (li) { return { a: Math.round((parseMoney(li.querySelector(".fa").value) || 0) * 100) / 100, off: +li.getAttribute("data-off") || 0 }; });
     return plan;
+  }
+  var partSeed = {};   // the bill's saved plan, when its Edit form opens
+  function partsBuild(pre) {
+    var sh = splitShape(pre), box = $(pre + "Prev"), dv = $(pre + "Date").value, due = dv ? parseD(dv) : todayD();
+    var old = Array.prototype.slice.call(box.querySelectorAll("li.fpart")).map(function (li) { var a = li.querySelector(".fa"); return { a: parseMoney(a.value) || 0, off: +li.getAttribute("data-off") || 0, fix: !!a.getAttribute("data-fix") }; });
+    var seed = partSeed[pre] && partSeed[pre].length === sh.split ? partSeed[pre].map(function (x) { return { a: x.a, off: x.off, fix: true }; }) : old.length === sh.split ? old : null;
+    partSeed[pre] = null;
+    if (!seed) { seed = []; for (var i = 0; i < sh.split; i++) seed.push({ a: 0, off: i * sh.step, fix: false }); }
+    box.innerHTML = '<p class="fhead"></p><ul class="fparts">' + seed.map(function (x, i) {
+      return '<li class="fpart" data-off="' + x.off + '"><span>Payment ' + (i + 1) + '</span><input type="date" class="fd" value="' + iso(partDate(due, x.off)) + '"><input class="fa" inputmode="decimal" autocomplete="off" value="' + (x.fix ? x.a.toFixed(2) : "") + '"' + (x.fix ? ' data-fix="1"' : "") + "></li>";
+    }).join("") + '</ul><p class="pchk"></p><button type="button" class="linkbtn" data-feven="' + pre + '">Split evenly</button>';
+    partsBalance(pre);
+  }
+  function partsBalance(pre) {   // the payments you haven't typed share what's left of the amount, to the cent
+    var box = $(pre + "Prev"), ins = Array.prototype.slice.call(box.querySelectorAll(".fa")); if (!ins.length) return;
+    var amtEl = $(pre + "Amt"), amt = parseMoney(amtEl.value) || 0, fee = parseMoney($(pre + "Fee").value) || 0;
+    var fixed = ins.filter(function (i) { return i.getAttribute("data-fix"); }), free = ins.filter(function (i) { return !i.getAttribute("data-fix"); });
+    var fs = Math.round(fixed.reduce(function (t, i) { return t + (parseMoney(i.value) || 0); }, 0) * 100) / 100;
+    if (!free.length && Math.abs(fs - amt) >= 0.005) { amtEl.value = fs.toFixed(2); amt = fs; }   // every payment typed: the amount is what they add up to
+    if (free.length) splitParts(Math.max(0, Math.round((amt - fs) * 100) / 100), free.length).forEach(function (v, k) { free[k].value = v.toFixed(2); });
+    var tot = Math.round(ins.reduce(function (t, i) { return t + (parseMoney(i.value) || 0); }, 0) * 100) / 100, ok = Math.abs(tot - amt) < 0.005;
+    box.querySelector(".fhead").textContent = money.format(amt) + " a month in " + ins.length + " payments" + (fee > 0 ? " (+ " + money.format(fee) + " fee with Payment 1)" : "") + ":";
+    var c = box.querySelector(".pchk"); c.className = "pchk " + (ok ? "ok" : "bad");
+    c.textContent = ok ? "Adds up to " + money.format(amt) + " ✓ This repeats every month." : "Adds up to " + money.format(tot) + ", " + money.format(Math.abs(tot - amt)) + (tot > amt ? " more" : " less") + " than the " + money.format(amt) + " amount";
+    return ok;
   }
   // a split bill's next payment: the first one not paid yet, this month or a later one
   function splitNext(b) {
@@ -3665,7 +3696,13 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var def = function (idx) { var pp = parts[idx]; return dueM ? iso(pp ? partDate(dueM, pp.off) : dueM) : ""; };
     var sv = b.plan && b.plan[ym], L = [];
     if (sv && Array.isArray(sv.slots)) L = sv.slots.slice(Math.max(0, mm.list.length - (sv.from || 0))).map(function (x) { return { d: x.d, a: x.a, fix: !!x.fix }; });
-    while (L.length < n) L.push({ d: def(mm.list.length + L.length), a: 0, fix: false });
+    var rest = parts.slice(mm.list.length + L.length, mm.list.length + n), restSum = Math.round(rest.reduce(function (t, p) { return t + (p.a || 0); }, 0) * 100) / 100;
+    var useOwn = rest.length === n - L.length && Math.abs(restSum + L.reduce(function (t, x) { return t + (x.fix ? x.a : 0); }, 0) - mm.left) < 0.005 && !L.some(function (x) { return !x.fix; });
+    /* your plan's own amounts. When this month's total is different (water changing the rent), the difference goes on
+       the next payment and the others keep their amounts, the way Livable does it. */
+    var shift = 0;
+    if (!useOwn && !L.length && rest.length === n) { var df = Math.round((mm.left - restSum) * 100) / 100; if (rest[0].a + df > 0.004) { useOwn = true; shift = df; } }
+    while (L.length < n) { var ix = mm.list.length + L.length; L.push({ d: def(ix), a: useOwn ? Math.round(((parts[ix].a || 0) + (L.length === 0 ? shift : 0)) * 100) / 100 : 0, fix: useOwn }); }
     L = L.slice(0, n);
     var fixed = L.filter(function (x) { return x.fix; }), free = L.filter(function (x) { return !x.fix; });
     var rem = Math.round((mm.left - fixed.reduce(function (t, x) { return t + x.a; }, 0)) * 100) / 100;
@@ -3673,28 +3710,39 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return L;
   }
   function partDate(due, off) { var d = new Date(due); d.setDate(d.getDate() + (off || 0)); return d; }
-  function splitPaint(pre) {
-    var freq = $(pre + "Freq").value, weeks = freq === "weekly" || freq === "biweekly";
-    var tot = weeks && $(pre + "Total").checked;
-    $(pre + "SplitL").hidden = !(freq === "monthly" || tot);
-    var plan = splitPlan(pre), box = $(pre + "Prev"), amt = parseMoney($(pre + "Amt").value), dv = $(pre + "Date").value, fee = parseMoney($(pre + "Fee").value) || 0;
-    $(pre + "SplitBox").hidden = !(weeks || plan.split > 1);
+  function partDate(due, off) { var d = new Date(due); d.setDate(d.getDate() + (off || 0)); return d; }
+  function splitPaint(pre, rebuild) {
+    var sh = splitShape(pre), freq = sh.freq === "monthly" && sh.payFreq ? sh.payFreq : $(pre + "Freq").value, weeks = freq === "weekly" || freq === "biweekly";
+    $(pre + "SplitL").hidden = !($(pre + "Freq").value === "monthly" || sh.payFreq);
+    $(pre + "SplitBox").hidden = !(weeks || sh.split > 1);
     $(pre + "TotalL").hidden = !weeks;
-    $(pre + "Fee").parentNode.hidden = plan.split < 2;
-    if (!plan.parts || !dv) { box.innerHTML = weeks && !plan.payFreq && amt > 0 ? "<p>" + money.format(amt) + " every " + (freq === "weekly" ? "week" : "2 weeks") + ".</p>" : ""; return; }
-    var due = parseD(dv);
-    box.innerHTML = "<p>" + money.format(amt) + " a month in " + plan.split + " payments:</p><ul>" + plan.parts.map(function (p, i) {
-      return "<li><span>Payment " + (i + 1) + " · " + dateFmt.format(partDate(due, p.off)) + "</span><b>" + money.format(p.a) + (i === 0 && fee > 0 ? " + " + money.format(fee) + " fee" : "") + "</b></li>";
-    }).join("") + "</ul>" + (fee > 0 ? "<p>" + money.format(Math.round((amt + fee) * 100) / 100) + " a month with the fee.</p>" : "");
+    $(pre + "Fee").parentNode.hidden = sh.split < 2;
+    var box = $(pre + "Prev"), amt = parseMoney($(pre + "Amt").value);
+    if (sh.split < 2) { box.innerHTML = weeks && amt > 0 ? "<p>" + money.format(amt) + " every " + (freq === "weekly" ? "week" : "2 weeks") + ".</p>" : ""; return; }
+    if (rebuild || box.querySelectorAll("li.fpart").length !== sh.split) partsBuild(pre); else partsBalance(pre);
   }
   function splitDefault(pre) {
     var f = $(pre + "Freq").value, sel = $(pre + "Split");
     if ((f === "weekly" || f === "biweekly") && $(pre + "Total").checked && sel.value === "1") sel.value = f === "weekly" ? "4" : "2";
   }
   function splitWire(pre) {
-    ["Freq", "Total"].forEach(function (k) { $(pre + k).addEventListener("change", function () { splitDefault(pre); splitPaint(pre); }); });
-    ["Freq", "Amt", "Date", "Split", "Total", "Fee"].forEach(function (k) { var el = $(pre + k); if (el) { el.addEventListener("input", function () { splitPaint(pre); }); el.addEventListener("change", function () { splitPaint(pre); }); } });
-    splitPaint(pre);
+    ["Freq", "Total", "Split"].forEach(function (k) { $(pre + k).addEventListener("change", function () { splitDefault(pre); splitPaint(pre); }); });
+    ["Amt", "Fee"].forEach(function (k) { $(pre + k).addEventListener("input", function () { splitPaint(pre); }); });
+    $(pre + "Date").addEventListener("change", function () {   // a new due date moves every payment with it
+      var dv = $(pre + "Date").value; if (!dv) return; var due = parseD(dv);
+      $(pre + "Prev").querySelectorAll("li.fpart").forEach(function (li) { li.querySelector(".fd").value = iso(partDate(due, +li.getAttribute("data-off") || 0)); });
+    });
+    var box = $(pre + "Prev");
+    box.addEventListener("input", function (e) {
+      var t = e.target;
+      if (t.classList.contains("fa")) { t.setAttribute("data-fix", "1"); partsBalance(pre); }
+      else if (t.classList.contains("fd") && t.value) {   // a payment's own date: kept as days from the due date, so it repeats monthly
+        var dv = $(pre + "Date").value, due = dv ? parseD(dv) : todayD();
+        t.closest("li").setAttribute("data-off", Math.round((parseD(t.value) - due) / 864e5));
+      }
+    });
+    box.addEventListener("click", function (e) { if (e.target.getAttribute("data-feven") === pre) { box.querySelectorAll(".fa").forEach(function (i) { i.removeAttribute("data-fix"); }); partsBalance(pre); } });
+    splitPaint(pre, true);
   }
   var splitReady = false;
   function splitRun() {
@@ -4384,6 +4432,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   $("billForm").addEventListener("submit", function (e) {
     e.preventDefault();
+    if ($("bPrev").querySelector("li.fpart") && !partsBalance("b")) return;   // the payments must add up to the amount
     var pl = splitPlan("b"), f = { name: $("bName").value.trim().slice(0, 40), amount: parseMoney($("bAmt").value), date: $("bDate").value, freq: pl.freq, remind: Number($("bRemind").value), split: pl.split, payFreq: pl.payFreq, parts: pl.parts, fee: pl.split > 1 ? parseMoney($("bFee").value) || 0 : 0 };
     if (f.split > 1) f.splitSet = "you";
     if (f.fee) f.feeSet = "you";
@@ -4410,7 +4459,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function planRead(f) { return Array.prototype.slice.call(f.querySelectorAll("li.pedit")).map(function (li) { var a = li.querySelector(".pa"); return { d: li.querySelector(".pd").value, a: Math.round((parseMoney(a.value) || 0) * 100) / 100, fix: !!a.getAttribute("data-fix") }; }); }
   function resetBillForm() {
-    editingId = null; $("billForm").reset(); $("bSave").textContent = "Add bill"; $("bCancel").hidden = true; splitPaint("b");
+    editingId = null; $("billForm").reset(); $("bSave").textContent = "Add bill"; $("bCancel").hidden = true; splitPaint("b", true);
   }
   $("bCancel").addEventListener("click", resetBillForm);
   splitWire("b");
@@ -4424,7 +4473,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     } else if ((id = t.getAttribute("data-edit"))) {
       var b = bills.filter(function (x) { return x.id === id; })[0]; if (!b) return;
       inlineEdit = id; renderBills();
-      $("ieFreq").value = b.payFreq || b.freq; $("ieRemind").value = String(b.remind || 3); $("ieSplit").value = String(b.payFreq ? 1 : b.split || 1); splitWire("ie");
+      $("ieFreq").value = b.payFreq || b.freq; $("ieRemind").value = String(b.remind || 3); $("ieSplit").value = String(b.split || 1); partSeed.ie = Array.isArray(b.parts) ? b.parts : null; splitWire("ie");
       var nm = $("ieName"); nm.focus({ preventScroll: true }); nm.setSelectionRange(nm.value.length, nm.value.length);
     } else if (t.getAttribute("data-icancel")) { inlineEdit = null; renderBills(); }
     else if ((id = t.getAttribute("data-mon"))) { inlineMon = id + "|" + t.getAttribute("data-ym"); renderBills0(); var mi = document.querySelector(".bmon input"); if (mi) { mi.focus(); mi.select(); } }
@@ -4465,6 +4514,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       inlineMon = null; saveBills(); splitSync(); renderBills0(); return;
     }
     var id = e.target.getAttribute("data-iform"); if (!id) return; e.preventDefault();
+    if ($("iePrev").querySelector("li.fpart") && !partsBalance("ie")) return;   // the payments must add up to the amount
     var pl = splitPlan("ie"), f = { name: $("ieName").value.trim().slice(0, 40), amount: parseMoney($("ieAmt").value), date: $("ieDate").value, freq: pl.freq, remind: Number($("ieRemind").value), split: pl.split, payFreq: pl.payFreq, parts: pl.parts, fee: pl.split > 1 ? parseMoney($("ieFee").value) || 0 : 0 };
     var was = bills.filter(function (b) { return b.id === id; })[0];
     if (was && (was.split || 1) !== f.split) f.splitSet = "you";
