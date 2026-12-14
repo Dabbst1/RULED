@@ -12232,7 +12232,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     $("logFab").hidden = !!$("homeBody").querySelector(".safe");   // the blue card has its own Log button
   }
   function drawHomeMine(v, SD, net, m, al) {
-    var h = viewBar(), V = myView(), any = false, add = function (k, html) { if (cardOn(k) && html) { h += html; any = true; } };
+    var h = '<div id="myvWrap">' + viewBar() + "</div>", V = myView(), any = false, add = function (k, html) { if (cardOn(k) && html) { h += html; any = true; } };
     if (cardOn("safe")) {
       if (SD && SD.inc > 0) { var sh = safeHtml(SD); if (!cardOn("glance")) sh = sh.replace(/<div class="ovcards[\s\S]*$/, ""); h += sh; any = true; }
       else { h += '<div class="cards"><div class="stat"><small>Planned take-home pay</small><b>' + m(v && v.D7) + "</b>" + al(homeActV && homeActV.D7) + '</div><div class="stat"><small>Planned expenses</small><b>' + m(v && v.D34) + "</b>" + al(homeActV && homeActV.D34) + '</div><div class="stat' + (net > 0 ? " good" : net < 0 ? " bad" : "") + '"><small>Planned net income</small><b>' + m(net) + "</b>" + al(homeActV && homeActV.D35) + "</div></div>"; any = true; }
@@ -12286,8 +12286,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     else if (b.hasAttribute("data-myvc")) { tog(V.cards, b.getAttribute("data-myvc")); V.focus = "custom"; }
     else if (b.hasAttribute("data-myvd")) { V.detail = b.getAttribute("data-myvd"); V.focus = "custom"; }
     if (V.focus === "custom") { var same = VIEW_FOCUS.filter(function (f) { return f.detail === V.detail && f.pages.slice().sort().join() === V.pages.slice().sort().join() && f.cards.slice().sort().join() === V.cards.slice().sort().join(); })[0]; if (same) V.focus = same.k; }
-    viewPut(V); makeTabs(); openTool();
-    setTimeout(function () { window.scrollTo(0, y); }, 60);
+    /* turning things on or off updates only this panel and the tabs, right where you are: no reload, no jump.
+       Home's cards below follow when you tap Done. */
+    viewPut(V); makeTabs();
+    var w = $("myvWrap"); if (w) { w.innerHTML = viewBar(); window.scrollTo(0, y); } else { openTool(); setTimeout(function () { window.scrollTo(0, y); }, 60); }
   });
   // every expense category this month: its plan, what's actually gone out, and which simple section it sits in
   function homeCatRows() {
