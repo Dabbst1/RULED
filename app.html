@@ -1015,7 +1015,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 :root[data-theme="dark"] .dlv{background:#121B2E}:root[data-theme="dark"] .dlvseg{background:#16213A}:root[data-theme="dark"] .dlvseg button{color:#B8C6E3}:root[data-theme="dark"] .dlvseg button[aria-pressed="true"]{background:#2563EB;color:#fff}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dlv{background:#121B2E}:root:not([data-theme="light"]) .dlvseg{background:#16213A}:root:not([data-theme="light"]) .dlvseg button{color:#B8C6E3}:root:not([data-theme="light"]) .dlvseg button[aria-pressed="true"]{background:#2563EB;color:#fff}}
 @media (max-width:700px){.safe b{font-size:36px}.safe{padding:16px}.ov{padding:12px 13px}.ov b{font-size:19px}}
-.splan .spstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:6px 0 4px}
+.splan .spstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0 4px}
 .spstats small{display:block;font-size:13px;font-weight:600;color:var(--muted)}.spstats b{display:block;font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.spstats b.bad{color:#B91C1C}.spstats span{font-size:12.5px;color:var(--muted)}
 .spwarn{margin:12px 0 4px;padding:12px 14px;border:1px solid #F5C2A8;border-left:5px solid #D97706;border-radius:0;background:#FFF7ED;color:#7C2D12;font-size:14px}
 .spwarn>b{display:block;margin-bottom:4px}.spwarn p{margin:4px 0 0}
@@ -8001,11 +8001,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (!SP || !(SP.inc > 0)) return '<div class="panel splan"><h2>Your savings plan</h2><p class="sub">Add your pay and expenses in the Monthly budget and this will show how much to save, in what order, and when you’ll reach each goal.</p><p><button class="linkbtn" data-go="monthly-budget">Open Monthly budget</button></p></div>';
     var pct = SP.save / SP.inc, target = SP.inc * 0.2, ef = goals.filter(isEF)[0], efSaved = ef ? ef.current : 0, threeMo = Math.max(1000, Math.round(SP.exp * 3 / 100) * 100);
     var hi = (debtState.debts || []).filter(function (d) { return +d.balance > 0 && +d.apr >= 8; }).sort(function (a, b) { return b.apr - a.apr; });
-    var h = '<div class="panel splan"><h2>Your savings plan</h2><div class="spstats">' +
+    var h = '<div class="panel splan"><h2>Your savings plan</h2>', stats = '<div class="spstats">' +
       '<div><small>You save each month</small><b>' + f0(SP.save) + "</b><span>" + Math.round(pct * 100) + "% of your pay</span></div>" +
       '<div><small>50/30/20 target</small><b>' + f0(target) + "</b><span>20% of your pay</span></div>" +
       '<div><small>' + (SP.free < -0.5 ? "Your budget is over by" : "Not assigned in your budget") + '</small><b' + (SP.freeNow < -0.5 ? ' class="bad"' : "") + ">" + (SP.free < -0.5 ? "−" : "") + f0(Math.abs(SP.free)) + "</b><span>" + (SP.free < -0.5 ? "Net Income in your Monthly budget" : SP.over > 0.5 ? "but " + f0(SP.over) + " overspent so far" : "money with no job yet") + "</span></div></div>";
-    // warnings: is saving realistic?
+    // warnings: is saving realistic?  (shown first, then this month's number, then the stats)
     var warns = [];
     if (SP.free < -0.5) warns.push("Your plan spends <b>" + f0(-SP.free) + "</b> more than you bring in each month" + (SP.save > 0 ? ", so the " + f0(SP.save) + " you planned for savings won’t really happen. Cut spending by " + f0(-SP.free) + (SP.save + SP.free > 0.5 ? " or lower savings to " + f0(SP.save + SP.free) + "." : ", or pause savings until your spending fits your pay.") : ". Cut spending before planning savings."));
     if (SP.free >= -0.5 && SP.freeNow < -0.5) warns.push("You’ve already spent <b>" + f0(SP.over) + "</b> more than planned this month (" + SP.overIn.slice(0, 3).map(esc).join(", ") + "). That uses up your unassigned money" + (SP.save > 0 ? " and puts " + f0(-SP.freeNow) + " of your planned savings at risk" : "") + ". Hold off on adding to savings until next month.");
@@ -8024,6 +8024,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         '<div class="spmmath"><span>' + f0(M.left) + " in hand</span><span>+ " + f0(M.comingIn) + " still coming</span><span>− " + f0(M.billsLeft) + " bills left</span><span>− " + f0(M.flexLeft) + " planned spending left</span><span>− " + f0(M.cushion) + " cushion</span></div>" +
         (M.room.length ? '<p class="sub" style="margin:8px 0 0">Want more? ' + M.room.map(function (r) { var half = Math.floor(r.left / 2 / 5) * 5; return "Spending " + f0(half) + " less on <b>" + esc(r.n) + "</b> adds " + f0(half); }).join(" · ") + ".</p>" : "") + "</div>";
     }
+    h += stats;
     if (!sdOn()) h += saveStepsHtml();   // the order to save in: on Goals instead
     // put unassigned money to work
     var tgt = ef && ef.current < threeMo ? ef : goals.filter(function (g) { return g.kind === "save" && g.target > g.current; })[0];
@@ -8125,6 +8126,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var tot = F.reduce(function (t, g) { return t + (+g.current || 0); }, 0), mon = F.reduce(function (t, g) { return t + goalMonthly(g); }, 0);
     var left = F.reduce(function (t, g) { return t + Math.max(0, (+g.target || 0) - (+g.current || 0)); }, 0);
     var SIM = savSim(F, savPlan.extra), last = SIM.last; savEta = function (g) { var x = SIM.full[g.id]; return x === undefined ? null : x; };
+    if (SP) h += savePlanHtml();   // first thing on the page: is saving realistic, and how much to save this month
     h += '<div class="cards"><div class="stat"><small>Total saved</small><b>' + money.format(bankTot !== null ? bankTot : tot) + "</b>" + (bankTot !== null ? '<small style="font-weight:500">in ' + esc(SA.map(savLbl).join(", ")) + "</small>" : "") + "</div>" +
       '<div class="stat"><small>Going in each month</small><b id="sMon">' + money.format(mon + savPlan.extra) + '</b><small style="font-weight:500" id="sMonSub">' + (savPlan.extra ? money.format(mon) + " planned + " + money.format(savPlan.extra) + " extra" : "planned in your budget") + "</small></div>" +
       '<div class="stat"><small>Still to go</small><b>' + money.format(left) + "</b></div>" +
@@ -8165,7 +8167,6 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       '<p class="sub" style="margin:8px 0 0">Money you put in a fund’s budget line is added to it automatically. <button type="button" class="linkbtn" data-gotool="goals">Add a savings goal</button></p></div>';
     h += '<div class="panel"><h3 class="dh3" style="margin-top:0">Each fund over time</h3><p class="sub dnote">At what your budget plans each month. Hover or drag across to see every balance.</p><div class="dlegend dlegend-debts" id="sEachLeg"></div><div id="sEach"></div>' +
       '<h3 class="dh3">When each fund is full</h3><div id="sOrder"></div></div>';
-    if (SP) h += savePlanHtml();
     v.innerHTML = h;
     // chart: each fund grows by its monthly amount until it reaches its goal
     var maxE = Math.max.apply(null, F.map(function (g) { var x = savEta(g); return x === null ? 0 : x; }).concat([12]));
