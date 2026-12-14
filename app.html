@@ -7176,6 +7176,40 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
        showed $389.41 on hold; $102.05 of those charges reached Monerem 7 seconds after the balance, so they were taken
        off a second time. Walking the pending ones oldest-first, a batch is proven to be in the bank's number when
        posted + everything pending up to that batch = available, to the cent. Only the bank's own numbers decide this. */
+    /* Strongest proof, from the bank's own two numbers: posted ("current") + every pending transaction is exactly what the
+       bank's app shows. When the feed's "available" is off from that, the difference is precisely the pending ones the feed
+       left out; Monerem finds which pending ones add up to it to the cent and takes off exactly those. Dec 14: posted $572.09
+       + all pending = $1,114.98 (Chase's app); the feed said $1,223.70, leaving out 7-Eleven $35.00, Citi $20.00 and Walmart
+       $53.72. Arrival times had wrongly said the last two were already in it ($73.72 off). Solved once per balance. */
+    var solv = reconFlags.solved = reconFlags.solved || {}, solvedNow = solv[a.id] === feed;
+    if (!solvedNow && hasCur) {
+      var pinK = (reconFlags.pendIn || {})[a.id], PP = [], ptot = 0;
+      (spend || []).forEach(function (e) {
+        if (e.src !== "bank" || !e.pend || e.restored || (e.kind === "skip" && goneByBank(e))) return;
+        if (!(e.acct === a.id || (!e.acct && nCash === 1))) return;
+        var inn = e.kind === "in" || (e.dir === "in" && e.kind !== "ex"); if (inn && pinK === 0) return;   // a bank that doesn't count pending deposits
+        var c = Math.round((inn ? e.a : -e.a) * 100);
+        PP.push({ k: seen[e.id] !== undefined ? e.id : e.fromPend && seen[e.fromPend] !== undefined ? e.fromPend : e.id, c: c, d: e.d || "" }); ptot += c;
+      });
+      var need = Math.round(b.current * 100) + ptot - Math.round(feed * 100), pick = null;   // cents of pending the feed left out
+      if (PP.length && need === 0) pick = [];
+      else if (PP.length && need !== 0 && PP.length <= 40) {
+        PP.sort(function (x, y) { return x.d < y.d ? 1 : x.d > y.d ? -1 : 0; });   // newest first: the likeliest to be left out
+        var idx = [];
+        (function find(st, left, depth) {
+          if (pick) return; if (left === 0 && idx.length) { pick = idx.map(function (i) { return PP[i]; }); return; }
+          if (depth >= 6) return;
+          for (var i = st; i < PP.length && !pick; i++) { idx.push(i); find(i + 1, left - PP[i].c, depth + 1); idx.pop(); }
+        })(0, need, 0);
+      }
+      if (pick) {
+        var outK = {}; pick.forEach(function (x) { outK[x.k] = 1; });
+        PP.forEach(function (x) { var want = outK[x.k] ? feed : 1; if (seen[x.k] !== want) { seen[x.k] = want; changed = true; } });
+        solv[a.id] = feed; solvedNow = true; changed = true;
+        allIn = PP.filter(function (x) { return !outK[x.k]; }).map(function (x) { return x.k; });
+      }
+    }
+    if (solvedNow && !allIn) allIn = [];   // already worked out for this balance: arrival times never overrule it
     if (!allIn && hasCur) {
       var addedOf = {};
       ((bankData && bankData.settled) || []).concat((bankData && bankData.review) || []).forEach(function (t) { if (t && t.id && t.added) addedOf[t.id] = t.added; });
@@ -7201,7 +7235,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     /* Backup when the numbers alone can't prove it (e.g. a held charge has since posted): a pending transaction that
        reached Monerem no later than 2 minutes after the moment of the bank's balance came in the same check as that
        balance, so the balance already counts it. It is never taken off again. */
-    if (!allIn && a.balance_at) {
+    if (!allIn && !solvedNow && a.balance_at) {
       var balT = Date.parse(a.balance_at), addOf2 = {};
       ((bankData && bankData.settled) || []).concat((bankData && bankData.review) || []).forEach(function (t) { if (t && t.id && t.added) addOf2[t.id] = t.added; });
       (spend || []).forEach(function (e) {
