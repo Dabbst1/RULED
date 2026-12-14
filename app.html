@@ -4696,8 +4696,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (d.bankId || !d.baseAt || (d.keepPays || []).indexOf(e.id) >= 0) return false;
     if (dpPays()[e.id] === d.id || (d.addPays || []).indexOf(e.id) >= 0) return true;   // you picked this debt for it
     if (!dpCounts(d, e)) return false;
-    return (dpPayLike(e) && dpNameHit(d, e)) || dpAmtHit(d, e);
+    if (dpPayLike(e) && dpNameHit(d, e)) return true;
+    return dpAmtHit(d, e) && !dpNamesOther(d, e);   // a payment that names a different card (CITI) never goes to this one just because the amount matches
   }
+  function dpNamesOther(d, e) { return dpPayLike(e) && debtState.debts.some(function (x) { return x !== d && !x.bankId && dpNameHit(x, e); }) && !dpNameHit(d, e); }
   // the budget category a payment logged here counts in: the one it was set to before, else the match for its type
   function debtCat(d) {
     if (d.payCat) return d.payCat;
@@ -4736,13 +4738,12 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   // payments dated on or before "Balance as of" (up to 60 days back) that look like they paid this debt and weren't taken off yet
   function dpEarlier(d) {
-    return [];   // payments now come off automatically; kept so older saved data still reads
-    if (!d.payCat || d.bankId || !d.baseAt) return [];
+    // payments naming this debt from before its "Balance as of" day: you say whether the balance already had them in it
+    if (d.bankId || !d.baseAt) return [];
     var from = iso(new Date(parseD(d.baseAt).getTime() - 60 * 864e5)), keep = d.keepPays || [];
     return spend.filter(function (e) {
-      if (!dpIsPay(e) || nk(e.cat) !== nk(d.payCat) || e.d > d.baseAt || e.d < from || keep.indexOf(e.id) >= 0 || dpCounts(d, e) || dpWhich(e) !== null) return false;
-      var C = debtState.debts.filter(function (x) { return x.payCat && !x.bankId && nk(x.payCat) === nk(e.cat); }), r = dpRoute(e, C);
-      return r === d.id || (r === "ask" && C.length > 1);
+      if (!dpIsPay(e) || e.d > d.baseAt || e.d < from || keep.indexOf(e.id) >= 0 || dpPays()[e.id] === "none" || dpMine(d, e)) return false;
+      return dpPayLike(e) && dpNameHit(d, e) && dpWhich(e) === null;
     }).sort(function (a, b) { return a.d < b.d ? 1 : -1; });
   }
   function dpPaidTo(d) { return spend.filter(function (e) { return dpWhich(e) === d.id; }).sort(function (a, b) { return a.d < b.d ? 1 : -1; }); }
