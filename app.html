@@ -99,7 +99,7 @@ window.RULED_CONFIG = {
   }
 })();
 </script>
-<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script defer src="supabase-2.120.0.js"></script>
 <script src="paycheck.js"></script>
 
 <style>
@@ -1737,6 +1737,12 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     <p class="msg" id="loginMsg" role="alert"></p>
     <p style="margin-top:14px;font-size:14px"><button type="button" class="linkbtn" id="toggleMode">New here? Create an account</button> &nbsp;·&nbsp; <button type="button" class="linkbtn" id="forgotPw">Forgot password?</button></p>
   </form>
+</section>
+
+<section id="loadFail" class="card" hidden>
+  <h2>Monerem didn&rsquo;t finish loading</h2>
+  <p style="color:var(--muted)">Your connection may be slow right now. Nothing is lost.</p>
+  <button class="btn" type="button" id="loadRetry">Try again</button>
 </section>
 
 <section id="inactive" class="card" hidden>
@@ -12969,7 +12975,18 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   });
   $("signout").addEventListener("click", function () { supa.auth.signOut().then(function () { location.reload(); }); });
 
-  if (!CFG.devMode) window.addEventListener("load", boot); else boot();
+  // start as soon as the page is ready (not after every picture/video loads); if the login library didn't load, try backups, then show a Try again card instead of a blank page
+  function bootSafe() {
+    if (CFG.devMode || window.supabase) return boot();
+    var srcs = ["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js", "https://unpkg.com/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"], i = 0;
+    (function next() {
+      if (window.supabase) return boot();
+      if (i >= srcs.length) { ["login", "inactive", "app"].forEach(function (id) { $(id).hidden = true; }); $("loadFail").hidden = false; return; }
+      var s = document.createElement("script"); s.src = srcs[i++]; s.onload = next; s.onerror = next; document.head.appendChild(s);
+    })();
+  }
+  $("loadRetry").addEventListener("click", function () { location.reload(); });
+  if (CFG.devMode) boot(); else if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootSafe); else bootSafe();
 })();
 </script>
 <script src="visit.js" defer></script>
