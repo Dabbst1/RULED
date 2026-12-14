@@ -12263,8 +12263,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     $("logFab").hidden = !!$("homeBody").querySelector(".safe") || (V.focus === "bank" || V.focus === "save");   // the blue card has its own Log button; bank-only and save-only views don't log by hand
   }
   // the strip at the top of Home: what you're looking at, and the controls to change it
+  var viewDraft = null;   // your picks while Customize is open: nothing changes until you tap Done
   function viewBar() {
-    var V = myView(), F = VIEW_FOCUS.filter(function (x) { return x.k === V.focus; })[0];
+    var V = viewDraft || myView(), F = VIEW_FOCUS.filter(function (x) { return x.k === V.focus; })[0];
     var h = '<div class="dlv"><div class="dlvhd"><b>Your view: ' + (F ? F.n : "Your own mix") + "</b><span>" + (F ? F.s : V.pages.length + " pages · " + V.cards.length + " Home cards") + '</span></div><button type="button" class="btn ghost myvbtn" data-myv="toggle" aria-expanded="' + viewOpen + '">' + (viewOpen ? "Done" : "Customize") + "</button></div>";
     if (!viewOpen) return h + (custAskOn() ? '<div class="panel custask"><button type="button" class="x" data-custask="close" aria-label="Close">×</button><span class="tagb">New to test</span><h2>Make Monerem yours</h2><p class="sub">Tap <b>Customize</b> above, pick a view and turn on only what you want to see. Use it that way for a day or two, then tell me how it went.</p><p class="custbtns"><button type="button" class="btn ghost" data-myv="toggle">Customize now</button><button type="button" class="btn" data-custask="send">Send feedback</button></p></div>' : "");
     var chip = function (attr, k, n, on) { return '<button type="button" class="chip' + (on ? " on" : "") + '" aria-pressed="' + on + '" ' + attr + '="' + k + '">' + (on ? "✓ " : "") + esc(n) + "</button>"; };
@@ -12279,8 +12280,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-myv],[data-myvf],[data-myvp],[data-myvc],[data-myvd]"); if (!b || !custOn() || !$("homeBody").contains(b)) return;
-    var V = myView(), y = window.scrollY, tog = function (L, k) { var i = L.indexOf(k); if (i >= 0) L.splice(i, 1); else L.push(k); };
-    if (b.hasAttribute("data-myv")) { viewOpen = !viewOpen; openTool(); if (!viewOpen) window.scrollTo(0, 0); return; }
+    var V = viewDraft || JSON.parse(JSON.stringify(myView())), y = window.scrollY, tog = function (L, k) { var i = L.indexOf(k); if (i >= 0) L.splice(i, 1); else L.push(k); };
+    if (b.hasAttribute("data-myv")) {   // Customize opens, or Done: everything you picked applies now, all at once
+      if (viewOpen && viewDraft) { viewPut(viewDraft); makeTabs(); }
+      viewDraft = null; viewOpen = !viewOpen; openTool(); if (!viewOpen) window.scrollTo(0, 0); return;
+    }
     if (b.hasAttribute("data-myvf")) { var f = VIEW_FOCUS.filter(function (x) { return x.k === b.getAttribute("data-myvf"); })[0]; V = { focus: f.k, pages: f.pages.slice(), cards: f.cards.slice(), detail: f.detail }; }
     else if (b.hasAttribute("data-myvp")) { tog(V.pages, b.getAttribute("data-myvp")); V.focus = "custom"; }
     else if (b.hasAttribute("data-myvc")) { tog(V.cards, b.getAttribute("data-myvc")); V.focus = "custom"; }
@@ -12288,7 +12292,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (V.focus === "custom") { var same = VIEW_FOCUS.filter(function (f) { return f.detail === V.detail && f.pages.slice().sort().join() === V.pages.slice().sort().join() && f.cards.slice().sort().join() === V.cards.slice().sort().join(); })[0]; if (same) V.focus = same.k; }
     /* turning things on or off updates only this panel and the tabs, right where you are: no reload, no jump.
        Home's cards below follow when you tap Done. */
-    viewPut(V); makeTabs();
+    viewDraft = V;   // kept here until Done
     var w = $("myvWrap"); if (w) { w.innerHTML = viewBar(); window.scrollTo(0, y); } else { openTool(); setTimeout(function () { window.scrollTo(0, y); }, 60); }
   });
   // every expense category this month: its plan, what's actually gone out, and which simple section it sits in
