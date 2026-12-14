@@ -471,6 +471,36 @@ tr.carryrow td{background:#F1FBF6}tr.carryrow .carrynm{font-weight:600;color:#0F
 .dform-actions>div{display:flex;gap:8px;flex-wrap:wrap}.dform-actions .btn{margin:0;height:42px;padding:0 18px}
 .dform-actions .btn.danger{color:#b42318;border-color:#f3c3be}
 #debtView .dtable tr.dediting td{background:#EEF4FF}
+.ddue{display:block;margin-top:6px;font-size:13px;color:var(--muted)}.ddue b{color:var(--ink);font-weight:700}.ddue em{display:block;font-style:normal}
+.dtaphint,.dlab,.dchev,.dpo{display:none}
+@media (max-width:700px){
+.dscroll:has(>.dlist){overflow:visible}
+#debtView .dtable.dlist{min-width:0;display:block;margin-top:8px}
+#debtView .dlist thead{display:none}
+#debtView .dlist tbody{display:block}
+#debtView .dlist tr.dmain{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:start;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(120,140,180,.06);cursor:pointer;-webkit-tap-highlight-color:transparent}
+#debtView .dlist tr.dmain:not(.dshut):has(+tr.dpnote){border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-style:dashed}
+#debtView .dlist tr.dmain td{display:block;padding:0;border:0;background:none}
+#debtView .dlist td.dnm b{font-size:16px}
+#debtView .dlist tr.dmain td.dbal{text-align:right;font-size:17px;font-weight:700;position:relative;padding-right:24px;white-space:nowrap}
+#debtView .dlist td.dbal .dpo{display:block;font-size:12px;font-weight:500;color:var(--muted)}
+#debtView .dlist .dchev{display:block;position:absolute;right:4px;top:6px;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s}
+#debtView .dlist tr.dmain:not(.dshut) .dchev{transform:rotate(-135deg);top:10px}
+#debtView .dlist tr.dmain td.dx{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-weight:600;text-align:right}
+#debtView .dlist tr.dmain td.dnm+td.dbal+td.dx{margin-top:10px}
+#debtView .dlist td.dx .dlab{display:block;font-weight:500;color:var(--muted);text-align:left;flex:0 0 auto}
+#debtView .dlist td.dx small{text-align:right}
+#debtView .dlist tr.dmain td.act{display:flex;justify-content:stretch;gap:8px;padding-top:12px}
+#debtView .dlist td.act .sm{flex:1;margin:0;height:40px}
+#debtView .dlist tr.dmain.dshut td.dx{display:none}
+#debtView .dlist tr.dpnote{display:block;margin-top:-1px;padding:4px 14px 12px;border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;background:rgba(120,140,180,.06)}
+#debtView .dlist tr.dpnote:has(+tr.dpnote:not(.dshut)){border-bottom:0;border-radius:0;padding-bottom:4px}
+#debtView .dlist tr.dpnote td{display:block;padding:8px 0 0!important;border:0}
+#debtView .dlist tr.dpnote span,#debtView .dlist tr.dpnote .dplog,#debtView .dlist tr.dweek .bsplit{position:static;max-width:none;font-size:13.5px}
+#debtView .dlist tr.dshut{display:none}
+#debtView .dlist tr.dmain.dshut{display:grid}
+.dtaphint{display:block;margin:4px 0 0}
+}
 @media (max-width:820px){.dfields{grid-template-columns:1fr 1fr}}
 @media (max-width:520px){.dform{padding:16px}.dfields{grid-template-columns:1fr}.dform-actions,.dform-actions>div{flex-direction:column;align-items:stretch;width:100%}.dform-actions .btn{width:100%}}
 .dscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}#debtView .dplan .seg{border:0;padding:0;background:none;box-shadow:none;border-radius:0}
@@ -4942,6 +4972,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return out;
   }
   function renderDebt() { var r = renderDebt0.apply(this, arguments); studentPanel(); return r; }
+  var dCardOpen = {};   // debts opened on the phone list, kept open across redraws
   function renderDebt0() {
     var v = $("debtView"), ds = debtState.debts, tot = totalDebt();
     if (!ds.length) {
@@ -4997,11 +5028,13 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var adv = debtAdvice(ds, sims);
     h += '<div class="panel"><h2>Ways to pay it off faster</h2><ul class="dadv">' + adv.map(function (a) { return '<li class="' + a.k + '">' + a.t + "</li>"; }).join("") + '</ul><p class="sub" style="margin-top:10px">General information to help you plan, not financial advice. Rates and terms vary, so check with your lender before you change anything.</p></div>';
     // debts list
-    h += '<div class="panel"><h2>Your debts</h2><div id="dBal"></div><div class="dscroll"><table class="dtable"><thead><tr><th>Debt</th><th>Balance</th><th>Rate</th><th>Minimum</th><th>Interest / mo</th><th>Paid off</th><th></th></tr></thead><tbody>' +
+    h += '<div class="panel"><h2>Your debts</h2><div id="dBal"></div><p class="sub dtaphint">Tap a debt to see its payment, rate, interest and payoff date.</p><div class="dscroll"><table class="dtable dlist"><thead><tr><th>Debt</th><th>Balance</th><th>Rate</th><th>Minimum</th><th>Interest / mo</th><th>Paid off</th><th></th></tr></thead><tbody>' +
       all.map(function (d) {
         var po = sim.paidOff[d.id], it = monthInterest(d), inc = !debtComplete(d), bad = !inc && +d.balance > 0 && +d.min <= it + 0.005;
-        return "<tr" + (d.id === debtEditing ? ' class="dediting"' : inc ? ' class="dinc"' : "") + "><td><b>" + esc(d.name) + "</b>" + (d.goalId ? ' <span class="dgoal">Goal</span>' : "") + (d.bankId ? ' <span class="dgoal dbank">Linked bank</span>' : "") + '<small>' + esc(DEBT_TYPES[d.type] || "Other") + (inc ? " · needs rate &amp; minimum" : "") + "</small></td><td>" + money.format(+d.balance || 0) + "</td><td>" + (+d.apr || 0) + "%</td><td>" + money.format(+d.min || 0) + (d.every ? "<small>" + everyTxt(d).trim() + " · " + money.format(debtMonthMin(d)) + " this month</small>" : "") + "</td><td" + (bad ? ' class="neg"' : "") + ">" + money.format(it) + "</td><td>" + (+d.balance <= 0 ? "Paid off" : po ? monYr(po) : "—") +
-          '</td><td class="act"><button type="button" class="sm" data-debt="edit" data-id="' + d.id + '">Update</button>' + (!d.bankId ? '<button type="button" class="sm" data-dplog="' + d.id + '">Log a payment</button>' : "") + "</td></tr>" + debtWeekNote(d) + dpRowNote(d) + (d.id === debtEditing ? '<tr class="dpnote dedrow"><td colspan="7"><div class="dedwrap">' + debtFormHtml(d) + "</div></td></tr>" : "");   // Update opens right under its own debt
+        var open = dCardOpen[d.id] || d.id === debtEditing || dpOpen === d.id, shut = open ? "" : " dshut", pof = +d.balance <= 0 ? "Paid off" : po ? monYr(po) : "—";
+        var notes = (debtWeekNote(d) + dpRowNote(d) + (d.id === debtEditing ? '<tr class="dpnote dedrow"><td colspan="7"><div class="dedwrap">' + debtFormHtml(d) + "</div></td></tr>" : "")).replace(/<tr class="dpnote/g, '<tr data-of="' + d.id + '" class="dpnote' + shut);   // Update opens right under its own debt
+        return '<tr data-dcard="' + d.id + '" aria-expanded="' + open + '" class="dmain' + shut + (d.id === debtEditing ? " dediting" : inc ? " dinc" : "") + '"><td class="dnm"><b>' + esc(d.name) + "</b>" + (d.goalId ? ' <span class="dgoal">Goal</span>' : "") + (d.bankId ? ' <span class="dgoal dbank">Linked bank</span>' : "") + '<small>' + esc(DEBT_TYPES[d.type] || "Other") + (inc ? " · needs rate &amp; minimum" : "") + '</small>' + debtDue(d) + '</td><td class="dbal"><span class="dlab">Balance</span>' + money.format(+d.balance || 0) + '<small class="dpo">' + (pof === "—" ? "" : pof === "Paid off" ? "Paid off" : "Paid off " + pof) + '</small><i class="dchev" aria-hidden="true"></i></td><td class="dx"><span class="dlab">Interest rate</span>' + (+d.apr || 0) + '%</td><td class="dx"><span class="dlab">' + (d.every ? "Payment" : "Minimum payment") + "</span><span>" + money.format(+d.min || 0) + (d.every ? "<small>" + everyTxt(d).trim() + " · " + money.format(debtMonthMin(d)) + " this month</small>" : "") + '</span></td><td class="dx' + (bad ? " neg" : "") + '"><span class="dlab">Interest a month</span>' + money.format(it) + '</td><td class="dx"><span class="dlab">Paid off by</span>' + pof +
+          '</td><td class="act dx"><button type="button" class="sm" data-debt="edit" data-id="' + d.id + '">Update</button>' + (!d.bankId ? '<button type="button" class="sm" data-dplog="' + d.id + '">Log a payment</button>' : "") + "</td></tr>" + notes;
       }).join("") + "</tbody></table></div></div>";
     var editing = debtEditing ? all.filter(function (x) { return x.id === debtEditing; })[0] : null;
     if (debtEditing && !editing) debtEditing = null;
@@ -5043,6 +5076,15 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       lineChart($("dHist"), [{ name: "Paid off so far", color: "#15803D", bold: true, values: hs.map(function (x) { return Math.max(0, top0 - x.t); }), tag: money.format(Math.max(0, top0 - hs[hs.length - 1].t)) + " paid off" }],
         { label: "How much debt you've paid off since you started tracking", h: 220, xLabel: function (i, long) { var p = hs[i].d.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString("en-US", long ? { month: "short", day: "numeric", year: "numeric" } : { month: "short", day: "numeric" }); } });
     }
+  }
+  /* When a weekly / every-2-weeks debt's next payment is due, and how many of this month's are in */
+  function debtDue(d) {
+    if (!debtStep(d) || !(+d.min > 0) || !(+d.balance > 0) || !d.payDay) return "";
+    var t = todayD(), M = debtWeekMonth(d), nx = null;
+    M.rows.forEach(function (r) { if (!nx && !r.paid && r.day >= t) nx = r.day; });
+    if (!nx) { var nm = new Date(t.getFullYear(), t.getMonth() + 1, 1); nx = debtDays(d, nm.getFullYear(), nm.getMonth())[0]; }
+    var paidN = M.rows.filter(function (r) { return r.paid; }).length;
+    return '<span class="ddue">' + (nx ? "<b>" + dueText(daysUntil(nx)) + "</b> · " + dateFmt.format(nx) : "") + (M.rows.length ? '<em>' + MONTHS[t.getMonth()] + ": " + paidN + " of " + M.rows.length + " paid</em>" : "") + "</span>";
   }
   /* A debt paid every week or every 2 weeks shows this month's payments right under its row on the Debt tab */
   function debtWeekNote(d) {
@@ -5201,6 +5243,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (e.target.value && f.payday && !f.payday.value) f.payday.value = iso(new Date());
   });
   $("debtView").addEventListener("click", function (e) {
+    var row = e.target.closest && e.target.closest("tr[data-dcard]");
+    if (row && !e.target.closest("button,a,input,select,label")) {   // tap a debt (phone): open or close its details
+      var did = row.getAttribute("data-dcard"), op = !dCardOpen[did];
+      if (op) dCardOpen[did] = 1; else delete dCardOpen[did];
+      row.classList.toggle("dshut", !op); row.setAttribute("aria-expanded", String(op));
+      Array.prototype.forEach.call($("debtView").querySelectorAll('tr[data-of="' + did + '"]'), function (r) { r.classList.toggle("dshut", !op); });
+      return;
+    }
     var b = e.target.closest && e.target.closest("[data-debt],[data-plan]"); if (!b) return;
     var p = b.getAttribute("data-plan"); if (p && b.closest("#debtView")) { debtState.plan = p; saveDebts(); renderDebt(); return; }
     var a = b.getAttribute("data-debt"), id = b.getAttribute("data-id");
