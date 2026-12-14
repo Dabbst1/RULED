@@ -1623,7 +1623,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 .inststeps{margin:6px 0 4px;padding-left:20px;line-height:1.5}.inststeps li{margin:6px 0}
 .instico{display:inline-block;border:1.5px solid currentColor;border-radius:4px;padding:0 4px;font-size:12px;line-height:1.3}
 .instno{margin-top:6px}
-.dpnote td{padding-top:0!important;border-bottom:1px solid #EEF2FA}.dpnote span,.dpnote .dplog{display:block;font-size:12.5px;color:var(--muted);line-height:1.45;white-space:normal;position:sticky;left:8px;max-width:min(640px,calc(100vw - 72px))}.dpnote .dplog{display:flex}
+.dpnote.dweek .bsplit{position:sticky;left:8px;max-width:min(520px,calc(100vw - 72px));margin:0 0 8px}.dpnote td{padding-top:0!important;border-bottom:1px solid #EEF2FA}.dpnote span,.dpnote .dplog{display:block;font-size:12.5px;color:var(--muted);line-height:1.45;white-space:normal;position:sticky;left:8px;max-width:min(640px,calc(100vw - 72px))}.dpnote .dplog{display:flex}
 .dtable td.act .sm+.sm{margin-left:6px}
 .dplog{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:10px 0 4px}.dplog label{display:flex;flex-direction:column;font-size:12.5px;font-weight:600;gap:4px}.dplog input{width:140px}.dplog small{flex-basis:100%;color:var(--muted)}
 .dpask .dpq{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid var(--line)}.dpask .dpq:first-of-type{border-top:0}
@@ -3748,33 +3748,15 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     box.addEventListener("click", function (e) { if (e.target.getAttribute("data-feven") === pre) { box.querySelectorAll(".fa").forEach(function (i) { i.removeAttribute("data-fix"); }); partsBalance(pre); } });
     splitPaint(pre, true);
   }
-  /* Debts paid every week or every 2 weeks show on Bills on their own, kept in step with the debt (amount, how often,
-     next day). Each payment day is checked off when a payment to that debt comes in within 3 days of it. */
+  /* Bills and debts are kept apart: a debt lives only under Goals → Debt, never on Bills. Debt payment lines that
+     older versions put on Bills on their own (autoDebt) are taken off. Bills a member added themselves stay. */
   function debtBills() {
-    if (typeof debtState === "undefined" || !debtLoaded) return false;
-    var ch = false;
-    debtState.debts.forEach(function (d) {
-      var b = bills.filter(function (x) { return x.debtId === d.id; })[0], live = !!d.every && (+d.balance || 0) > 0 && +d.min > 0 && d.payDay;
-      if (!live) { if (b && b.autoDebt) { bills = bills.filter(function (x) { return x !== b; }); ch = true; } return; }
-      var fq = d.every === "week" ? "weekly" : "biweekly";
-      if (!b) { if (bills.length >= 100) return; b = { id: newId(), name: d.name.slice(0, 40), amount: +d.min, date: d.payDay, freq: fq, remind: 1, debtId: d.id, autoDebt: true, paidThrough: null }; bills.push(b); ch = true; }
-      else if (b.amount !== +d.min || b.freq !== fq) { b.amount = +d.min; b.freq = fq; ch = true; }
-      if (!b.date || (b.date !== d.payDay && !b.paidThrough)) { b.date = d.payDay; ch = true; }
-      // check off each payment day a payment to this debt covers
-      var P = dpPaidTo(d), used = {}, t = todayD();
-      for (var n = 0; n < 400; n++) {
-        var od = occ(b, n); if (od > t) break;
-        if (b.paidThrough && od <= parseD(b.paidThrough)) continue;
-        var hit = P.filter(function (e) { return !used[e.id] && Math.abs(parseD(e.d) - od) <= 3 * 864e5; })[0];
-        if (!hit) continue;
-        used[hit.id] = 1; b.paidThrough = iso(od); ch = true;
-      }
-    });
-    if (ch) saveBills();
-    return ch;
+    var n = bills.length;
+    bills = bills.filter(function (x) { return !x.autoDebt; });
+    if (bills.length !== n) { saveBills(); return true; }
+    return false;
   }
-  function debtBillMonth(b) {   // this month's payment days for a weekly debt, each with the payment that covered it
-    var d = (debtState.debts || []).filter(function (x) { return x.id === b.debtId; })[0]; if (!d) return null;
+  function debtWeekMonth(d) {   // this month's payment days for a weekly / every-2-weeks debt, each with the payment that covered it
     var t = todayD(), days = debtDays(d, t.getFullYear(), t.getMonth()), P = dpPaidTo(d), used = {};
     return { d: d, rows: days.map(function (x) { var hit = P.filter(function (e) { return !used[e.id] && Math.abs(parseD(e.d) - x) <= 3 * 864e5; })[0]; if (hit) used[hit.id] = 1; return { day: x, paid: hit || null }; }) };
   }
@@ -3799,7 +3781,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (billsLoaded) return Promise.resolve();
     return loadSaved(billsKey()).then(function (saved) {
       bills = saved && Array.isArray(saved.__bills) ? saved.__bills : [];
-      billsLoaded = true; renderBanner();
+      billsLoaded = true; debtBills(); renderBanner();
     }).catch(function () { billsLoaded = true; });
   }
   function saveBills() {
@@ -4429,13 +4411,6 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       }
       if (isDone) cls += " done"; else if (n < 0) cls += " late"; else if (n <= (b.remind || 3)) cls += " soon";
       var rep = (b.payFreq && (b.split || 1) > 1) ? "Monthly total" : REPEAT_TXT[b.freq] || "One time", sp = "";
-      var DB = b.debtId && splitReady ? debtBillMonth(b) : null;
-      if (DB && DB.rows.length) {
-        var tm = MONTHS[todayD().getMonth()], paidN = DB.rows.filter(function (r) { return r.paid; }).length, tot = Math.round(b.amount * DB.rows.length * 100) / 100, pd = Math.round(DB.rows.reduce(function (t, r) { return t + (r.paid ? r.paid.a : 0); }, 0) * 100) / 100;
-        sp = '<div class="bsplit"><div class="bsh"><span>' + tm + ": " + paidN + " of " + DB.rows.length + " payments · " + money.format(pd) + " of " + money.format(tot) + "</span><span>" + (paidN >= DB.rows.length ? "Done ✓" : money.format(Math.max(0, Math.round((tot - pd) * 100) / 100)) + " to go") + '</span></div><div class="bbar"><i style="width:' + Math.min(100, Math.round(paidN / DB.rows.length * 100)) + '%"></i></div><ul>' +
-          DB.rows.map(function (r, i) { return "<li" + (r.paid ? ' class="ok"' : "") + "><span>Payment " + (i + 1) + " · " + dateFmt.format(r.day) + "</span><b>" + money.format(r.paid ? r.paid.a : b.amount) + (r.paid ? " ✓" : "") + "</b></li>"; }).join("") +
-          '</ul><small>Comes from your ' + esc(DB.d.name) + " debt. Change the amount or how often in Goals → Debt → Update.</small></div>";
-      }
       if ((b.split || 1) > 1 && b.freq === "monthly" && b.amount > 0) {
         // the month to show: this month's payments until they're done, then the next due month
         var t0 = todayD(), cm = t0.getFullYear() + "-" + pad(t0.getMonth() + 1), pays = splitReady ? billPays(b) : [], feeL = splitReady ? billPays(b, true) : [], m0 = billMonth(b, cm, pays, feeL);
@@ -5026,7 +5001,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       all.map(function (d) {
         var po = sim.paidOff[d.id], it = monthInterest(d), inc = !debtComplete(d), bad = !inc && +d.balance > 0 && +d.min <= it + 0.005;
         return "<tr" + (d.id === debtEditing ? ' class="dediting"' : inc ? ' class="dinc"' : "") + "><td><b>" + esc(d.name) + "</b>" + (d.goalId ? ' <span class="dgoal">Goal</span>' : "") + (d.bankId ? ' <span class="dgoal dbank">Linked bank</span>' : "") + '<small>' + esc(DEBT_TYPES[d.type] || "Other") + (inc ? " · needs rate &amp; minimum" : "") + "</small></td><td>" + money.format(+d.balance || 0) + "</td><td>" + (+d.apr || 0) + "%</td><td>" + money.format(+d.min || 0) + (d.every ? "<small>" + everyTxt(d).trim() + " · " + money.format(debtMonthMin(d)) + " this month</small>" : "") + "</td><td" + (bad ? ' class="neg"' : "") + ">" + money.format(it) + "</td><td>" + (+d.balance <= 0 ? "Paid off" : po ? monYr(po) : "—") +
-          '</td><td class="act"><button type="button" class="sm" data-debt="edit" data-id="' + d.id + '">Update</button>' + (!d.bankId ? '<button type="button" class="sm" data-dplog="' + d.id + '">Log a payment</button>' : "") + "</td></tr>" + dpRowNote(d) + (d.id === debtEditing ? '<tr class="dpnote dedrow"><td colspan="7"><div class="dedwrap">' + debtFormHtml(d) + "</div></td></tr>" : "");   // Update opens right under its own debt
+          '</td><td class="act"><button type="button" class="sm" data-debt="edit" data-id="' + d.id + '">Update</button>' + (!d.bankId ? '<button type="button" class="sm" data-dplog="' + d.id + '">Log a payment</button>' : "") + "</td></tr>" + debtWeekNote(d) + dpRowNote(d) + (d.id === debtEditing ? '<tr class="dpnote dedrow"><td colspan="7"><div class="dedwrap">' + debtFormHtml(d) + "</div></td></tr>" : "");   // Update opens right under its own debt
       }).join("") + "</tbody></table></div></div>";
     var editing = debtEditing ? all.filter(function (x) { return x.id === debtEditing; })[0] : null;
     if (debtEditing && !editing) debtEditing = null;
@@ -5068,6 +5043,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       lineChart($("dHist"), [{ name: "Paid off so far", color: "#15803D", bold: true, values: hs.map(function (x) { return Math.max(0, top0 - x.t); }), tag: money.format(Math.max(0, top0 - hs[hs.length - 1].t)) + " paid off" }],
         { label: "How much debt you've paid off since you started tracking", h: 220, xLabel: function (i, long) { var p = hs[i].d.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString("en-US", long ? { month: "short", day: "numeric", year: "numeric" } : { month: "short", day: "numeric" }); } });
     }
+  }
+  /* A debt paid every week or every 2 weeks shows this month's payments right under its row on the Debt tab */
+  function debtWeekNote(d) {
+    if (!debtStep(d) || !(+d.min > 0) || !(+d.balance > 0) || !d.payDay) return "";
+    var DB = debtWeekMonth(d); if (!DB.rows.length) return "";
+    var tm = MONTHS[todayD().getMonth()], paidN = DB.rows.filter(function (r) { return r.paid; }).length, tot = Math.round(+d.min * DB.rows.length * 100) / 100, pd = Math.round(DB.rows.reduce(function (t, r) { return t + (r.paid ? r.paid.a : 0); }, 0) * 100) / 100;
+    return '<tr class="dpnote dweek"><td colspan="7"><div class="bsplit"><div class="bsh"><span>' + tm + ": " + paidN + " of " + DB.rows.length + " payments · " + money.format(pd) + " of " + money.format(tot) + "</span><span>" + (paidN >= DB.rows.length ? "Done ✓" : money.format(Math.max(0, Math.round((tot - pd) * 100) / 100)) + " to go") + '</span></div><div class="bbar"><i style="width:' + Math.min(100, Math.round(paidN / DB.rows.length * 100)) + '%"></i></div><ul>' +
+      DB.rows.map(function (r, i) { return "<li" + (r.paid ? ' class="ok"' : "") + "><span>Payment " + (i + 1) + " · " + dateFmt.format(r.day) + "</span><b>" + money.format(r.paid ? r.paid.a : +d.min) + (r.paid ? " ✓" : "") + "</b></li>"; }).join("") + "</ul></div></td></tr>";
   }
   function dpRowNote(d) {
     if (d.bankId || (!d.payCat && !(d.ext || []).length && dpOpen !== d.id)) return "";
