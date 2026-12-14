@@ -4728,14 +4728,22 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
        4. no minimum matches → the name decides, whatever the amount.
      The payment then comes off that debt only if it's after the debt's "Balance as of" day; an earlier one shows on the
      debt as "isn't taken off yet". */
+  // the card number a payment names ("PAYMENT TO CHASE CARD ENDING IN 1902") and the numbers each debt is known by
+  function dpCardNo(e) { var m = /(?:ending(?: in)?|ending with|acct|account|card|x{2,}|\*{2,})\s*#?\s*(\d{4})\b/i.exec(String((e.raw || "") + " " + (e.s || ""))); return m ? m[1] : ""; }
+  function dpNos(d) { return Array.isArray(d.last4) ? d.last4 : d.last4 ? [String(d.last4)] : []; }
   function dpLive(d) { return !d.bankId && (+d.balance || 0) > 0; }
   function dpPick(e) {
     if (!dpIsPay(e)) return { id: null, C: [] };
     var all = debtState.debts.filter(function (d) { return !d.bankId; }), byId = function (id) { return all.filter(function (d) { return d.id === id; })[0]; };
     var P = dpPays()[e.id]; if (P === "none") return { id: null, C: [] };
-    if (P && P !== "ask" && byId(P)) return { id: P, C: [byId(P)], mine: true };
     var ad = all.filter(function (d) { return (d.addPays || []).indexOf(e.id) >= 0; })[0]; if (ad) return { id: ad.id, C: [ad], mine: true };
-    var live = all.filter(dpLive), like = dpPayLike(e);
+    if (P && P !== "ask" && byId(P)) return { id: P, C: [byId(P)] };
+    var live = all.filter(dpLive), like = dpPayLike(e), no = like ? dpCardNo(e) : "";
+    if (no) {   // the card number is exact: that card, or ask (once) which card it is; never a guess by amount
+      var O = all.filter(function (d) { return dpNos(d).indexOf(no) >= 0; }); if (O.length === 1) return { id: O[0].id, C: O };
+      var NN = live.filter(function (d) { return dpNameHit(d, e) && !dpNos(d).length; });
+      return { id: "ask", C: NN.length ? NN : live.filter(function (d) { return !dpNos(d).length; }), no: no };
+    }
     var A = dpIsDebtCat(e.cat) ? live.filter(function (d) { return +d.min > 0 && Math.abs(+d.min - e.a) < 0.005; }) : [];
     var C = A.length ? A : like ? live.filter(function (d) { return dpNameHit(d, e); }) : [];
     if (!C.length) return { id: null, C: [] };
@@ -5087,9 +5095,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       return all.map(function (d) { return '<button type="button" class="linkbtn" data-dppick="' + d.id + '" data-tx="' + esc(e.id) + '">' + esc(d.name) + (C.indexOf(d.id) >= 0 ? " ✓" : "") + "</button>"; }).join("");
     };
     if (asks.length) h += '<div class="panel dpask"><h2>Which debt was this for? <small>' + asks.length + "</small></h2>" + asks.map(function (e) {
-      return '<div class="dpq"><p><b>' + esc(e.s || "Payment") + " · " + money.format(e.a) + "</b><span>" + dayLbl(e.d) + " · " + esc(e.cat) + "</span></p><div>" + dpBtns(e) +
+      var cn = dpCardNo(e);
+      return '<div class="dpq"><p><b>' + esc(e.s || "Payment") + " · " + money.format(e.a) + "</b><span>" + dayLbl(e.d) + (cn ? " · card ending in <b>" + cn + "</b>" : "") + " · " + esc(e.cat) + "</span></p><div>" + dpBtns(e) +
         '<button type="button" class="linkbtn" data-dppick="none" data-tx="' + esc(e.id) + '">Not a debt payment</button></div></div>';
-    }).join("") + '<p class="sub" style="margin:6px 0 0">✓ = matches that debt’s name or minimum payment. Monerem remembers your pick for this payee and amount next time.</p></div>';
+    }).join("") + '<p class="sub" style="margin:6px 0 0">✓ = matches that debt’s name or minimum payment. Monerem remembers your pick (and the card number) next time.</p></div>';
     if (skipped.length) h += '<details class="panel dpask dpskip"><summary>Payments you said weren’t for a debt <small>' + skipped.length + "</small></summary>" + skipped.slice(0, 10).map(function (e) {
       return '<div class="dpq"><p><b>' + esc(e.s || "Payment") + " · " + money.format(e.a) + "</b><span>" + dayLbl(e.d) + " · " + esc(e.cat) + "</span></p><div>" + dpBtns(e) + "</div></div>";
     }).join("") + '<p class="sub" style="margin:6px 0 0">Picked “none” by mistake? Tap the debt it paid and it comes off that balance.</p></details>';
@@ -5258,7 +5267,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (pk) {
       var tx = b.getAttribute("data-tx"), en = spendFind(tx); dpPays()[tx] = pk;
       debtState.debts.forEach(function (x) { x.addPays = (x.addPays || []).filter(function (t) { return t !== tx; }); });   // one payment, one debt
-      if (pk !== "none") { var pd = debtState.debts.filter(function (x) { return x.id === pk; })[0]; if (pd) { pd.addPays.push(tx); pd.keepPays = (pd.keepPays || []).filter(function (t) { return t !== tx; }); } }
+      if (pk !== "none") {
+        var pd = debtState.debts.filter(function (x) { return x.id === pk; })[0], cno = en ? dpCardNo(en) : "";
+        if (pd) pd.keepPays = (pd.keepPays || []).filter(function (t) { return t !== tx; });
+        if (pd && cno) {   // remember the card number: next time a payment to this card goes straight to it
+          debtState.debts.forEach(function (x) { if (x !== pd && dpNos(x).indexOf(cno) >= 0) x.last4 = dpNos(x).filter(function (n) { return n !== cno; }); });
+          if (dpNos(pd).indexOf(cno) < 0) pd.last4 = dpNos(pd).concat([cno]);
+        }
+      }
       if (en && pk !== "none") dpLearn()[dpLearnKey(en)] = pk;
       if (dpApply()) debtState.debts.forEach(function (d) { if (d.goalId) pushDebtToGoal(d); });
       saveDebts(); renderDebt();
@@ -5298,7 +5314,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       fld(term("minpay", "Minimum payment"), '<input name="min" inputmode="decimal" required placeholder="$0.00" value="' + (d ? money.format(+e.min || 0) : "") + '"><small>Each payment, however often you pay</small>') +
       fld("How often you pay", '<select name="every">' + [["", "Every month"], ["week", "Every week"], ["2weeks", "Every 2 weeks"]].map(function (o) { return '<option value="' + o[0] + '"' + ((e.every || "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>" + (e.everySet === "auto" ? "<small>Set by Monerem from how you’ve been paying</small>" : "")) +
       fld("Next payment day", '<input name="payday" type="date" value="' + esc(e.payDay || "") + '">', e.every ? "" : " hidden", "dpday") +
-      (e.bankId ? "" : fld("Shows on your bank as (optional)", '<input name="alias" maxlength="40" placeholder="CITI CARD, CHASE…" value="' + esc(e.alias || "") + '"><small>Payments with this name come off this debt, whatever the amount. Payments of exactly the minimum come off too.</small>', "", "dpaycat") +
+      (e.bankId ? "" : fld("Card ends in (optional)", '<input name="last4" inputmode="numeric" maxlength="20" placeholder="1902" value="' + esc(dpNos(e).join(", ")) + '"><small>Last 4 digits. Payments to this card number always go to this debt.</small>') +
+        fld("Shows on your bank as (optional)", '<input name="alias" maxlength="40" placeholder="CITI CARD, CHASE…" value="' + esc(e.alias || "") + '"><small>Payments with this name come off this debt, whatever the amount. Payments of exactly the minimum come off too.</small>', "", "dpaycat") +
         fld("Balance as of", '<input name="asof" type="date" value="' + (e.baseAt || iso(new Date())) + '"><small>Payments made after this date lower the balance.</small>', "", "dasof")) +
       fld("Credit limit (optional)", '<input name="limit" inputmode="decimal" placeholder="$0.00" value="' + (+e.limit ? money.format(+e.limit) : "") + '">', e.type === "card" ? "" : " hidden", "dlimit") +
       "</div>" +
@@ -5335,7 +5352,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var f = e.target, id = f.getAttribute("data-dform"); if (!id) return; e.preventDefault();
     var el = f.elements, rec = { name: el.name.value.trim().slice(0, 40), type: el.type.value || "other", balance: Math.max(0, parseMoney(el.balance.value)), apr: Math.max(0, Math.min(100, parseFloat(String(el.apr.value).replace(/[^0-9.]/g, "")) || 0)), min: Math.max(0, parseMoney(el.min.value)), limit: Math.max(0, parseMoney(el.limit.value)) };
     if (!rec.name) return;
-    if (el.alias) rec.alias = el.alias.value.trim().slice(0, 40); var asOf = el.asof ? el.asof.value : "";
+    if (el.alias) rec.alias = el.alias.value.trim().slice(0, 40);
+    if (el.last4) rec.last4 = (String(el.last4.value).match(/\d{4}/g) || []).filter(function (n, i, A) { return A.indexOf(n) === i; }).slice(0, 4); var asOf = el.asof ? el.asof.value : "";
     rec.every = el.every ? el.every.value : ""; rec.payDay = rec.every ? (el.payday && el.payday.value ? el.payday.value : iso(new Date())) : "";
     var was0 = id !== "new" && debtState.debts.filter(function (x) { return x.id === id; })[0];
     if (!was0 || (was0.every || "") !== rec.every || Math.abs((+was0.min || 0) - rec.min) >= 0.005) rec.everySet = "you";   // your choice stands
