@@ -277,6 +277,7 @@ h1{font-size:clamp(28px,4vw,38px);margin:14px 0 6px}
 .stat.good{background:linear-gradient(180deg,#fff,#EFFAF1)}.stat.bad{background:linear-gradient(180deg,#fff,#FFF2F3)}
 .panel{padding:20px 22px}.panel h2{font-size:19px;margin-bottom:10px}
 .step{border-top:1px solid var(--line);padding:12px 0}
+.baddrow{margin:4px 0 14px}#bAddOpen{display:inline-flex;align-items:center;gap:8px}#bAddOpen svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round}.bformh{grid-column:1/-1;margin:0 0 4px;font-size:20px}
 .bsplitset{grid-column:1/-1;background:rgba(43,87,214,.06);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.bsplitset .bchk{display:flex !important;flex-direction:row !important;align-items:center;gap:10px;font-weight:600}.bsplitset .bchk input{width:20px !important;height:20px !important;margin:0;accent-color:var(--blue);box-shadow:none}.bprev p{margin:8px 0 4px;font-weight:600}.bprev ul{list-style:none;margin:0;padding:0}.bprev li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;color:var(--muted)}.bprev li b{color:var(--ink)}
 .bsplitset .bfee{display:flex !important;flex-direction:column;gap:4px;font-weight:600;font-size:13px;margin-top:10px}.bsplit li.fee{font-style:italic}.bsplit .linkbtn{margin-top:8px;padding:0;border:0;background:none;color:var(--blue);font:inherit;font-weight:600;text-align:left;cursor:pointer}.bmon{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:10px}.bmon label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:13px;flex:1 1 140px}.bmon input{height:40px;padding:0 10px;font:inherit;border:1px solid var(--line);border-radius:10px;background:inherit;color:inherit}.bmon input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(43,87,214,.18)}.bmon .btn{height:40px;margin:0;padding:0 14px}
 .fparts{list-style:none;margin:0;padding:0}.fparts li{display:grid;grid-template-columns:auto 1.25fr 1fr;gap:8px;align-items:center;padding:4px 0}.fparts input{height:40px !important;min-width:0;margin:0 !important;padding:0 10px}.bprev .pchk{margin:8px 0 4px;font-weight:600}.bprev .pchk.ok{color:#1E7B46}:root[data-theme="dark"] .bprev .pchk.ok{color:#5BD08A}.bprev .pchk.bad{color:var(--bad)}.bprev .linkbtn{padding:0;border:0;background:none;color:var(--blue);font:inherit;font-weight:600;cursor:pointer}
@@ -1948,8 +1949,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   </section>
   <section id="billsView" hidden>
     <h1>Bills</h1>
-    <p class="sub">Add your bills and Monerem will flag the ones coming up whenever you open it. Tap Paid after you pay one.</p>
-    <form class="billform" id="billForm">
+    <p class="sub">Monerem flags the bills coming up whenever you open it. Tap Paid after you pay one.</p>
+    <p class="baddrow"><button type="button" class="btn" id="bAddOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a bill</button></p>
+    <form class="billform" id="billForm" hidden>
+      <h2 class="bformh">Add a bill</h2>
       <label>Bill name<input id="bName" maxlength="40" required placeholder="Rent"></label>
       <label>Amount<input id="bAmt" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>
       <label>Next due date<input id="bDate" type="date" required></label>
@@ -1957,7 +1960,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       <label id="bSplitL">Paid in<select id="bSplit"><option value="1">1 payment</option><option value="2">2 payments</option><option value="3">3 payments</option><option value="4">4 payments</option><option value="5">5 payments</option></select></label>
       <div class="bsplitset" id="bSplitBox" hidden><label class="bchk" id="bTotalL"><input type="checkbox" id="bTotal" checked> The amount is the total for the month</label><label class="bfee">Set-up fee each month (optional, added to Payment 1)<input id="bFee" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label><div class="bprev" id="bPrev"></div></div>
       <label>Remind me<select id="bRemind"><option value="1">1 day before</option><option value="3" selected>3 days before</option><option value="7">7 days before</option><option value="14">14 days before</option></select></label>
-      <div><button class="btn" type="submit" id="bSave">Add bill</button> <button type="button" class="tab" id="bCancel" hidden>Cancel</button></div>
+      <div><button class="btn" type="submit" id="bSave">Add bill</button> <button type="button" class="btn ghost" id="bCancel">Cancel</button></div>
     </form>
     <div id="billList"></div>
     <div class="panel" id="calPanel" hidden></div>
@@ -4001,7 +4004,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }
     if ((k = t.getAttribute("data-caladd"))) {
       goTool("bills");
-      setTimeout(function () { var bd = $("bDate"), bn = $("bName"); if (bd) bd.value = k; if (bn) bn.focus(); }, 60);
+      setTimeout(function () { $("bAddOpen").parentNode.hidden = true; $("billForm").hidden = false; var bd = $("bDate"), bn = $("bName"); if (bd) bd.value = k; if (bn) bn.focus(); }, 60);
     }
   });
 
@@ -4497,8 +4500,13 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function planRead(f) { return Array.prototype.slice.call(f.querySelectorAll("li.pedit")).map(function (li) { var a = li.querySelector(".pa"); return { d: li.querySelector(".pd").value, a: Math.round((parseMoney(a.value) || 0) * 100) / 100, fix: !!a.getAttribute("data-fix") }; }); }
   function resetBillForm() {
-    editingId = null; $("billForm").reset(); $("bSave").textContent = "Add bill"; $("bCancel").hidden = true; splitPaint("b", true);
+    editingId = null; $("billForm").reset(); $("bSave").textContent = "Add bill"; splitPaint("b", true);
+    $("billForm").hidden = true; $("bAddOpen").parentNode.hidden = false;   // closed until you tap Add a bill
   }
+  $("bAddOpen").addEventListener("click", function () {
+    $("bAddOpen").parentNode.hidden = true; $("billForm").hidden = false; splitPaint("b", true);
+    $("bName").focus();
+  });
   $("bCancel").addEventListener("click", resetBillForm);
   splitWire("b");
   $("billList").addEventListener("click", function (e) {
