@@ -1935,6 +1935,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   <section id="calendarView" hidden></section>
   <section id="savingsView" hidden></section>
   <section id="debtView" hidden></section>
+  <div id="toolsBar" hidden></div>
   <section id="bankView" hidden></section>
   <section id="moneyView" hidden></section>
   <section id="receiptsView" hidden>
@@ -3395,7 +3396,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     scrollTab();
     var tp = tool.type;
     $("bankprevView").hidden = tp !== "bankprev"; $("savingsView").hidden = tp !== "savings"; if ($("pvaBox") && tool.id !== "monthly-budget") $("pvaBox").hidden = true;
-    $("sheetView").hidden = !!tp; $("accountView").hidden = tp !== "account"; $("billsView").hidden = tp !== "bills"; $("homeView").hidden = tp !== "home"; $("moneyView").hidden = tp !== "money"; $("goalsView").hidden = tp !== "goals"; $("setupView").hidden = tp !== "setup"; $("receiptsView").hidden = tp !== "receipts"; $("debtView").hidden = tp !== "debt"; $("bankView").hidden = tp !== "bank"; $("calendarView").hidden = tp !== "calendar"; $("adminView").hidden = tp !== "admin";
+    $("sheetView").hidden = !!tp; $("accountView").hidden = tp !== "account"; $("billsView").hidden = tp !== "bills"; $("homeView").hidden = tp !== "home"; $("moneyView").hidden = tp !== "money"; $("toolsBar").hidden = tp !== "bank"; if (tp === "bank") $("toolsBar").innerHTML = toolChips("bank"); $("goalsView").hidden = tp !== "goals"; $("setupView").hidden = tp !== "setup"; $("receiptsView").hidden = tp !== "receipts"; $("debtView").hidden = tp !== "debt"; $("bankView").hidden = tp !== "bank"; $("calendarView").hidden = tp !== "calendar"; $("adminView").hidden = tp !== "admin";
     if ($("feedbackView")) $("feedbackView").hidden = tp !== "feedback";
     if (tp !== "feedback") fbFrom = tool.name || "";
     renderBanner(); $("logFab").hidden = tp === "setup" || tp === "account" || tp === "admin" || tp === "feedback";
@@ -10635,14 +10636,23 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     tool = t; wantActual = false; makeTabs(); openTool(); window.scrollTo(0, 0);
   });
   /* ---------- the Tools tab ---------- */
-  var moneySub = "weekly";   // Tools opens on Weekly updates
+  var moneySub = "bank";   // Tools opens on Bank (its first tab), then Weekly updates
   var MSUBS = [["paycheck", "Paycheck"], ["afford", "Can I afford it?"], ["subs", "Subscriptions"], ["networth", "Net worth"], ["reports", "Reports"], ["annual", "Annual budget"], ["roadmap", "Money roadmap"], ["learn", "Learn"], ["receipts", "Receipts"]];
+  function toolSubs() { return [["bank", "Bank"]].concat(weeklyOn() ? [["weekly", "Weekly updates"]] : [], MSUBS); }
+  function toolChips(cur) { return '<div class="mchips" role="tablist">' + toolSubs().map(function (s) { return '<button type="button" role="tab" data-msub="' + s[0] + '" aria-selected="' + (s[0] === cur) + '">' + s[1] + "</button>"; }).join("") + "</div>"; }
+  function toolChip(s) {   // a Tools tab was picked (from Tools itself or from the Bank page)
+    if (s === "bank") { moneySub = "bank"; goTool("bank"); return true; }
+    if (s === "receipts") { goTool("receipts"); return true; }
+    if (s === "annual") { goTool("yearly-projection"); return true; }
+    return false;
+  }
   function renderMoney(mine) {
     var v = $("moneyView");
     if (moneySub === "weekly" && !weeklyOn()) moneySub = "paycheck";
-    var subs = weeklyOn() ? [["weekly", "Weekly updates"]].concat(MSUBS) : MSUBS;
-    v.innerHTML = '<h1>Money tools</h1><p class="sub">Quick answers to the money questions nobody explains.</p>' +
-      '<div class="mchips" role="tablist">' + subs.map(function (s) { return '<button type="button" role="tab" data-msub="' + s[0] + '" aria-selected="' + (s[0] === moneySub) + '">' + s[1] + "</button>"; }).join("") + "</div>" +
+    if (moneySub === "bank") {   // Bank is Tools' first tab: it has its own page (replaces this history step, so Back never loops)
+      history.replaceState({ t: "bank", sub: null }, "", "#bank"); tool = TOOLS.filter(function (x) { return x.id === "bank"; })[0]; makeTabs(); openTool(); return;
+    }
+    v.innerHTML = '<h1>Money tools</h1><p class="sub">Quick answers to the money questions nobody explains.</p>' + toolChips(moneySub) +
       '<div id="mBody"><p class="sub">Loading…</p></div>';
     // center the picked chip by scrolling only the chip row (scrollIntoView also slides the whole page sideways on iPhone)
     var sel = v.querySelector('[aria-selected="true"]'); if (sel) { var row = sel.parentNode; row.scrollLeft = Math.max(0, sel.offsetLeft - row.offsetLeft - (row.clientWidth - sel.offsetWidth) / 2); }
@@ -10652,11 +10662,16 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       return f(mine);
     }).catch(function (e) { if (e && e.message === "stop") return; console.error("money tool:", e && e.stack || e); $("mBody").innerHTML = '<div class="panel"><p>Couldn’t load this right now. Try again in a moment.</p></div>'; });
   }
+  $("toolsBar").addEventListener("click", function (e) {   // the Tools tabs above the Bank page
+    var c = e.target.closest && e.target.closest("[data-msub]"); if (!c) return;
+    var s = c.getAttribute("data-msub"); if (toolChip(s)) return;
+    if (s === "weekly") weeklyOpen = null;
+    goTool("money", s);
+  });
   $("moneyView").addEventListener("click", function (e) {
     var c = e.target.closest && e.target.closest("[data-msub]"); if (!c) return;
     var s = c.getAttribute("data-msub");
-    if (s === "receipts") { goTool("receipts"); return; }
-    if (s === "annual") { goTool("yearly-projection"); return; }
+    if (toolChip(s)) return;
     if (s === "weekly") weeklyOpen = null;
     if (s === moneySub) return; moneySub = s; history.pushState({ t: "money", sub: s }, "", "#money"); renderMoney(loadSeq);
   });
@@ -12586,7 +12601,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var sel = $("tabs").querySelector('[aria-selected="true"]');
     if (sel) $("tabs").scrollLeft = Math.max(0, sel.offsetLeft - ($("tabs").clientWidth - sel.offsetWidth) / 2);
   }
-  function toolsHome(id) { if (id === "money") moneySub = weeklyOn() ? "weekly" : "paycheck"; }   // opening Tools from the menu lands on Weekly updates
+  function toolsHome(id) { if (id === "money") moneySub = "bank"; }   // opening Tools from the menu always lands on Bank
   $("subSeg").addEventListener("click", function (e) {
     var btn = e.target.closest && e.target.closest("[data-t]"); var id = btn && btn.getAttribute("data-t"); if (!id || id === tool.id) return;
     toolsHome(id); flushSave(); tool = TOOLS.filter(function (t) { return t.id === id; })[0]; navPush(id);
