@@ -7649,7 +7649,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     first = Math.max(first, cur - 12);
     var startOf = {};   // the bank's balance on the 1st of each month: the 1st of this month, minus everything that moved since
     for (var t = cur; t >= first; t--) {
-      if (t === cur) { startOf[t] = R.autoStart && typeof R.bankStart === "number" ? R.bankStart : R.start; continue; }   // the bank's own figure for the 1st
+      if (t === cur) { startOf[t] = R.start; continue; }
       var k = monthKeyOf(new Date(Math.floor(t / 12), t % 12, 1)), moved = spend.filter(function (e) { return isCash(e) && bankKey(e) === k; }).reduce(function (z, e) { return z + flowOf(e); }, 0);
       startOf[t] = r2c(startOf[t + 1] - moved);
     }
@@ -7672,10 +7672,6 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var L = [];   // [label, effect on Net Income vs. the bank, detail html]
       var dc = r2c(g.carry - R.start);
       if (Math.abs(dc) >= 0.005) L.push(["Carried over from " + MONTHS[g.c.fromMi] + " (" + money.format(g.carry) + ") vs. what your bank had on " + R.mon + " 1 (" + money.format(R.start) + ")", dc, '<small id="niDrift">Checking each month…</small>']);
-      /* November's ending is fixed (it's what December starts with). If your bank had a different amount on the 1st, that
-         difference was there before the month began: name it, instead of blaming this month's typed amounts. */
-      var od = r2c(R.bankStart - R.start), openGap = !!R.autoStart && !R.fresh && Math.abs(od) >= 0.005 && Math.abs(dc) < 0.005;
-      if (openGap) L.push(["Your bank’s own balance and transactions put your " + R.mon + " 1 balance at " + money.format(R.bankStart) + ", but " + (g.c && typeof g.c.fromMi === "number" ? MONTHS[g.c.fromMi] : "last month") + " ended at " + money.format(R.start) + " in Monerem. That difference was already there when " + R.mon + " began, so no " + R.mon + " transaction causes it.", r2c(-od), '<small id="niDrift">Checking each month…</small>']);
       R.items.forEach(function (x, i) {
         if (i === 0 && x[4] === "keep") return;   // the bank's balance on the 1st, compared above
         var eff = r2c(-x[1]); if (Math.abs(eff) < 0.005) return;
@@ -7694,14 +7690,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         L.push(["Deposit still pending at your bank: " + esc(e.s) + " (" + fmtD(e.d) + "). Your bank hasn’t made it available yet; it will match when it does.", v, ""]);
         left = r2c(left - v);
       });
-      if (Math.abs(left) >= 0.005) L.push(["Not matched to any transaction yet: check the amounts typed into Actual", left, ""]);
+      if (Math.abs(left) >= 0.005) L.push([(R.typedList || []).length ? "Not matched to any transaction yet: check the amounts typed into Actual" : "Your bank’s balance is this much different from what its own transactions add up to. Nothing typed into Actual is behind it, and every transaction is in the table. Compare the balance above with the balance in your bank’s app: if the app shows a different number, Monerem’s copy of the balance is behind.", left, ""]);
       var h = '<div class="nichk bad"><b>Your Net Income is ' + money.format(Math.abs(g.gap)) + (g.gap > 0 ? " more" : " less") + " than your bank has.</b><span>Monthly table: " + money.format(g.ni) + " · Your bank, available: " + money.format(R.avail) + "</span>" +
         '<h4 class="admh4">Where the ' + money.format(Math.abs(g.gap)) + " comes from</h4><div class=\"rlist\">" +
         L.map(function (x) { return '<div class="rrow"><span>' + x[0] + (x[2] ? "<br>" + x[2] : "") + "</span><b>" + sgn(x[1]) + "</b></div>"; }).join("") +
         '<div class="rrow tot"><span>Difference</span><b>' + sgn(g.gap) + '</b></div></div><p class="sub" style="margin:6px 0 0">+ means it’s in your Net Income but not in your bank; − means it’s in your bank but not in your Net Income.</p>' +
         (g.gap > 0 ? '<p class="rfix"><button type="button" class="btn ghost" data-lostopen="1">A bank charge is missing from the record</button></p><form class="lostform" hidden><p class="sub" style="margin:6px 0">Add the charge exactly as your bank shows it. It’s counted once: if that category already holds this exact amount with nothing behind it, that amount is this charge.</p><label>Store <input name="s" required maxlength="60" placeholder="As your bank shows it"></label><label>Amount <input name="a" type="number" step="0.01" min="0.01" required inputmode="decimal" value="' + Math.abs(g.gap).toFixed(2) + '"></label><label>Date <input name="d" type="date" required value="' + iso(new Date()) + '"></label><label>Category <select name="c" required>' + (R.cats || []).map(function (c) { return "<option>" + esc(c.name) + "</option>"; }).join("") + '</select></label><button class="btn" type="submit">Add to the record</button></form>' : "") + "</div>";
       paintKeep($("niBox"), h, ["niDrift"]);
-      if (Math.abs(dc) >= 0.005 || openGap) niDrift(R).then(function (D) {
+      if (Math.abs(dc) >= 0.005) niDrift(R).then(function (D) {
         var el = $("niDrift"); if (!el) return;
         if (!D.length) { el.innerHTML = "No earlier months to compare."; return; }
         var prev = 0, hit = null;
