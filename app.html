@@ -7184,7 +7184,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   /* Backup balance check: if Monerem's numbers and the bank's balance don't line up, ask the bank (through the bank
      function) for one extra balance that day. The function allows at most one a day per account, so this never runs up
-     the cost; the app asks at most once per hour from this device. */
+     the cost; the app asks at most once per hour from this device. (The bank function now also fetches a catch-up balance by itself whenever transactions arrive after the last balance: 15+ minutes apart, 4 a day at most.) */
   var backupAsk = 0;
   function backupCheck() {
     if (testWs() || Date.now() - backupAsk < 3600000) return; backupAsk = Date.now();
@@ -7198,7 +7198,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       }).catch(function () {});
     })();
   }
-  function reconCalc() { return reconCalc0().then(function (R) { if (R) { R.stale = null; } return R; }); }
+  function reconCalc() { return reconCalc0().then(function (R) { if (R) { R.stale = balStale(); if (R.stale) balStaleWait(); } return R; }); }
   /* Pending Zelle / transfer payments the bank's data feed leaves out of "available" (its app subtracts them; card holds are
      already in the feed's number). Used by the account row and the check, so both always show the same exact number. */
   var FEED_CARD = /\b(pos|debit card|card purchase|purchase authorized|recurring card|visa|mastercard|apple pay|google pay)\b/i;
