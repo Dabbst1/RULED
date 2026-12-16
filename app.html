@@ -5860,7 +5860,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return '<div class="panel bintro" id="bankAddon"><h2>Bank linking <span class="betab">Beta</span></h2>' +
       (paused ? '<p class="sub bnote"><b>Bank updates are paused.</b> What’s already here stays, and you can still sort or unlink it. Upgrade to turn updates back on.</p>' : "") +
       '<ul class="bperks"><li><b>Spending fills in for you.</b> Purchases come into your Actual numbers on their own, sorted by category.</li>' +
-      '<li><b>Your balance, checked once a day</b>, plus every transaction since.</li><li><b>Credit card balances stay current</b> on your Debt tab.</li>' +
+      '<li><b>Your balance, checked up to once a day</b>, plus every transaction since.</li><li><b>Credit card balances stay current</b> on your Debt tab.</li>' +
       '<li><b>Read-only.</b> You sign in through Stripe. Monerem never sees your bank password and can never move money.</li></ul>' +
       '<p class="sub">Optional. Monerem works fully without it: log with <b>+ Log</b> and your Actual is exact to the cent.</p>' +
       (offer === "plus"
@@ -5973,6 +5973,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         bankBusy = false;
         bankMsg = e.message === "bank_addon_needed" ? "Bank linking comes with Monerem + Bank Linking ($14/month). See below." :
                   e.message === "too_many_accounts" ? "You’ve linked as many accounts as your plan allows. Unlink one first to add a different one." :
+                  e.message === "bank_month_limit" ? "You’ve linked 2 different banks this month, so a new bank can be added from the 1st. Reconnecting a bank you already have still works." :
                   netErr(e) ? "The connection dropped before your bank finished linking, so nothing was linked. Check your signal (Wi-Fi helps), then tap <b>Link a bank</b> to try again." :
                   "Couldn’t link your bank (" + esc(e.message) + "). Please try again.";
         renderBank();

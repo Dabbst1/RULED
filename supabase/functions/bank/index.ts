@@ -4,13 +4,11 @@
 //
 // Deploy as a new function named exactly "bank". Leave "Verify JWT" ON.
 // Secret: STRIPE_BANK_SECRET_KEY (or falls back to STRIPE_SECRET_KEY). Test key = test banks, live key = real banks.
-// Needs the tables from bank-tables.sql.
+// Needs the tables from bank-tables.sql and the functions from bank-member-limit.sql.
 
 import Stripe from "npm:stripe@17";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-// Uses STRIPE_BANK_SECRET_KEY if you set one (so bank linking can use a different key than checkout), otherwise STRIPE_SECRET_KEY.
-// It MUST come from the same Stripe account/sandbox and mode as the publishable key in app.html (pk_test_51UVYB6...).
 const stripe = new Stripe(Deno.env.get("STRIPE_BANK_SECRET_KEY") || Deno.env.get("STRIPE_SECRET_KEY")!, { httpClient: Stripe.createFetchHttpClient() });
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
@@ -22,30 +20,72 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const MAX_ACCOUNTS = 2;             // per member: keeps every plan profitable (each linked account costs up to $3.30 a month)
-const MAX_ACCOUNTS_BETA = 1;        // gift-code beta testers (no paid bank plan): one account, to keep the beta's cost down
-/* Bank checks. Bank linking (Beta) comes with two plans: Monerem + Bank ($14/month) and Annual ($99/year).
-   The $9/month plan has no bank linking. Gift codes and admins also get it.
-   Balance: ONCE a day per account (10c each), the first time the member opens Monerem that day (a "day" runs
-   5 AM to 5 AM in their own time zone). No backup checks, no Refresh button. Between checks the app adds every
-   transaction since. Worst case per account: about $3.00 a month in balance checks.
-   Transactions: as often as Stripe allows (it says when the next check can run: next_refresh_available_at), at most once
-   every 5 minutes per account, whenever the member has Monerem open, plus Stripe's own daily update.
-   Stripe bills transactions per bank per month (30c), not per check, so these cost nothing extra.
+const MAX_ACCOUNTS = 2;             // per member: keeps every plan profitable
+const MAX_ACCOUNTS_BETA = 1;        // gift-code beta testers (no paid bank plan): one account
+/* COST CEILING (Dec 16, 2026): at most $5.00 a month PER MEMBER, across ALL their linked accounts.
+   Stripe bills transactions at 30c per bank per member per month, and balances at 10c per check.
+   - Banks: at most 2 different banks a calendar month per member = 60c. A 3rd different bank in the same month is
+     turned away before any data is pulled from it (no prefetch), and can be added from the 1st.
+   - Balance checks: ONE shared allowance of 44 a month per member, across all accounts = $4.40. Every balance check
+     (daily, catch-up, and the one when an account is first linked) is counted in the database (bank_take_balance),
+     which refuses anything past 44. Daily and catch-up checks are paced through the month (never more than
+     44 x day / days-in-month so far), so a member never runs out early, and the account with the oldest balance
+     goes first.
+   Worst case: 60c + $4.40 = $5.00 a month per member.
+   Balance: once a day per account, the first time the member opens Monerem that day (a "day" runs 5 AM to 5 AM in
+   their own time zone), while the allowance's pace allows it, PLUS catch-up checks ONLY when the app asks for one
+   (verify: true), which it does only when Monerem and the bank disagree and the bank's balance is older than the
+   newest transactions. Catch-ups wait at least 60 minutes after the previous balance request, at most 2 a day per account.
+   Transactions: as often as Stripe allows, at most once every 5 minutes per account. Stripe bills transactions per
+   bank per month, not per check.
    Members whose plan doesn't include it can still see, sort and unlink what's already here, but nothing new
-   is asked of the bank, and Stripe's daily transaction updates are switched off for their accounts. */
+   is asked of the bank. */
+const CATCHUP_GAP_MIN = 60, CATCHUP_MAX_PER_DAY = 2, CATCHUP_MAX_PER_MONTH = 15;
+const MEMBER_BANKS_PER_MONTH = 2, MEMBER_BAL_PER_MONTH = 44;
 const ADMINS = (Deno.env.get("ADMIN_EMAILS") || "").split(",").map((s) => s.trim().toLowerCase().replace(/^["']|["']$/g, "")).filter(Boolean);
 function dayKey(tzMin: number, at = Date.now()) {
   return new Date(at + tzMin * 60000 - 5 * 3600000).toISOString().slice(0, 10);
 }
 // four transaction checks a day, in the member's own time: 5-11 AM, 11 AM-5 PM, 5-11 PM, 11 PM-5 AM
 function windowKey(tzMin: number, at = Date.now()) {
-  const local = new Date(at + tzMin * 60000 - 5 * 3600000);   // shift so a "day" runs 5 AM to 5 AM local
+  const local = new Date(at + tzMin * 60000 - 5 * 3600000);
   return local.toISOString().slice(0, 10) + "ABCD".charAt(Math.floor(local.getUTCHours() / 6));
 }
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
+
+// Stripe bills Financial Connections by calendar month, so the member's allowance follows the same month (UTC)
+const monthKey = () => new Date().toISOString().slice(0, 7);
+// how much of the month's 44 balance checks may be used by today, so they last the whole month
+function pacedLimit() {
+  const n = new Date();
+  const days = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 0)).getUTCDate();
+  return Math.min(MEMBER_BAL_PER_MONTH, Math.ceil(MEMBER_BAL_PER_MONTH * n.getUTCDate() / days));
+}
+// count one balance check against the member's monthly allowance; false = don't ask the bank
+async function takeBalance(userId: string, limit: number) {
+  const { data, error } = await admin.rpc("bank_take_balance", { p_user: userId, p_month: monthKey(), p_limit: limit });
+  if (error) { console.error("bank_take_balance", error.message); return false; }   // can't count it, so don't spend it
+  return data === true;
+}
+// the banks a member still has linked (each is billed 30c this month)
+async function activeBanks(userId: string) {
+  const { data } = await admin.from("bank_accounts").select("institution,status,balance").eq("user_id", userId).not("status", "in", "(disconnected,replaced)");
+  return [...new Set((data || []).filter((r: Any) => !(r.balance || {}).paused).map((r: Any) => String(r.institution || "")).filter(Boolean))];
+}
+// record a bank against the member's month; false = it would be a 3rd different bank this month
+async function addBank(userId: string, institution: string) {
+  const { data, error } = await admin.rpc("bank_add_bank", { p_user: userId, p_month: monthKey(), p_inst: institution, p_active: await activeBanks(userId), p_max: MEMBER_BANKS_PER_MONTH });
+  if (error) { console.error("bank_add_bank", error.message); return false; }
+  return data === true;
+}
+async function banksThisMonth(userId: string) {
+  const { data } = await admin.from("bank_customers").select("usage").eq("user_id", userId).maybeSingle();
+  const u = (data?.usage || {}) as Any;
+  const used = u.m === monthKey() && Array.isArray(u.banks) ? u.banks.map(String) : [];
+  return [...new Set([...used, ...(await activeBanks(userId))])];
+}
 
 function cleanAccount(a: Any) {
   const b = a.balance || {};
@@ -86,7 +126,9 @@ async function customerFor(user: Any) {
 
 // Pull new transactions + balances for every linked account, then return what the member should see.
 async function sync(userId: string, force = false, verify = false, tzMin = -300) {
-  const { data: rows } = await admin.from("bank_accounts").select("id,tx_cursor,balance,balance_at,status").eq("user_id", userId);
+  // oldest balance first, so when the shared allowance only covers one account today, the stalest one gets it
+  const { data: rows } = await admin.from("bank_accounts").select("id,tx_cursor,balance,balance_at,status").eq("user_id", userId)
+    .order("balance_at", { ascending: true, nullsFirst: true });
   let loading = false, refreshing = false;
   const cutoff = new Date(); cutoff.setDate(1); cutoff.setMonth(cutoff.getMonth() - 1); cutoff.setHours(0, 0, 0, 0);   // start of last month
   for (const row of rows || []) {
@@ -97,6 +139,8 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
     const prev = row.balance || {};
     if (prev.tx_new_at) upd.balance.tx_new_at = prev.tx_new_at;   // when new transactions last came in (kept between syncs)
     if (prev.bal_try_at) upd.balance.bal_try_at = prev.bal_try_at;
+    if (prev.bal_extra) upd.balance.bal_extra = prev.bal_extra;   // catch-up balance checks used today
+    if (prev.bal_extra_m) upd.balance.bal_extra_m = prev.bal_extra_m;   // ...and this month
     if (prev.tx_win) upd.balance.tx_win = prev.tx_win;
     if (prev.tx_ask_at) upd.balance.tx_ask_at = prev.tx_ask_at;
     if (Array.isArray(prev.tx_log)) upd.balance.tx_log = prev.tx_log;
@@ -108,8 +152,7 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
     if (acct.status === "active" && !(acct.subscriptions || []).includes("transactions")) {
       try { await stripe.financialConnections.accounts.subscribe(row.id, { features: ["transactions"] }); } catch { /* try again next time */ }
     }
-    // new transactions: as soon as Stripe allows another check (it costs nothing extra: transactions are billed per month),
-    // never more than once every 5 minutes per account (Stripe's own limit, which Monerem always waits for, keeps banks from being pestered)
+    // new transactions: as soon as Stripe allows another check, never more than once every 5 minutes per account
     const nra = tr0 ? tr0.next_refresh_available_at : undefined;
     const nextOk = nra === undefined ? 0 : nra === null ? null : nra * 1000;   // null = Stripe says not now; missing = no limit given
     const lastAsk = prev.tx_ask_at ? Date.parse(prev.tx_ask_at) : 0;
@@ -148,16 +191,22 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
       upd.tx_cursor = tr.id;
       if (batch.length) upd.balance.tx_new_at = new Date().toISOString();   // new or changed transactions just came in
     }
-    /* balances: once a day (10c each); between checks the app adds every transaction since. */
-    const balAt = upd.balance_at || row.balance_at, age = balAt ? (Date.now() - new Date(balAt).getTime()) / 36e5 : 999;
-    const br = acct.balance_refresh, triedAt = Math.max(br?.last_attempted_at ? br.last_attempted_at * 1000 : 0, upd.balance.bal_try_at ? new Date(upd.balance.bal_try_at).getTime() : 0);
+    /* balances: once a day, plus a catch-up ONLY when the app asks (verify: true): Monerem and the bank disagree
+       and the bank's balance is older than the newest transactions. 60+ minutes apart, at most 2 a day.
+       Every one is counted against the member's shared 44-a-month allowance (paced through the month). */
+    const br = acct.balance_refresh;
     upd.balance.bal_state = br?.status || "";
     if (br?.status === "pending") refreshing = true;
-    const day = dayKey(tzMin), due = prev.bal_day !== day;
-    void verify; void age; void triedAt;   // the old backup check is gone: one balance check a day, never more
+    const day = dayKey(tzMin), month = day.slice(0, 7), due = prev.bal_day !== day;
+    const triedMs = Math.max(br?.last_attempted_at ? br.last_attempted_at * 1000 : 0, upd.balance.bal_try_at ? Date.parse(upd.balance.bal_try_at) : 0);
+    const extra = prev.bal_extra && prev.bal_extra.day === day ? Number(prev.bal_extra.n) || 0 : 0;
+    const extraM = prev.bal_extra_m && prev.bal_extra_m.m === month ? Number(prev.bal_extra_m.n) || 0 : 0;
+    const catchUp = !due && verify === true && Date.now() - triedMs >= CATCHUP_GAP_MIN * 60000 && extra < CATCHUP_MAX_PER_DAY && extraM < CATCHUP_MAX_PER_MONTH;
     if (br?.status === "pending") { /* already asked */ }
-    else if (acct.status === "active" && due) {
+    else if (acct.status === "active" && (due || catchUp) && await takeBalance(userId, pacedLimit())) {
       upd.balance.bal_day = day;   // marked even if the bank refuses, so a refusal never turns into repeated asks
+      if (!due) { upd.balance.bal_extra = { day, n: extra + 1 }; upd.balance.bal_extra_m = { m: month, n: extraM + 1 }; }
+      else if (prev.bal_extra && prev.bal_extra.day !== day) delete upd.balance.bal_extra;
       try {
         await stripe.financialConnections.accounts.refresh(row.id, { features: ["balance"] });
         refreshing = true; upd.balance.bal_try_at = new Date().toISOString(); upd.balance.bal_state = "pending";
@@ -213,15 +262,11 @@ async function view(userId: string, loading = false) {
     admin.from("bank_accounts").select("id,institution,name,last4,category,subcategory,status,status_action,balance,balance_at,updated_at").eq("user_id", userId).neq("status", "replaced").order("created_at"),
     admin.from("bank_transactions").select("id,account_id,amount_cents,description,transacted_at,status,dup_of,created_at").eq("user_id", userId).eq("state", "new").order("transacted_at", { ascending: false }).limit(300),
     /* The bank's CURRENT status of every transaction already in the member's record (last 45 days): pending, posted or
-       canceled. The app settles its pending lines from this, never by guessing: a charge the bank POSTED under the same ID
-       flips to posted, one the bank canceled comes out, and one the bank still holds stays pending however long it takes.
-       Without it the app never heard that a charge posted, kept it "pending" (counted as on hold) and the bank check came
-       out off by exactly that amount. */
+       canceled. The app settles its pending lines from this, never by guessing. */
     admin.from("bank_transactions").select("id,account_id,amount_cents,description,transacted_at,status,created_at").eq("user_id", userId).neq("state", "new").gte("transacted_at", since45).order("transacted_at", { ascending: false }).limit(1500),
   ]);
   /* For each account, the transactions the bank stamped AFTER the time of its balance. The bank's balance can't include
-     those yet (e.g. a second $50 transfer made after Chase last sent its balance), so the app adds them on top of that
-     balance to show exactly what's in the account now. Canceled (void) ones never count. */
+     those yet, so the app adds them on top of that balance. Canceled (void) ones never count. */
   for (const a of (accts || []) as Any[]) {
     a.since = [];
     if (!a.balance_at || a.status === "disconnected") continue;
@@ -249,7 +294,7 @@ Deno.serve(async (req) => {
     const { data: m } = await admin.from("members").select("status,current_period_end").eq("user_id", user.id).maybeSingle();
     const on = m && (m.status === "active" || m.status === "trialing") && (!m.current_period_end || new Date(m.current_period_end) > new Date());
     if (!on) return json({ error: "membership_inactive" }, 403);
-    // Bank linking: on the Plus ($14/month) and Annual plans, with a gift code, and for admins
+    // Bank linking: on the Plus ($14/month) plan, with a gift code, and for admins
     const { data: bm } = await admin.from("members").select("plan,bank_status,bank_period_end,stripe_customer_id").eq("user_id", user.id).maybeSingle();
     const gift = !!bm && (bm.bank_status === "active" || bm.bank_status === "trialing") && (!bm.bank_period_end || new Date(bm.bank_period_end) > new Date());
     const isAdmin = ADMINS.includes(String(user.email || "").toLowerCase()), paidBank = bm?.plan === "plus" || bm?.plan === "annual";
@@ -268,24 +313,26 @@ Deno.serve(async (req) => {
       const { count } = await admin.from("bank_accounts").select("id", { count: "exact", head: true }).eq("user_id", user.id).neq("status", "disconnected");
       if ((count || 0) >= maxAccts) return json({ error: "too_many_accounts", max: maxAccts }, 409);
       const customer = await customerFor(user);
+      /* No balance prefetch: the first balance is asked for (and counted) after the member's accounts are saved.
+         Transactions are prefetched only while the member has room for another bank this month; otherwise nothing is
+         pulled until save confirms it's a bank they already have (a 3rd different bank is turned away unbilled). */
+      const room = (await banksThisMonth(user.id)).length < MEMBER_BANKS_PER_MONTH;
       const s = await stripe.financialConnections.sessions.create({
         account_holder: { type: "customer", customer },
         permissions: ["balances", "transactions"],
-        prefetch: ["balances", "transactions"],
+        ...(room ? { prefetch: ["transactions"] } : {}),
         filters: { countries: ["US"] },
-      });
+      } as Any);
       return json({ clientSecret: s.client_secret, session: s.id });   // the id lets the app save accounts even if the phone loses signal at the end
     }
 
-    // 1b. reconnect an account the bank stopped sharing (inactive): sign in again for the same connection.
-    //     If Stripe can't reopen that exact connection, open a normal bank sign-in instead; the account that comes
-    //     back replaces the old one, and transactions we already have aren't counted again (see carryOver).
+    // 1b. reconnect an account the bank stopped sharing (inactive): sign in again for the same connection (same bank).
     if (action === "relink") {
       const id = String(body.account || "");
       const { data: row } = await admin.from("bank_accounts").select("id").eq("id", id).eq("user_id", user.id).maybeSingle();
       if (!row) return json({ error: "not_found" }, 404);
       const customer = await customerFor(user);
-      const base: Any = { account_holder: { type: "customer", customer }, permissions: ["balances", "transactions"], prefetch: ["balances", "transactions"], filters: { countries: ["US"] } };
+      const base: Any = { account_holder: { type: "customer", customer }, permissions: ["balances", "transactions"], prefetch: ["transactions"], filters: { countries: ["US"] } };
       let why = "";
       try {
         const acct: Any = await stripe.financialConnections.accounts.retrieve(id, {}, { apiVersion: "2026-01-28.clover" } as Any);
@@ -306,29 +353,41 @@ Deno.serve(async (req) => {
       const s: Any = await stripe.financialConnections.sessions.retrieve(String(body.session || ""));
       if (s.account_holder?.customer !== customer) return json({ error: "not_your_session" }, 403);
       let accounts: Any[] = s.accounts?.data || [];
-      // the Stripe pop-up lets someone pick several accounts at once: keep only as many as the limit allows.
-      // An account that replaces one they already had (signed in again) doesn't use up a new spot.
       const { data: have } = await admin.from("bank_accounts").select("id,institution,last4,subcategory").eq("user_id", user.id).not("status", "in", "(disconnected,replaced)");
       const same = (h: Any, a: Any) => { const c = cleanAccount(a); return h.id === a.id || (!!c.last4 && h.institution === c.institution && h.last4 === c.last4 && (h.subcategory || "") === (c.subcategory || "")); };
       const others = (have || []).filter((h: Any) => !accounts.some((a: Any) => same(h, a))).length;
       const room = Math.max(0, maxAccts - others);
       const dropped = accounts.slice(room);
       accounts = accounts.slice(0, room);
+      // at most 2 different banks a month per member (30c each): a 3rd is turned away before anything is pulled from it
+      const insts = [...new Set(accounts.map((a: Any) => cleanAccount(a).institution))];
+      for (const inst of insts) {
+        if (!(await addBank(user.id, inst))) {
+          for (const a of [...accounts, ...dropped]) { if (!(have || []).some((h: Any) => h.id === a.id)) { try { await stripe.financialConnections.accounts.disconnect(a.id); } catch { /* already off */ } } }
+          return reply({ error: "bank_month_limit", max_banks: MEMBER_BANKS_PER_MONTH }, 409);
+        }
+      }
       for (const a of dropped) { try { await stripe.financialConnections.accounts.disconnect(a.id); } catch { /* already off */ } }   // never billed for
       const tzS = Number.isFinite(Number(body.tz)) ? Math.max(-720, Math.min(840, Number(body.tz))) : -300;
       for (const a of accounts) {
-        const c0 = cleanAccount(a); (c0.balance as Any).bal_day = dayKey(tzS);   // linking already fetched today's balance: no second check today
-        await admin.from("bank_accounts").upsert({ id: a.id, user_id: user.id, ...c0, updated_at: new Date().toISOString() }, { onConflict: "id" });
+        const c0 = cleanAccount(a);
         try { await stripe.financialConnections.accounts.subscribe(a.id, { features: ["transactions"] }); } catch { /* prefetch already started */ }
-        const c = cleanAccount(a);
-        if (c.last4) await admin.from("bank_accounts").update({ status: "replaced", updated_at: new Date().toISOString() })
-          .eq("user_id", user.id).neq("id", a.id).eq("institution", c.institution).eq("last4", c.last4).eq("subcategory", c.subcategory || "").neq("status", "active");
+        // today's first balance, counted against the member's 44 a month (not paced: they just linked it)
+        if (a.status === "active" && await takeBalance(user.id, MEMBER_BAL_PER_MONTH)) {
+          (c0.balance as Any).bal_day = dayKey(tzS);
+          try {
+            await stripe.financialConnections.accounts.refresh(a.id, { features: ["balance"] });
+            Object.assign(c0.balance as Any, { bal_try_at: new Date().toISOString(), bal_state: "pending", bal_err: "" });
+          } catch (err) { (c0.balance as Any).bal_err = String((err as Any)?.message || err).slice(0, 160); }
+        }
+        await admin.from("bank_accounts").upsert({ id: a.id, user_id: user.id, ...c0, updated_at: new Date().toISOString() }, { onConflict: "id" });
+        if (c0.last4) await admin.from("bank_accounts").update({ status: "replaced", updated_at: new Date().toISOString() })
+          .eq("user_id", user.id).neq("id", a.id).eq("institution", c0.institution).eq("last4", c0.last4).eq("subcategory", c0.subcategory || "").neq("status", "active");
       }
       return reply({ linked: accounts.length, dropped: dropped.length, max: maxAccts, ...(await sync(user.id, true, false, tzS)) });
     }
 
     // 2b. spending history for "Build it from my spending history": what the bank already sent (about the last 4 months).
-    //     Read-only, asks the bank for nothing new, costs nothing. Works on any plan for what's already stored.
     if (action === "history") {
       const since = new Date(); since.setDate(1); since.setMonth(since.getMonth() - 4); since.setHours(0, 0, 0, 0);
       const { data: accts } = await admin.from("bank_accounts").select("id,institution,name,last4,category,status,created_at").eq("user_id", user.id).neq("status", "replaced");
