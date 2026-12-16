@@ -1756,9 +1756,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   <div class="planpick">
     <button type="button" class="planopt" data-plan="monthly"><b>Monthly</b><span class="pp">$9<small>/month</small></span><span>Every tool. You log what comes in and goes out.</span></button>
     <button type="button" class="planopt" data-plan="plus"><b>Monerem + Bank Linking <span class="betab">Beta</span></b><span class="pp">$14<small>/month</small></span><span>Every tool, plus bank linking: transactions come in on their own.</span></button>
-    <button type="button" class="planopt best" data-plan="annual"><b>Annual <em>Best value</em></b><span class="pp">$99<small>/year</small></span><span>Every tool, bank linking included.</span></button>
   </div>
-  <p style="margin-top:10px;font-size:13px;line-height:1.5;color:var(--muted)">Both monthly plans start with a 14-day free trial. Annual is $99 a year. Plans renew automatically until you cancel, and you can cancel anytime from your Account page. See the <a href="terms.html" target="_blank" rel="noopener">Terms</a>.</p>
+  <p style="margin-top:10px;font-size:13px;line-height:1.5;color:var(--muted)">Both plans start with a 14-day free trial. Plans renew automatically until you cancel, and you can cancel anytime from your Account page. See the <a href="terms.html" target="_blank" rel="noopener">Terms</a>.</p>
   <p class="msg" id="planMsg" role="alert"></p>
   <form id="giftForm" class="giftform" style="margin-top:14px"><label for="giftCode" style="font-weight:600">Have a gift code?</label>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="giftCode" autocomplete="off" autocapitalize="characters" placeholder="Enter your code" style="flex:1;min-width:160px;text-transform:uppercase"><button class="btn ghost" type="submit">Use code</button></div>
@@ -5866,8 +5865,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       '<p class="sub">Optional. Monerem works fully without it: log with <b>+ Log</b> and your Actual is exact to the cent.</p>' +
       (offer === "plus"
         ? '<p class="addonbtns"><button type="button" class="btn" data-bankup="plus">Upgrade to Monerem + Bank Linking · $14/month</button></p>' +
-          '<p class="sub">Your plan goes from $9 to $14 a month. You pay only the difference for the rest of this month, then $14 from your next bill. Bank linking is also included in the Annual plan ($99/year). Switch back to $9 anytime from <b>Account</b>.</p>'
-        : '<p class="sub">Included with <b>Monerem + Bank Linking</b> ($14/month) and the <b>Annual</b> plan ($99/year).</p>') +
+          '<p class="sub">Your plan goes from $9 to $14 a month. You pay only the difference for the rest of this month, then $14 from your next bill. Switch back to $9 anytime from <b>Account</b>.</p>'
+        : '<p class="sub">Included with <b>Monerem + Bank Linking</b> ($14/month).</p>') +
       '<p class="msg" id="bankBuyMsg" role="alert"></p></div>';
   }
   function switchPlan(to, msg) {
@@ -5972,7 +5971,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       return rescue.then(function (r) {
         if (r && r.linked) return Promise.resolve(done(r)).then(renderBank);
         bankBusy = false;
-        bankMsg = e.message === "bank_addon_needed" ? "Bank linking comes with Monerem + Bank Linking ($14/month) or the Annual plan. See below." :
+        bankMsg = e.message === "bank_addon_needed" ? "Bank linking comes with Monerem + Bank Linking ($14/month). See below." :
                   e.message === "too_many_accounts" ? "You’ve linked as many accounts as your plan allows. Unlink one first to add a different one." :
                   netErr(e) ? "The connection dropped before your bank finished linking, so nothing was linked. Check your signal (Wi-Fi helps), then tap <b>Link a bank</b> to try again." :
                   "Couldn’t link your bank (" + esc(e.message) + "). Please try again.";
