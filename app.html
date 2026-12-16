@@ -7169,7 +7169,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (Date.now() - staleAsk < 60000 || testWs()) return; staleAsk = Date.now();
     var tries = 0;
     (function go() {
-      bankCall("sync", { force: tries === 0 }).then(function (d) {
+      bankCall("sync", { force: tries === 0, verify: tries === 0 }).then(function (d) {
         bankData = d;
         if (balStale() && d.refreshing && ++tries < 10) { setTimeout(go, 6000); return; }
         if (tool && tool.id === "bank") renderBank(); else reconFill();
@@ -7198,7 +7198,16 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       }).catch(function () {});
     })();
   }
-  function reconCalc() { return reconCalc0().then(function (R) { if (R) { R.stale = balStale(); if (R.stale) balStaleWait(); } return R; }); }
+  function reconCalc() {   // only when the check is OFF and the bank's balance is older than the newest transactions: wait for a fresh balance (no extra balance checks otherwise)
+    return reconCalc0().then(function (R) {
+      if (!R) return R; R.stale = null;
+      if (!balStale() || R.start === null) return R;
+      return niGap(R).then(function (g) {
+        if (Math.abs(g.gap) >= 0.005 && balStale()) { R.stale = balStale(); balStaleWait(); }
+        return R;
+      }).catch(function () { return R; });
+    });
+  }
   /* Pending Zelle / transfer payments the bank's data feed leaves out of "available" (its app subtracts them; card holds are
      already in the feed's number). Used by the account row and the check, so both always show the same exact number. */
   var FEED_CARD = /\b(pos|debit card|card purchase|purchase authorized|recurring card|visa|mastercard|apple pay|google pay)\b/i;
