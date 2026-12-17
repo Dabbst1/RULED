@@ -41,7 +41,12 @@ window.RULED_CONFIG = {
   document.addEventListener("animationend", function (e) { if (e.animationName === "viewIn" && e.target.classList) e.target.classList.remove("view-in"); }, true);
   // Always set data-theme to the theme actually on screen ("Match my phone" resolves to dark or light), so every dark style
   // written as :root[data-theme="dark"] applies in Match-my-phone mode too. Leaving it unset let light boxes show light-on-light text.
-  try { var th = localStorage.getItem("monerem-theme"); if (th !== "dark" && th !== "light") th = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; document.documentElement.setAttribute("data-theme", th); } catch (e) {}
+  try { var th = localStorage.getItem("monerem-theme"); if (th !== "dark" && th !== "light") th = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    // Looks (Admin → Demo data → Try a look): admin-only, this device only. Midnight is always dark.
+    var inTest = localStorage.getItem("monerem-ws") === "test";   // looks and goal circles are tried in the Testing budget only
+    if (inTest && localStorage.getItem("monerem-rings") === "1") document.documentElement.setAttribute("data-rings", "");
+    var lk = localStorage.getItem("monerem-look"); if (inTest && lk && lk !== "classic") { document.documentElement.setAttribute("data-look", lk); if (lk === "midnight") th = "dark"; }
+    document.documentElement.setAttribute("data-theme", th); } catch (e) {}
   // 1) Table layouts never change while the app is open: download each once, then reuse it instantly on every tab switch.
   var nativeFetch = window.fetch.bind(window), layoutText = {};
   window.fetch = function (input, init) {
@@ -1720,6 +1725,116 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 :root[data-theme="dark"] .mquote{background:linear-gradient(135deg,#121B2E,#16213A);border-color:#2B3A5A;box-shadow:none}
 :root[data-theme="dark"] .mquote small{color:#8AAEFF}:root[data-theme="dark"] .mquote p{color:#E6EDFB}:root[data-theme="dark"] .mquote .qby{color:#B8C6E3}
 :root[data-theme="dark"] .hname,:root[data-theme="dark"] .addname{color:#8AAEFF}
+
+/* ===================== LOOKS (Admin → Demo data → Try a look) =====================
+   Admin-only previews of other aesthetics, saved on this device only. Members never get data-look, so they always see Classic.
+   Light-only colors sit under [data-theme="light"] so dark mode never gets light-on-light boxes. */
+:root[data-look] .panel,:root[data-look] .stat,:root[data-look] .ov,:root[data-look] .bill,:root[data-look] .goalcard,:root[data-look] .mquote,:root[data-look] .safe,:root[data-look] .card{transition:background .25s,border-color .25s,box-shadow .25s,border-radius .25s}
+#lookChip{position:fixed;left:12px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:60;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--sheet);color:var(--ink);font:700 13px/1 inherit;box-shadow:var(--shadow-lg);cursor:pointer}
+#lookChip i{font-style:normal;color:var(--blue)}
+#lookChip:focus-visible{outline:0;border-color:var(--blue);box-shadow:0 0 0 4px rgba(29,78,216,.2)}
+:root[data-look="glass"] #lookChip,:root[data-look="midnight"] #lookChip{bottom:calc(98px + env(safe-area-inset-bottom))}
+.lookgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:8px 0 6px}
+.lookopt{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:10px;border:1.5px solid var(--line);border-radius:16px;background:var(--sheet);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.lookopt:hover{border-color:var(--blue)}.lookopt:focus-visible{outline:0;border-color:var(--blue);box-shadow:0 0 0 4px rgba(29,78,216,.18)}
+.lookopt[aria-pressed="true"]{border-color:var(--blue);box-shadow:0 0 0 3px rgba(29,78,216,.18)}
+.lookopt b{font-size:15px}.lookopt small{font-size:12.5px;color:var(--muted);line-height:1.35}
+.lookopt .lsw{height:64px;border-radius:12px;position:relative;overflow:hidden;border:1px solid rgba(0,0,0,.06)}
+.lookopt .lsw::before,.lookopt .lsw::after{content:"";position:absolute;left:10px;right:10px;border-radius:8px}
+.lookopt .lsw::before{top:9px;height:24px}.lookopt .lsw::after{top:38px;height:16px;right:40%}
+.lsw.classic{background:#F2F7FF}.lsw.classic::before{background:#1D4ED8;border-radius:6px}.lsw.classic::after{background:#fff;border:1px solid #C9DAF8;border-radius:6px}
+.lsw.glass{background:linear-gradient(160deg,#F5F7FD,#EEF2FB)}.lsw.glass::before{background:linear-gradient(120deg,#13286B,#2D5BE3 55%,#6FA8FF);border-radius:12px}.lsw.glass::after{background:linear-gradient(90deg,#EAF2FF,#EEF8D8);border-radius:99px}
+.lsw.editorial{background:#FBF8F2}.lsw.editorial::before{background:#0B1F4D;border-radius:4px}.lsw.editorial::after{background:#fff;border:1px solid #E6DECF;border-radius:4px}
+.lsw.midnight{background:radial-gradient(80px 50px at 85% 10%,rgba(124,58,237,.45),transparent),#070B18}.lsw.midnight::before{background:linear-gradient(120deg,#1D4ED8,#7C3AED);border-radius:12px}.lsw.midnight::after{background:#10182B;border:1px solid rgba(110,155,255,.25);border-radius:10px}
+
+/* ---------- SOFT GLASS: frosted cards, deep gradient hero, floating pill nav ---------- */
+:root[data-look="glass"]{--r:22px}
+:root[data-look="glass"][data-theme="light"] body{background:radial-gradient(900px 500px at 0% -10%,#E3EBFF 0%,rgba(227,235,255,0) 60%),radial-gradient(700px 420px at 100% 10%,#EEF6E2 0%,rgba(238,246,226,0) 55%),#F5F7FC!important;background-attachment:fixed!important}
+:root[data-look="glass"][data-theme="light"] .panel,:root[data-look="glass"][data-theme="light"] .stat,:root[data-look="glass"][data-theme="light"] .ov,:root[data-look="glass"][data-theme="light"] .bill,:root[data-look="glass"][data-theme="light"] .goalcard{background:rgba(255,255,255,.78)!important;-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);border:1px solid rgba(255,255,255,.95)!important;box-shadow:0 1px 2px rgba(20,40,100,.04),0 12px 32px rgba(20,40,100,.08)!important}
+:root[data-look="glass"][data-theme="dark"] .panel,:root[data-look="glass"][data-theme="dark"] .stat,:root[data-look="glass"][data-theme="dark"] .ov,:root[data-look="glass"][data-theme="dark"] .bill,:root[data-look="glass"][data-theme="dark"] .goalcard{background:rgba(22,33,58,.72)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.07)!important;box-shadow:0 12px 32px rgba(0,0,0,.35)!important}
+:root[data-look="glass"][data-theme="dark"] body{background:radial-gradient(900px 500px at 0% -10%,#16244A 0%,rgba(22,36,74,0) 60%),#0A1120!important}
+:root[data-look="glass"] .panel,:root[data-look="glass"] .stat,:root[data-look="glass"] .ov,:root[data-look="glass"] .bill,:root[data-look="glass"] .goalcard{border-radius:22px!important}
+:root[data-look="glass"] .safe{border-radius:26px;background:linear-gradient(135deg,#0F2463 0%,#1D4ED8 52%,#5C9BFF 100%)!important;box-shadow:0 18px 40px rgba(29,78,216,.32);position:relative;overflow:hidden}
+:root[data-look="glass"] .safe::after{content:"";position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.22),rgba(255,255,255,0) 70%)!important;pointer-events:none}
+:root[data-look="glass"] .safe.neg{background:linear-gradient(135deg,#5B0E17 0%,#B91C1C 55%,#F06464 100%)!important;box-shadow:0 18px 40px rgba(185,28,28,.3)}
+:root[data-look="glass"] .safe small,:root[data-look="glass"] .ov small{text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:700}
+:root[data-look="glass"][data-theme="light"] .mquote{background:linear-gradient(110deg,#EAF2FF 0%,#F1F9E1 100%);border:1px solid rgba(255,255,255,.95);border-radius:22px;box-shadow:0 12px 32px rgba(20,40,100,.07)}
+:root[data-look="glass"] .mquote{border-radius:22px}:root[data-look="glass"] .mquote::before{display:none}
+:root[data-look="glass"][data-theme="light"] .mquote small{color:#4D7C0F}
+:root[data-look="glass"] .btn{border-radius:999px}
+:root[data-look="glass"] .ovbar,:root[data-look="glass"] .pvatrack{height:8px}
+:root[data-look="glass"] h1{letter-spacing:-.035em}
+:root[data-look="glass"] main#app{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+:root[data-look="glass"] main#app #tabs{left:12px!important;right:12px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;width:auto!important;padding:6px!important;border-radius:999px!important;border:1px solid rgba(255,255,255,.9)!important;box-shadow:0 12px 34px rgba(20,40,100,.16)!important;gap:2px!important}
+:root[data-look="glass"][data-theme="dark"] main#app #tabs{border-color:rgba(255,255,255,.08)!important;background:rgba(18,27,46,.88)!important}
+:root[data-look="glass"] main#app #tabs .tab{border-radius:999px!important;height:52px}
+:root[data-look="glass"] main#app #tabs .tab[aria-selected="true"]{background:linear-gradient(135deg,#1D4ED8,#3B6FF0)!important;color:#fff!important;box-shadow:0 6px 16px rgba(29,78,216,.35)!important}
+@media (min-width:701px){:root[data-look="glass"] main#app #tabs{left:50%!important;right:auto!important;transform:translateX(-50%)}}
+
+/* ---------- EDITORIAL: serif headlines, cream paper, flat ink cards ---------- */
+:root[data-look="editorial"]{--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif}
+:root[data-look="editorial"] h1,:root[data-look="editorial"] h2,:root[data-look="editorial"] h3,:root[data-look="editorial"] .safe b,:root[data-look="editorial"] .ov b,:root[data-look="editorial"] .logo{font-family:var(--serif);letter-spacing:-.01em}
+:root[data-look="editorial"] h1{font-weight:700;font-size:clamp(30px,8vw,40px)}
+:root[data-look="editorial"][data-theme="light"] body{background:#FBF8F2!important}
+:root[data-look="editorial"][data-theme="light"] header.top{background:rgba(251,248,242,.92)!important}
+:root[data-look="editorial"][data-theme="light"] .panel,:root[data-look="editorial"][data-theme="light"] .stat,:root[data-look="editorial"][data-theme="light"] .ov,:root[data-look="editorial"][data-theme="light"] .bill,:root[data-look="editorial"][data-theme="light"] .goalcard{background:#fff!important;border:1px solid #E6DECF!important;box-shadow:none!important}
+:root[data-look="editorial"] .panel,:root[data-look="editorial"] .stat,:root[data-look="editorial"] .ov,:root[data-look="editorial"] .bill,:root[data-look="editorial"] .goalcard{border-radius:10px!important}
+:root[data-look="editorial"] .safe{border-radius:10px;background:#0B1F4D!important;box-shadow:none}
+:root[data-look="editorial"][data-theme="dark"] .safe{background:#17264A}
+:root[data-look="editorial"] .safe.neg{background:#7F1D1D}
+:root[data-look="editorial"] .safe b{font-weight:700;font-size:46px}
+:root[data-look="editorial"] .safe small,:root[data-look="editorial"] .ov small,:root[data-look="editorial"] .mquote small{text-transform:uppercase;letter-spacing:.12em;font-size:11px}
+:root[data-look="editorial"] .mquote{border-radius:10px;box-shadow:none;padding:18px 20px}
+:root[data-look="editorial"][data-theme="light"] .mquote{background:#fff;border:1px solid #E6DECF}
+:root[data-look="editorial"][data-theme="light"] .mquote small{color:#8A6D3B}
+:root[data-look="editorial"] .mquote::before{width:3px;background:#0B1F4D}
+:root[data-look="editorial"][data-theme="dark"] .mquote::before{background:var(--blue)}
+:root[data-look="editorial"] .mquote p{font-family:var(--serif);font-style:italic;font-weight:500;font-size:20px;line-height:1.4}
+:root[data-look="editorial"] .btn{border-radius:8px}
+:root[data-look="editorial"][data-theme="light"] .btn:not(.ghost){background:#0B1F4D;box-shadow:none}
+:root[data-look="editorial"][data-theme="light"] main#app #tabs{background:rgba(251,248,242,.97)!important;border-top:1px solid #E6DECF!important;box-shadow:none!important}
+:root[data-look="editorial"][data-theme="light"] main#app #tabs .tab[aria-selected="true"]{color:#0B1F4D!important}
+:root[data-look="editorial"] main#app #tabs .tab[aria-selected="true"]::after{content:"";width:18px;height:2px;border-radius:2px;background:currentColor;margin-top:1px}
+
+/* ---------- MIDNIGHT: always dark, glowing gradients ---------- */
+:root[data-look="midnight"] body{background:radial-gradient(700px 420px at 100% -5%,rgba(124,58,237,.28) 0%,rgba(124,58,237,0) 60%),radial-gradient(800px 480px at -10% 30%,rgba(29,78,216,.25) 0%,rgba(29,78,216,0) 60%),#060A16!important;background-attachment:fixed!important}
+:root[data-look="midnight"] header.top{background:rgba(6,10,22,.82)!important}
+:root[data-look="midnight"] .panel,:root[data-look="midnight"] .stat,:root[data-look="midnight"] .ov,:root[data-look="midnight"] .bill,:root[data-look="midnight"] .goalcard{background:rgba(16,24,43,.86)!important;border:1px solid rgba(120,160,255,.16)!important;border-radius:20px!important;box-shadow:0 10px 30px rgba(0,0,0,.4)!important}
+:root[data-look="midnight"] .safe{border-radius:24px;background:linear-gradient(135deg,#1D4ED8 0%,#4F46E5 55%,#7C3AED 100%)!important;box-shadow:0 0 0 1px rgba(160,180,255,.25),0 18px 50px rgba(99,102,241,.45)}
+:root[data-look="midnight"] .safe.neg{background:linear-gradient(135deg,#991B1B,#BE123C)!important;box-shadow:0 18px 50px rgba(190,18,60,.4)}
+:root[data-look="midnight"] .safe small,:root[data-look="midnight"] .ov small{text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+:root[data-look="midnight"] .mquote{border-radius:20px;background:linear-gradient(135deg,rgba(29,78,216,.22),rgba(124,58,237,.2));border:1px solid rgba(160,180,255,.22)}
+:root[data-look="midnight"] .mquote::before{background:linear-gradient(180deg,#6E9BFF,#A78BFA)}
+:root[data-look="midnight"] .mquote small{color:#A5B8FF}
+:root[data-look="midnight"] .btn{border-radius:999px}
+:root[data-look="midnight"] .btn:not(.ghost){background:linear-gradient(135deg,#3B6FF0,#7C3AED);color:#fff;box-shadow:0 6px 18px rgba(99,102,241,.4)}
+:root[data-look="midnight"] .ovbar i:not(.ok):not(.warn):not(.bad){background:linear-gradient(90deg,#6E9BFF,#A78BFA)}
+:root[data-look="midnight"] main#app{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+:root[data-look="midnight"] main#app #tabs{left:12px!important;right:12px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;width:auto!important;padding:6px!important;border-radius:22px!important;background:rgba(12,18,34,.92)!important;border:1px solid rgba(120,160,255,.18)!important;box-shadow:0 12px 40px rgba(0,0,0,.55)!important}
+:root[data-look="midnight"] main#app #tabs .tab{border-radius:16px!important}
+:root[data-look="midnight"] main#app #tabs .tab[aria-selected="true"]{color:#fff!important;background:linear-gradient(135deg,rgba(59,111,240,.4),rgba(124,58,237,.4))!important}
+@media (min-width:701px){:root[data-look="midnight"] main#app #tabs{left:50%!important;right:auto!important;transform:translateX(-50%)}}
+
+/* ---------- GOAL CIRCLES (Admin → Demo data → Try a look → Goal markers): every progress line becomes a ring that fills up ---------- */
+:root[data-rings] .ringed{display:none!important}
+.pring{--c:var(--blue);--sz:48px;position:relative!important;display:inline-grid!important;place-items:center;width:var(--sz)!important;height:var(--sz)!important;flex:0 0 var(--sz);vertical-align:middle;margin-top:0;font-size:11px!important}
+.pring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.pring circle{fill:none;stroke-width:4.5;stroke-linecap:round}
+.pring .pr-bg{stroke:var(--line,#D6E3F8)}
+:root[data-theme="dark"] .pring .pr-bg{stroke:#26355A}
+.pring .pr-fg{stroke:var(--c);transition:stroke-dashoffset 1.15s cubic-bezier(.22,.9,.3,1)}
+.pring.over .pr-fg{stroke:#DC2626}
+:root[data-theme="dark"] .pring.over .pr-fg{stroke:#FF8A9A}
+.pring > b{position:relative;display:block!important;margin:0!important;font-weight:700!important;font-size:11px!important;line-height:1!important;font-variant-numeric:tabular-nums;color:var(--ink);letter-spacing:-.02em}
+.pring.over b{color:#B91C1C}:root[data-theme="dark"] .pring.over b{color:#FF8A9A}
+.pring.floatl{float:left;margin:6px 12px 2px 0!important}
+:root[data-rings] .ov,:root[data-rings] .goalcard,:root[data-rings] .sadvf,:root[data-rings] .dprog,:root[data-rings] .splitrow{display:flow-root}
+:root[data-rings] .sadvf{display:block}
+:root[data-rings] .pvarow{grid-template-columns:auto minmax(0,1fr) auto!important}
+:root[data-rings] .pvarow .pring{order:-1}
+:root[data-rings] .ov .pring{--sz:44px}
+:root[data-rings] .goalcard .pring{--sz:58px}:root[data-rings] .goalcard .pring > b{font-size:12.5px!important}
+@media (prefers-reduced-motion:reduce){.pring .pr-fg{transition:none}}
 </style>
 </head>
 <body>
@@ -1859,6 +1974,13 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       </div>
       <section class="admpane" data-admpane="demo" role="tabpanel" hidden>
         <p class="sub admintro">These only change <b>your own</b> account. Handy for demos and screenshots.</p>
+        <h4 class="admh4">Try a look</h4>
+        <p class="sub" id="lookOff" style="margin:0" hidden>Looks and goal circles are tried in your <b>Testing budget</b> only. <button type="button" class="linkbtn" data-ws="test">Switch to Testing budget</button></p>
+        <div id="lookOn">
+        <p class="sub" style="margin:0">Testing budget only. Switch the whole app’s aesthetic, then open Home, Budget or Bills to see it. Only you see it, on this device. Your main budget and members always get Classic.</p>
+        <div class="lookgrid" id="lookGrid" role="group" aria-label="Looks"></div>
+        <div class="admitem" style="border-top:0"><span class="admctl"><span class="seg" id="ringSeg" role="group" aria-label="Goal markers"><button type="button" data-rings="0">Lines</button><button type="button" data-rings="1">Circles</button></span></span><p class="sub">Goal markers: show progress as lines or as circles that fill up when they load. Works with any look.</p></div>
+        </div>
         <h4 class="admh4">Fill with sample data</h4>
         <div class="admlist">
           <div class="admitem"><span class="admctl"><button class="btn ghost" type="button" data-adm="samplegen">Load sample budget</button><select id="sampleKind" class="admsel" aria-label="Kind of sample"><option value="pos">Positive: money left over</option><option value="even">Break-even: just about zero</option><option value="neg">Negative: spent more than came in</option><option value="mix">Mixed: under in some, over in others</option></select><select id="sampleMonths" class="admsel" aria-label="How many months"><option value="1">This month</option><option value="3">Last 3 months</option><option value="6">Last 6 months</option></select></span><p class="sub">Plan and Actual fully filled out for every row, income included. Amounts change a little each time you load one.</p></div>
@@ -12027,6 +12149,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function applyTheme(t) {
     var r = document.documentElement;
     var dark = t === "dark" || (t !== "light" && !!(window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches));
+    if (r.getAttribute("data-look") === "midnight") dark = true;   // the Midnight look is always dark
     r.setAttribute("data-theme", dark ? "dark" : "light");   // never left unset: "Match my phone" becomes the phone's theme
     var mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.setAttribute("content", dark ? "#0B1220" : "#EAF2FF");
   }
@@ -13155,6 +13278,104 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (r.error) $("loginMsg").textContent = "Couldn’t send the email. Try again."; else { $("loginMsg").style.color = "var(--ink, #111)"; $("loginMsg").textContent = "Check your email for a link to set a new password."; }
     });
   });
+
+  /* ---------- Looks: admin-only aesthetic previews (this device only) ---------- */
+  var LOOKS = [
+    { id: "classic", name: "Classic", d: "Today’s Monerem: bright blue, crisp cards." },
+    { id: "glass", name: "Soft Glass", d: "Frosted cards, deep gradient hero, floating pill nav." },
+    { id: "editorial", name: "Editorial", d: "Serif headlines on cream paper, flat ink cards." },
+    { id: "midnight", name: "Midnight", d: "Always dark with glowing blue-violet gradients." }
+  ];
+  function getLook() { try { return localStorage.getItem("monerem-look") || "classic"; } catch (e) { return "classic"; } }
+  function setLook(id, quiet) {
+    if (!testWs()) return;
+    var r = document.documentElement;
+    try { if (id === "classic") localStorage.removeItem("monerem-look"); else localStorage.setItem("monerem-look", id); } catch (e) {}
+    if (id === "classic") r.removeAttribute("data-look"); else r.setAttribute("data-look", id);
+    applyTheme(getTheme());
+    lookUi();
+    if (!quiet) { var L = LOOKS.filter(function (l) { return l.id === id; })[0]; toast("<b>Look: " + esc(L ? L.name : id) + "</b><br>" + esc(L ? L.d : ""), "logged"); }
+  }
+  function lookUi() {
+    var cur = getLook(), g = $("lookGrid");
+    if (g) g.innerHTML = LOOKS.map(function (l) { return '<button type="button" class="lookopt" data-look="' + l.id + '" aria-pressed="' + (l.id === cur) + '"><span class="lsw ' + l.id + '" aria-hidden="true"></span><b>' + esc(l.name) + "</b><small>" + esc(l.d) + "</small></button>"; }).join("");
+    var c = $("lookChip");
+    if (!c) { c = document.createElement("button"); c.type = "button"; c.id = "lookChip"; c.title = "Next look"; document.body.appendChild(c);
+      c.addEventListener("click", function () { var i = LOOKS.map(function (l) { return l.id; }).indexOf(getLook()); setLook(LOOKS[(i + 1) % LOOKS.length].id); }); }
+    var L = LOOKS.filter(function (l) { return l.id === cur; })[0];
+    c.innerHTML = "Look: " + esc(L ? L.name : "Classic") + ' <i aria-hidden="true">›</i>';
+    c.setAttribute("aria-label", "Look: " + (L ? L.name : "Classic") + ". Tap for the next look");
+    c.hidden = !isAdmin() || !testWs() || cur === "classic";
+    if ($("lookOn")) { $("lookOn").hidden = !testWs(); $("lookOff").hidden = testWs(); }   // the quick switch only shows while you're trying a look
+  }
+  document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest(".lookopt[data-look]"); if (b && isAdmin()) setLook(b.getAttribute("data-look")); });
+
+  /* ---------- Goal circles: turn every progress line into a ring that fills up as it comes into view (admin-only, this device) ---------- */
+  var RING_SEL = ".ovbar,.pvatrack,.bar[role=progressbar],.dbar,.psbar,.wmeter,.splitbar", ringPrev = {}, ringObs = null, ringIO = null, ringRaf = 0;
+  function ringsOn() { return document.documentElement.hasAttribute("data-rings"); }
+  function ringColor(i) {
+    if (!i) return ""; var cs = getComputedStyle(i), c = cs.backgroundColor;
+    if (c && c !== "transparent" && !/rgba\(\d+, \d+, \d+, 0\)/.test(c)) return c;
+    var m = /rgba?\([^)]*\)|#[0-9a-f]{3,8}/i.exec(cs.backgroundImage || ""); return m ? m[0] : "";
+  }
+  function ringKey(bar) {
+    var box = bar.closest(".pvarow,.ov,.goalcard,.sadvf,.splitrow,.dprog,.panel,section") || document.body, lab = box.querySelector(".pvan,small,h3,.tag,span,b,h2");
+    var t = lab ? (lab.firstChild && lab.firstChild.nodeType === 3 ? lab.firstChild.nodeValue : lab.textContent) : "";
+    return (box.className || "") + "|" + String(t).trim().slice(0, 40);
+  }
+  function ringPct(bar) {
+    var fill = bar.querySelector(".pvafill,i:not(.mark):not(.pvapre)"), w = fill ? parseFloat(fill.style.width) || 0 : 0;
+    var line = bar.querySelector(".pvaline,.mark"), at = line ? parseFloat(line.style.left) || 0 : 0;
+    if (bar.classList.contains("pvatrack") && at > 0) {
+      var fl = bar.querySelector(".pvafill"), m = /\$([\d,]+\.\d\d) of \$([\d,]+\.\d\d)/.exec(bar.title || "");
+      if (fl && fl.classList.contains("off") && m) { var a = +m[1].replace(/,/g, ""), b = +m[2].replace(/,/g, ""); if (b > 0) return a / b * 100; }
+      return w / at * 100;
+    }
+    if (bar.classList.contains("splitbar") && at > 0) return w / at * 100;
+    return w;
+  }
+  function ringOne(bar) {
+    var pct = ringPct(bar), fill = bar.querySelector(".pvafill,i:not(.mark):not(.pvapre)");
+    var over = (fill && (fill.classList.contains("bad") || bar.classList.contains("over"))) || (bar.classList.contains("pvatrack") && pct > 100.5);
+    var col = over ? "" : ringColor(fill), key = ringKey(bar), from = ringPrev[key] || 0, shown = Math.max(0, Math.min(100, pct));
+    var R = 19, C = 2 * Math.PI * R, el = document.createElement("span");
+    el.className = "pring" + (over ? " over" : "") + (bar.closest(".pvarow") ? "" : " floatl");
+    if (col) el.style.setProperty("--c", col);
+    el.setAttribute("role", "img"); el.setAttribute("aria-label", Math.round(pct) + "%");
+    el.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle class="pr-bg" cx="24" cy="24" r="' + R + '"/><circle class="pr-fg" cx="24" cy="24" r="' + R + '" stroke-dasharray="' + C.toFixed(2) + '" stroke-dashoffset="' + (C * (1 - from / 100)).toFixed(2) + '"/></svg><b>' + Math.round(from) + "%</b>";
+    el._to = shown; el._from = from; el._lab = Math.round(pct); el._C = C;
+    if (shown < 0.5 && from < 0.5) el.querySelector(".pr-fg").style.opacity = "0";
+    ringPrev[key] = shown;
+    bar.classList.add("ringed"); bar.parentNode.insertBefore(el, bar);
+    if (ringIO) ringIO.observe(el); else ringPlay(el);
+  }
+  function ringPlay(el) {
+    if (el._done) return; el._done = true;
+    var fg = el.querySelector(".pr-fg"), b = el.querySelector("b"), C = el._C, to = el._to, from = el._from, lab = el._lab;
+    requestAnimationFrame(function () { requestAnimationFrame(function () { fg.style.opacity = ""; fg.setAttribute("stroke-dashoffset", (C * (1 - to / 100)).toFixed(2)); }); });
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) { b.textContent = lab + "%"; return; }
+    var t0 = 0, dur = 1150; (function step(t) { if (!t0) t0 = t; var k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); b.textContent = Math.round(from + (lab - from) * e) + "%"; if (k < 1) requestAnimationFrame(step); })(performance.now ? performance.now() : 0);
+  }
+  function ringScan() { ringRaf = 0; if (!ringsOn()) return; Array.prototype.forEach.call(document.querySelectorAll(RING_SEL), function (bar) { if (!bar.classList.contains("ringed") && bar.parentNode) ringOne(bar); }); }
+  function ringsStart() {
+    if (!ringIO && window.IntersectionObserver) ringIO = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { ringIO.unobserve(e.target); ringPlay(e.target); } }); }, { threshold: 0.4 });
+    if (!ringObs) { ringObs = new MutationObserver(function () { if (!ringRaf) ringRaf = requestAnimationFrame(ringScan); }); ringObs.observe(document.body, { childList: true, subtree: true }); }
+    ringScan();
+  }
+  function ringsStop() {
+    if (ringObs) { ringObs.disconnect(); ringObs = null; }
+    Array.prototype.forEach.call(document.querySelectorAll(".pring"), function (r) { r.remove(); });
+    Array.prototype.forEach.call(document.querySelectorAll(".ringed"), function (b) { b.classList.remove("ringed"); });
+  }
+  function setRings(on) {
+    if (!testWs()) return;
+    try { if (on) localStorage.setItem("monerem-rings", "1"); else localStorage.removeItem("monerem-rings"); } catch (e) {}
+    if (on) { document.documentElement.setAttribute("data-rings", ""); ringPrev = {}; ringsStart(); } else { document.documentElement.removeAttribute("data-rings"); ringsStop(); }
+    ringUi();
+  }
+  function ringUi() { var g = $("ringSeg"); if (!g) return; Array.prototype.forEach.call(g.querySelectorAll("button"), function (b) { b.classList.toggle("on", (b.getAttribute("data-rings") === "1") === ringsOn()); }); }
+  document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("#ringSeg [data-rings]"); if (b && isAdmin()) setRings(b.getAttribute("data-rings") === "1"); });
+  function lookInit() { if (!isAdmin() || !testWs()) { lookUi(); document.documentElement.removeAttribute("data-look"); document.documentElement.removeAttribute("data-rings"); applyTheme(getTheme()); return; } lookUi(); ringUi(); if (ringsOn()) ringsStart(); }
   /* Beta testers = members who got in with a gift code (incl. ones David adds from Admin). Only they (and admins) see
      the Beta tags and the Feedback tab. Members who sign up and pay (with or without the 14-day trial) never do. */
   var betaUser = false;
@@ -13183,7 +13404,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function start(h) {
     loadBills(); Promise.all([loadSetup(), loadPlaced(), loadPrefs(), spendLoad(), loadBeta()]).then(function () {
       if (!setup && !h) tool = TOOLS.filter(function (t) { return t.id === "setup"; })[0];
-      seedNav(); makeTabs(); openTool(); setTimeout(quietBankImport, 1500); liveStart(); stAutoStart(); betaWelcome(false);
+      lookInit(); seedNav(); makeTabs(); openTool(); setTimeout(quietBankImport, 1500); liveStart(); stAutoStart(); betaWelcome(false);
     });
   }
 
