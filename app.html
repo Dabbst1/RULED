@@ -536,6 +536,7 @@ tr.carryrow td{background:#F1FBF6}tr.carryrow .carrynm{font-weight:600;color:#0F
 .planopt:hover,.planopt:focus-visible{border-color:var(--blue);box-shadow:0 0 0 4px rgba(29,78,216,.15);outline:0}.planopt b{font-size:16px}.planopt .pp{grid-row:span 2;align-self:center;font-weight:800;font-size:22px;color:var(--blue)}.planopt .pp small{font-size:13px;font-weight:600;color:var(--muted)}.planopt>span:last-child{font-size:13.5px;color:var(--muted);line-height:1.4}
 .planopt.best{border-color:var(--blue)}.planopt .betab{font-size:11px;vertical-align:3px}.planopt em{font-style:normal;font-size:11px;font-weight:700;background:var(--blue);color:#fff;border-radius:99px;padding:2px 8px;margin-left:6px;vertical-align:2px}
 :root[data-theme="dark"] .planopt{background:#121B2E;border-color:var(--line)}:root[data-theme="dark"] .planopt.best{border-color:var(--blue)}.planopt .betab{font-size:11px;vertical-align:3px}:root[data-theme="dark"] .planopt em{color:#0B1220}
+.needcat{margin:0 0 14px}.needcat h2{margin:0 0 4px}.needcat .ncrow{display:grid;grid-template-columns:56px 1fr auto;gap:6px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line,#D6E3F8)}.needcat .ncd{font-size:13px;color:var(--muted,#3F5586)}.needcat .ncs b{font-weight:600;overflow-wrap:anywhere}.needcat .nca{font-weight:700;font-variant-numeric:tabular-nums}.needcat .nca.in{color:#15803D}.needcat select{grid-column:1/-1;width:100%;height:44px;border:1px solid var(--line,#D6E3F8);border-radius:12px;padding:0 12px;font:inherit;background:var(--card,#fff);color:inherit}.needcat select:focus{outline:none;border-color:#1D4ED8;box-shadow:0 0 0 3px rgba(29,78,216,.18)}
 .addonbtns{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 6px}.bnote{border-left:3px solid #F59E0B;padding:8px 12px;margin:0 0 14px;background:transparent}
 @media (max-width:700px){.brow{grid-template-columns:24px 1fr auto;row-gap:6px}.brow > span:nth-child(2){display:none}.brow > span:last-child{grid-column:2/-1}.brow.bhd{display:none}.bacct{grid-template-columns:1fr auto}.bacct .sm{grid-column:1/-1;justify-self:start}}
 .leftline{margin:10px 0 0;font-size:14px;color:var(--ink)}
@@ -1103,7 +1104,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 :root[data-theme="dark"] .bill.late{background:#16213A}
 :root[data-theme="dark"] .bill .ba button{background:#121B2E}
 :root[data-theme="dark"] .stat{background:#121B2E}
-:root[data-theme="dark"] .panel{background:#121B2E}
+:root[data-theme="dark"] .panel{background:#121B2E}:root[data-theme="dark"] .needcat select{background:#121B2E;border-color:#2B3A5A;color:#E6EDFB}:root[data-theme="dark"] .needcat .nca.in{color:#4ADE80}:root[data-theme="dark"] .needcat .ncrow{border-color:#2B3A5A}
 :root[data-theme="dark"] .step button,:root[data-theme="dark"] .panel .linkbtn{background:#121B2E}
 :root[data-theme="dark"] .goalcard{background:#121B2E}
 :root[data-theme="dark"] .goalcard button.sm{background:#121B2E}
@@ -1299,7 +1300,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 :root:not([data-theme="light"]) .bill.late{background:#16213A}
 :root:not([data-theme="light"]) .bill .ba button{background:#121B2E}
 :root:not([data-theme="light"]) .stat{background:#121B2E}
-:root:not([data-theme="light"]) .panel{background:#121B2E}
+:root:not([data-theme="light"]) .panel{background:#121B2E}:root:not([data-theme="light"]) .needcat select{background:#121B2E;border-color:#2B3A5A;color:#E6EDFB}:root:not([data-theme="light"]) .needcat .nca.in{color:#4ADE80}:root:not([data-theme="light"]) .needcat .ncrow{border-color:#2B3A5A}
 :root:not([data-theme="light"]) .step button,:root:not([data-theme="light"]) .panel .linkbtn{background:#121B2E}
 :root:not([data-theme="light"]) .goalcard{background:#121B2E}
 :root:not([data-theme="light"]) .goalcard button.sm{background:#121B2E}
@@ -1816,6 +1817,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   <details class="rowspanel" id="rowsPanel"><summary>Show or hide rows</summary><p class="note2">Hidden rows still count in your totals.</p><div class="grid" id="rowsList"></div></details>
   <div class="status" id="status" role="status" aria-live="polite"></div>
   <div class="mstep" id="mstep" hidden><button type="button" id="mPrev" aria-label="Previous month">&#8249;</button><b id="mName"></b><button type="button" id="mNext" aria-label="Next month">&#8250;</button></div>
+  <div class="panel needcat" id="needCat" hidden></div>
   <div class="scroller"><div id="sheet"></div></div>
   <div id="pvaBox" hidden></div>
   </div>
@@ -1939,6 +1941,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         <p class="pickmsg" id="acMsg" role="status"></p>
       </form></div>
     <div class="panel"><h2>Membership</h2><div id="acMember" class="sub">Loading…</div><p class="sub" style="margin-top:10px;font-size:13px"><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a> · <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> · <a href="mailto:monerembudgeting@gmail.com">Contact</a></p></div>
+    <div class="panel" id="acBank" hidden><h2>Bank connection</h2><p class="sub">Link your bank, sign in to it again, or unlink it. Optional: Monerem works fully without a bank.</p><p style="margin-top:10px"><button type="button" class="btn ghost" data-gotool="bank">Manage bank connection</button></p></div>
     <div id="themeBox"></div>
     <div class="panel acform"><h2>Password</h2>
       <form id="pwForm">
@@ -2153,8 +2156,48 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     });
     if (open) html += "</tbody></table>";
     $("sheet").innerHTML = html;
-    updateAdd();
+    updateAdd(); fillNeedCat();
   }
+  /* Bank transactions Monerem couldn't place wait at the top of the Monthly budget, one tap each (like the Debt tab's
+     "where does this go?"). Once a category is picked it goes into the budget and the row disappears. */
+  function fillNeedCat() {
+    var box = $("needCat"); if (!box) return;
+    if (!tool || tool.id !== "monthly-budget") { box.hidden = true; return; }
+    Promise.all([spendLoad().catch(function () {}), bankMonthCats()]).then(function (a) {
+      var C = a[1] || { ex: [], inc: [] };
+      var W = (Array.isArray(spend) ? spend : []).filter(function (e) { return e.src === "bank" && (e.kind === "none" || e.unsorted); }).sort(function (x, y) { return x.d < y.d ? 1 : -1; });
+      if (!W.length) { box.hidden = true; box.innerHTML = ""; return; }
+      var grp = function (label, pre, L) { return '<optgroup label="' + label + '">' + L.filter(function (c) { return !isUns(c.name); }).map(function (c) { return '<option value="' + pre + esc(c.name) + '">' + esc(c.name) + "</option>"; }).join("") + "</optgroup>"; };
+      var opts = function (e) {
+        var ex = grp("Spending", "ex:", C.ex || []), inc = grp("Income", "in:", C.inc || []);
+        return '<option value="" selected>Choose a category</option><option value="skip">Not counted (transfer or card payment)</option>' + (notIncome(e) ? ex + inc : inc + ex);
+      };
+      box.innerHTML = '<h2>Where does this go? <small class="sub">(' + W.length + ")</small></h2><p class=\"sub\">Your bank sent " + (W.length === 1 ? "this one" : "these") + ", and Monerem isn’t sure where " + (W.length === 1 ? "it goes" : "they go") + ". Pick a category and your budget updates right away.</p>" +
+        W.map(function (e) {
+          var d = parseD(e.d), isIn = (e.dir || "out") === "in";
+          return '<div class="ncrow"><span class="ncd">' + d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + '</span><span class="ncs"><b title="' + esc(e.raw || e.s) + '">' + esc(e.s || "Transaction") + '</b></span><span class="nca' + (isIn ? " in" : "") + '">' + (isIn ? "+" : "") + money.format(e.a) + '</span><select data-needcat="' + esc(e.id) + '" aria-label="Category for ' + esc(e.s || "transaction") + '">' + opts(e) + "</select></div>";
+        }).join("");
+      box.hidden = false;
+    }).catch(function () { box.hidden = true; });
+  }
+  $("needCat").addEventListener("change", function (e) {
+    var t = e.target, id = t.getAttribute && t.getAttribute("data-needcat"); if (!id || !t.value) return;
+    var ent = spendFind(id);
+    if (ent && t.value.indexOf("in:") === 0 && notIncome(ent) && !window.confirm(money.format(ent.a) + " “" + ent.s + "” left your account. Count it as income anyway?")) { t.value = ""; return; }
+    if (ent && t.value.indexOf("ex:") === 0 && (ent.dir || "out") === "in" && !notIncome(ent) && !window.confirm(money.format(ent.a) + " “" + ent.s + "” came into your account. Count it as spending anyway?")) { t.value = ""; return; }
+    t.disabled = true;
+    var row = t.closest(".ncrow");
+    spendRecatQ(id, t.value).then(function () {
+      if (row) row.remove();
+      var left = $("needCat").querySelectorAll(".ncrow").length;
+      if (!left) { $("needCat").hidden = true; $("needCat").innerHTML = ""; }
+      else { var sm = $("needCat").querySelector("h2 small"); if (sm) sm.textContent = "(" + left + ")"; }
+      if (typeof fillNeedsWarn === "function") fillNeedsWarn();
+    }).catch(function (er) {
+      t.disabled = false; t.value = "";
+      toast(er && er.message === "nocat" ? "That category isn’t in that month’s budget yet. Add it first, or pick another." : "Couldn’t save that right now. Try again.");
+    });
+  });
 
   function parseMoney(str) {
     var s = String(str).trim(), neg = /^\(.*\)$/.test(s) || s.indexOf("-") >= 0;
@@ -2728,7 +2771,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var nm = t.closest("tr") && t.closest("tr").querySelector("input.nm"), name = nm ? nm.value : "", key = storageKey();
     var same = spend.filter(function (x) { return x.key === key && x.src === "bank" && Math.abs(x.a - add) < 0.01 && x.kind !== "skip"; });
     if (!same.length) return;
-    var x0 = same[0], where = x0.kind === "ex" || x0.kind === "in" ? "already counted in " + x0.cat : "waiting on the Bank tab for a category";
+    var x0 = same[0], where = x0.kind === "ex" || x0.kind === "in" ? "already counted in " + x0.cat : "waiting on your Bank page for a category";
     var ok = window.confirm("This may already be accounted for.\n\nYour bank sent " + money.format(x0.a) + " “" + x0.s + "” on " + dayLbl(x0.d) + ", " + where + ".\n\nAdd " + money.format(add) + " to " + (name || "this category") + " anyway? (Only if it’s a different payment.)");
     if (ok) return;
     addrs.forEach(function (a) { actual[a] = was.m[a]; });
@@ -5860,7 +5903,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return '<div class="panel bintro" id="bankAddon"><h2>Bank linking <span class="betab">Beta</span></h2>' +
       (paused ? '<p class="sub bnote"><b>Bank updates are paused.</b> What’s already here stays, and you can still sort or unlink it. Upgrade to turn updates back on.</p>' : "") +
       '<ul class="bperks"><li><b>Spending fills in for you.</b> Purchases come into your Actual numbers on their own, sorted by category.</li>' +
-      '<li><b>Your balance, checked up to once a day</b>, plus every transaction since.</li><li><b>Credit card balances stay current</b> on your Debt tab.</li>' +
+      '<li><b>Your balance, checked every week and whenever a deposit or a changed charge could move it</b>, plus every transaction as it comes in.</li><li><b>Credit card balances stay current</b> on your Debt tab.</li>' +
       '<li><b>Read-only.</b> You sign in through Stripe. Monerem never sees your bank password and can never move money.</li></ul>' +
       '<p class="sub">Optional. Monerem works fully without it: log with <b>+ Log</b> and your Actual is exact to the cent.</p>' +
       (offer === "plus"
@@ -5883,9 +5926,24 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (to === "monthly" && !window.confirm("Switch to the $9 plan? Bank linking stops updating right away. What’s already in your budget stays, and the unused part of this month comes off your next bill.")) return;
     switchPlan(to, msg);
   });
+  function bankLiteHtml(C, A) {
+    var h = '<p style="margin:0 0 8px"><button type="button" class="linkbtn" data-gotool="account">← My account</button></p><h1>Bank connection</h1><p class="sub">Optional. Monerem works fully without a bank. Linking is read-only, so Monerem can never move money.</p>';
+    if (bankMsg) h += '<p class="bmsg">' + bankMsg + "</p>";
+    if (bankData.addon === false) { h += addonPanel(A.length > 0); if (!A.length) return h; }
+    else if (!A.length) return h + '<div class="panel bintro"><h2>Link your bank</h2><p class="sub">Purchases go straight into your budget’s Actual numbers, and credit card balances stay current on your Debt tab. You sign in to your bank through Stripe; Monerem never sees your bank password.</p><button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "Link a bank") + '</button><p class="sub" style="margin-top:10px">See our <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> for how bank data is handled.</p></div>';
+    h += deadBanner(A, true);
+    h += '<div class="panel"><div class="bhead"><h2>Linked accounts</h2><span>' + (bankData.addon === false ? "" : '<button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "+ Link another") + "</button>") + "</span></div>" +
+      A.map(function (a) {
+        return '<div class="bacct"><div><b>' + esc(a.name || "Account") + (a.last4 ? " ••" + esc(a.last4) : "") + "</b><small>" + esc(a.institution || "") + (a.status === "inactive" ? ' · <span class="bdead">needs you to sign in again</span>' : "") + "</small></div>" +
+          '<span class="bbtns">' + (a.status === "inactive" ? '<button type="button" class="sm brelink" data-bank="relink" data-id="' + esc(a.id) + '"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "Reconnect") + "</button> " : "") +
+          '<button type="button" class="sm" data-bank="unlink" data-id="' + esc(a.id) + '" data-name="' + esc((a.name || "this account") + (a.last4 ? " ••" + a.last4 : "")) + '">Unlink</button></span></div>';
+      }).join("") + "</div>";
+    return h + spendPanel(C, true);
+  }
   function renderBank() {
     return Promise.all([bankMonthCats(), spendLoad()]).then(function (CC) { var C = CC[0];
       var v = $("bankView"), A = bankData.accounts || [], R = bankData.review || [], h = "";
+      if (bankLite()) { bankPaint(v, bankLiteHtml(C, A)); return; }
       h += '<h1>Bank accounts<span class="betab">Beta</span></h1><p class="sub">Optional. Monerem works fully without a bank: what you log with <b>+ Log</b> is your Actual, to the cent. Linking is read-only, so Monerem can never move money.</p>';
       h += '<p class="sub bnote betaonly"><b>Bank linking is in beta.</b> Banks don’t always send everything right away or the same way, so check what comes in against your bank’s app. If something looks off, you can unlink anytime and keep logging by hand.</p>';
       var fkS = testWs() ? fkState() : null, fkSc = fkS && fkS.scn;
@@ -6062,7 +6120,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         });
       });
       return chain.then(function () { return spendSave(); }).then(function () {
-        if (n) { toast("<b>Guesses taken back out</b><br>" + n + (n === 1 ? " purchase" : " purchases") + " (" + money.format(tot) + ") had been put in " + Object.keys(cats).join(", ") + " as a closest match. " + (n === 1 ? "It’s" : "They’re") + " waiting on the Bank tab for you to pick the right category."); refreshOpenMonth(Object.keys(byM)); }
+        if (n) { toast("<b>Guesses taken back out</b><br>" + n + (n === 1 ? " purchase" : " purchases") + " (" + money.format(tot) + ") had been put in " + Object.keys(cats).join(", ") + " as a closest match. " + (n === 1 ? "It’s" : "They’re") + " waiting on your Bank page for you to pick the right category."); refreshOpenMonth(Object.keys(byM)); }
         return n;
       });
     }).catch(function () { return 0; });
@@ -6074,7 +6132,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var L = spend.filter(function (h) { return h.src === "bank" && HOLD.test(String(h.raw || "") + " " + String(h.s || "")) && h.kind === "skip" && h.auto === false && !h.why && !h.held && !h.fixedBack; });
       L.forEach(function (h) { h.kind = "none"; h.cat = ""; h.fixedBack = true; h.why = "Monerem took this out of your income by mistake. Pick the income it belongs to and it’s counted again."; });
       if (!L.length) return 0;
-      return spendSave().then(function () { toast("<b>Put back for you to place</b><br>" + (L.length === 1 ? "A held deposit" : L.length + " held deposits") + " was taken out of income by mistake. On the Bank tab, pick the income it belongs to."); return L.length; });
+      return spendSave().then(function () { toast("<b>Put back for you to place</b><br>" + (L.length === 1 ? "A held deposit" : L.length + " held deposits") + " was taken out of income by mistake. On your Bank page, pick the income it belongs to."); return L.length; });
     }).catch(function () { return 0; });
   }
   var xferDone = false;   // (runs once per visit)
@@ -6165,7 +6223,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         });
       });
       return chain.then(function () { return spendSave(); }).then(function () {
-        if (n) toast("<b>Transfers is for Zelle only now</b><br>" + n + (n === 1 ? " payment was" : " payments were") + " moved out of Transfers. Card payments went to Credit Cards; anything else is waiting on the Bank tab for you to pick, once.");
+        if (n) toast("<b>Transfers is for Zelle only now</b><br>" + n + (n === 1 ? " payment was" : " payments were") + " moved out of Transfers. Card payments went to Credit Cards; anything else is waiting on your Bank page for you to pick, once.");
         return n;
       });
     }).catch(function () { return 0; });
@@ -6191,7 +6249,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         });
       });
       return chain.then(function () { return spendSave(); }).then(function () {
-        if (n || w) toast("<b>Money coming in now counts as income</b><br>" + (n ? n + (n === 1 ? " deposit was" : " deposits were") + " added to your income" : "") + (n && w ? ", and " : "") + (w ? w + (w === 1 ? " is" : " are") + " waiting on the Bank tab for you to pick whose income " + (w === 1 ? "it is" : "they are") : "") + ".");
+        if (n || w) toast("<b>Money coming in now counts as income</b><br>" + (n ? n + (n === 1 ? " deposit was" : " deposits were") + " added to your income" : "") + (n && w ? ", and " : "") + (w ? w + (w === 1 ? " is" : " are") + " waiting on your Bank page for you to pick whose income " + (w === 1 ? "it is" : "they are") : "") + ".");
         return n + w;
       });
     }).catch(function () { return 0; });
@@ -7843,7 +7901,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         (inc.length ? '<p class="sub" style="margin:10px 0 2px"><b>Income typed into Actual</b></p>' + inc.map(row).join("") : "");
     }).catch(function () {});
   }
-  function spendPanel(C) {
+  function spendPanel(C, lite) {
     savMatch();
     var keys = {}; spend.forEach(function (e) { keys[e.key] = 1; });
     var cur = monthKeyOf(new Date()); keys[cur] = 1;
@@ -7879,6 +7937,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         '<span class="sa ' + (e.kind === "in" ? "in" : "") + '">' + (e.dir === "in" || (e.kind === "in" && e.auto === false) ? "+" : "") + money.format(e.a) + "</span>" +
         '<span class="sc"><select data-spend="' + esc(e.id) + '" aria-label="Category for ' + esc(e.s) + '">' + opts(e) + "</select>" + moPick(e) + "</span></div>" + dupAsk(e) + unmatchHtml(e);
     };
+    if (lite) {   // short bank page: only what still needs a category, so nothing is left out of the budget
+      var W = spend.filter(function (e) { return e.src === "bank" && (e.kind === "none" || e.unsorted); }).sort(function (a, b) { return a.d < b.d ? 1 : -1; });
+      if (spendMsg) return '<div class="panel" id="spendRec"><p class="bmsg">' + spendMsg + "</p>" + (W.length ? '<h2>Needs a category (' + W.length + ")</h2>" + W.map(row).join("") : "") + "</div>";
+      return W.length ? '<div class="panel" id="spendRec"><h2>Needs a category (' + W.length + ')</h2><p class="sub">Your bank sent these, but Monerem doesn’t know where they go yet. Pick a category and your budget updates right away.</p>' + W.map(row).join("") + "</div>" : "";
+    }
     var h = '<div class="panel" id="spendRec"><div class="bhead"><h2>Spending record</h2><select id="spendMon" aria-label="Month">' + list.map(function (k) { return '<option value="' + k + '"' + (k === spendMonth ? " selected" : "") + ">" + mLabel(k) + "</option>"; }).join("") + "</select></div>" +
       '<p class="sub">New transactions go into your budget’s <b>Actual</b> numbers automatically. Here’s what each one was and where it went. Change a category any time and the budget moves with it.</p>';
     if (spendMsg) h += '<p class="bmsg">' + spendMsg + "</p>";
@@ -9515,7 +9578,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     ["Your data", "No transfers counted as income", function () {
       return spendLoad().then(function () {
         var bad = spend.filter(function (e) { return e.src === "bank" && e.kind === "in" && notIncome(e); });
-        stIs(!bad.length, bad.length + " transfer" + (bad.length === 1 ? " is" : "s are") + " counted as income: " + bad.slice(0, 3).map(function (e) { return e.d + " " + (e.s || "") + " " + money.format(e.a) + " in " + e.cat; }).join("; ") + ". Open the Bank tab and Monerem fixes " + (bad.length === 1 ? "it" : "them") + ".");
+        stIs(!bad.length, bad.length + " transfer" + (bad.length === 1 ? " is" : "s are") + " counted as income: " + bad.slice(0, 3).map(function (e) { return e.d + " " + (e.s || "") + " " + money.format(e.a) + " in " + e.cat; }).join("; ") + ". Open your Bank page and Monerem fixes " + (bad.length === 1 ? "it" : "them") + ".");
         stIs(bankGuess({ amount: 27.59, description: "ONLINE TRANSFER TO CHK ...1858 TRANSACTION#: 1" }, [], [{ name: "Paycheck" }]) === "", "a transfer to another account shouldn’t be guessed as pay (you pick, once)");
         return stPass("only real pay is counted as income");
       });
@@ -9897,7 +9960,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     tool = TOOLS.filter(function (t) { return t.id === "admin"; })[0]; navPush("admin"); makeTabs(); openTool(); window.scrollTo(0, 0);
   });
   function renderAccount() {
-    $("acAdminBox").hidden = !isAdmin();
+    $("acAdminBox").hidden = !isAdmin(); $("acBank").hidden = !bankLite();
     var u = currentUser(); if (!u) return;
     $("acName").value = displayName(u); $("acEmail").value = u.email || ""; $("acMsg").textContent = ""; $("pwMsg").textContent = "";
     $("pwForm").reset();
@@ -12586,8 +12649,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (!viewOpen) return h + (custAskOn() ? '<div class="panel custask"><button type="button" class="x" data-custask="close" aria-label="Close">×</button><span class="tagb">New to test</span><h2>Make Monerem yours</h2><p class="sub">Tap <b>Customize</b> above, pick a view and turn on only what you want to see. Use it that way for a day or two, then tell me how it went.</p><p class="custbtns"><button type="button" class="btn ghost" data-myv="toggle">Customize now</button><button type="button" class="btn" data-custask="send">Send feedback</button></p></div>' : "");
     var chip = function (attr, k, n, on) { return '<button type="button" class="chip' + (on ? " on" : "") + '" aria-pressed="' + on + '" ' + attr + '="' + k + '">' + (on ? "✓ " : "") + esc(n) + "</button>"; };
     h += '<div class="panel myview"><h2>Make Monerem yours</h2><p class="sub">Show as little or as much as you want. Everything is still tracked to the cent behind the scenes, so you can change this any time without losing anything.</p>' +
-      '<h3 class="wizh3">Start from</h3><div class="myvgrid">' + VIEW_FOCUS.map(function (f) { var on = V.focus === f.k; return '<button type="button" class="myvf' + (on ? " on" : "") + '" aria-pressed="' + on + '" data-myvf="' + f.k + '"><b>' + esc(f.n) + "</b><span>" + esc(f.s) + "</span></button>"; }).join("") + "</div>" +
-      '<h3 class="wizh3">Tabs and pages</h3><p class="sub">Turn pages on or off. Home and More (with your Account) always stay.</p><div class="chips">' + VIEW_PAGES.map(function (x) { return chip("data-myvp", x[0], x[1], V.pages.indexOf(x[0]) >= 0); }).join("") + "</div>" +
+      '<h3 class="wizh3">Start from</h3><div class="myvgrid">' + VIEW_FOCUS.filter(function (f) { return !(f.k === "bank" && bankLite()); }).map(function (f) { var on = V.focus === f.k; return '<button type="button" class="myvf' + (on ? " on" : "") + '" aria-pressed="' + on + '" data-myvf="' + f.k + '"><b>' + esc(f.n) + "</b><span>" + esc(f.s) + "</span></button>"; }).join("") + "</div>" +
+      '<h3 class="wizh3">Tabs and pages</h3><p class="sub">Turn pages on or off. Home and More (with your Account) always stay.</p><div class="chips">' + VIEW_PAGES.filter(function (x) { return !(x[0] === "bank" && bankLite()); }).map(function (x) { return chip("data-myvp", x[0], x[1], V.pages.indexOf(x[0]) >= 0); }).join("") + "</div>" +
       '<h3 class="wizh3">On your Home screen</h3><div class="chips">' + VIEW_CARDS.map(function (x) { return chip("data-myvc", x[0], x[1], V.cards.indexOf(x[0]) >= 0); }).join("") + "</div>" +
       '<h3 class="wizh3">How much detail in the numbers?</h3><div class="dlvseg" role="group" aria-label="How much detail">' + [["simple", "Simple"], ["standard", "Standard"], ["detailed", "Detailed"]].map(function (x) { return '<button type="button" data-myvd="' + x[0] + '" aria-pressed="' + (V.detail === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       '<p class="sub" style="margin-top:6px">' + (V.detail === "simple" ? "Simple: just what came in and what went out." : V.detail === "detailed" ? "Detailed: the math behind Safe to spend is open, plus Can I afford this?" : "Standard: the totals, with the math one tap away.") + "</p>" +
@@ -12877,7 +12940,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function homeLite() { return detailLv() !== "detailed"; }
   function sdOn() { return true; }   // Goals → Savings and Debt as separate pages, no step templates: live for every member   // Home shows only "Am I okay?"; the rest lives in its own tab: live for every member
   function exactOn() { return true; }   // every amount shows its exact cents, never rounded or cut off: live for every member   // Testing budget: Home shows only "Am I okay?"; the rest lives in its own tab   // 5-tab nav and Home "Needs you": live for every member
-  function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && t.id !== "bank-preview" && pageOn(t.id) && !(t.id === "savings" && !sdOn()) && !(t.adminOnly && !isAdmin()) && !(t.id === "feedback" && !isBeta()); }
+  function navOk(id) { var t = TOOLS.filter(function (x) { return x.id === id; })[0]; return !!t && t.id !== "bank-preview" && pageOn(t.id) && !(t.id === "savings" && !sdOn()) && !(t.adminOnly && !isAdmin()) && !(t.id === "feedback" && !isBeta()) && !(t.id === "bank" && !isBeta()); }
+  /* Bank tab: only David (admin) and gift-code beta testers see it. Everyone else links, reconnects and unlinks from
+     My account → Bank connection, which opens a short version of the page (accounts + anything waiting for a category). */
+  function bankLite() { return !isBeta(); }
   function navGroup(id) { return NAV_GROUPS.filter(function (g) { return g.tools.indexOf(id) >= 0; })[0] || NAV_GROUPS[0]; }
   function renderSubSeg() {
     var el = $("subSeg"); if (!el) return;

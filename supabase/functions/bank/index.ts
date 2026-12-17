@@ -22,26 +22,31 @@ const json = (body: unknown, status = 200) =>
 
 const MAX_ACCOUNTS = 2;             // per member: keeps every plan profitable
 const MAX_ACCOUNTS_BETA = 1;        // gift-code beta testers (no paid bank plan): one account
-/* COST CEILING (Dec 16, 2026): at most $5.00 a month PER MEMBER, across ALL their linked accounts.
+/* COST CEILING (Dec 17, 2026): at most $2.60 a month PER MEMBER, across ALL their linked accounts.
    Stripe bills transactions at 30c per bank per member per month, and balances at 10c per check.
    - Banks: at most 2 different banks a calendar month per member = 60c. A 3rd different bank in the same month is
      turned away before any data is pulled from it (no prefetch), and can be added from the 1st.
-   - Balance checks: ONE shared allowance of 44 a month per member, across all accounts = $4.40. Every balance check
-     (daily, catch-up, and the one when an account is first linked) is counted in the database (bank_take_balance),
-     which refuses anything past 44. Daily and catch-up checks are paced through the month (never more than
-     44 x day / days-in-month so far), so a member never runs out early, and the account with the oldest balance
-     goes first.
-   Worst case: 60c + $4.40 = $5.00 a month per member.
-   Balance: once a day per account, the first time the member opens Monerem that day (a "day" runs 5 AM to 5 AM in
-   their own time zone), while the allowance's pace allows it, PLUS catch-up checks ONLY when the app asks for one
-   (verify: true), which it does only when Monerem and the bank disagree and the bank's balance is older than the
-   newest transactions. Catch-ups wait at least 60 minutes after the previous balance request, at most 2 a day per account.
-   Transactions: as often as Stripe allows, at most once every 5 minutes per account. Stripe bills transactions per
-   bank per month, not per check.
+   - Balance checks: ONE shared allowance of 20 a month per member, across all accounts = $2.00. Every balance check
+     (weekly, drift, catch-up, and the one when an account is first linked) is counted in the database
+     (bank_take_balance), which refuses anything past 20. Weekly and extra checks are paced through the month, so a
+     member never runs out early, and the account with the oldest balance goes first.
+   Worst case: 60c + $2.00 = $2.60 a month per member.
+   The BUDGET never depends on these: every Actual number comes from transactions, which still come in as often as
+   Stripe allows (at most every 5 minutes per account; billed per bank per month, not per check). Only the bank
+   balance shown is affected, and the app keeps it current by adding every transaction since the bank's last balance.
+   Balance checks:
+   - Weekly: once every 7 days per account, the first time the member opens Monerem after that.
+   - Drift: one extra check ONLY when something could make the bank's own balance differ from "last balance + every
+     transaction since": a pending charge posts at a different amount or is canceled, or a deposit lands (banks can hold
+     deposits before they count as available).
+   - Catch-up: when the app asks (verify: true), which it does only when Monerem and the bank disagree.
+   Drift and catch-up checks wait at least 60 minutes after the previous balance request, at most 2 a day and 6 a month
+   per account.
    Members whose plan doesn't include it can still see, sort and unlink what's already here, but nothing new
    is asked of the bank. */
-const CATCHUP_GAP_MIN = 60, CATCHUP_MAX_PER_DAY = 2, CATCHUP_MAX_PER_MONTH = 15;
-const MEMBER_BANKS_PER_MONTH = 2, MEMBER_BAL_PER_MONTH = 44;
+const CATCHUP_GAP_MIN = 60, CATCHUP_MAX_PER_DAY = 2, CATCHUP_MAX_PER_MONTH = 6;
+const WEEKLY_MS = 7 * 24 * 3600000;
+const MEMBER_BANKS_PER_MONTH = 2, MEMBER_BAL_PER_MONTH = 20;
 const ADMINS = (Deno.env.get("ADMIN_EMAILS") || "").split(",").map((s) => s.trim().toLowerCase().replace(/^["']|["']$/g, "")).filter(Boolean);
 function dayKey(tzMin: number, at = Date.now()) {
   return new Date(at + tzMin * 60000 - 5 * 3600000).toISOString().slice(0, 10);
@@ -57,11 +62,12 @@ type Any = any;
 
 // Stripe bills Financial Connections by calendar month, so the member's allowance follows the same month (UTC)
 const monthKey = () => new Date().toISOString().slice(0, 7);
-// how much of the month's 44 balance checks may be used by today, so they last the whole month
+// how much of the month's 20 balance checks may be used by today, so they last the whole month
+// (+4 head start, so both accounts' weekly checks and an early deposit check fit in the first days)
 function pacedLimit() {
   const n = new Date();
   const days = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 0)).getUTCDate();
-  return Math.min(MEMBER_BAL_PER_MONTH, Math.ceil(MEMBER_BAL_PER_MONTH * n.getUTCDate() / days));
+  return Math.min(MEMBER_BAL_PER_MONTH, Math.ceil(MEMBER_BAL_PER_MONTH * n.getUTCDate() / days) + 4);
 }
 // count one balance check against the member's monthly allowance; false = don't ask the bank
 async function takeBalance(userId: string, limit: number) {
@@ -124,6 +130,22 @@ async function customerFor(user: Any) {
   return c.id;
 }
 
+/* Does this batch hold anything that can make the bank's own balance differ from "last balance + every transaction
+   since"? A pending charge that posted at a different amount or was canceled (gas holds, tips), or a deposit coming
+   in (banks can hold deposits before they count as available). */
+async function driftIn(accountId: string, batch: Any[], isCash: boolean) {
+  if (!batch.length) return "";
+  const { data: had } = await admin.from("bank_transactions").select("id,amount_cents,status").eq("account_id", accountId).in("id", batch.map((b) => b.id));
+  const old: Record<string, Any> = {}; for (const h of had || []) old[h.id] = h;
+  for (const b of batch) {
+    const o = old[b.id];
+    if (o && o.status === "pending" && b.status === "void") return "canceled";
+    if (o && o.status === "pending" && b.status === "posted" && Number(o.amount_cents) !== Number(b.amount_cents)) return "changed";
+    if (!o && isCash && Number(b.amount_cents) > 0 && !b.dup_of) return "deposit";
+  }
+  return "";
+}
+
 // Pull new transactions + balances for every linked account, then return what the member should see.
 async function sync(userId: string, force = false, verify = false, tzMin = -300) {
   // oldest balance first, so when the shared allowance only covers one account today, the stalest one gets it
@@ -139,8 +161,9 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
     const prev = row.balance || {};
     if (prev.tx_new_at) upd.balance.tx_new_at = prev.tx_new_at;   // when new transactions last came in (kept between syncs)
     if (prev.bal_try_at) upd.balance.bal_try_at = prev.bal_try_at;
-    if (prev.bal_extra) upd.balance.bal_extra = prev.bal_extra;   // catch-up balance checks used today
+    if (prev.bal_extra) upd.balance.bal_extra = prev.bal_extra;   // extra (drift / catch-up) balance checks used today
     if (prev.bal_extra_m) upd.balance.bal_extra_m = prev.bal_extra_m;   // ...and this month
+    if (prev.bal_drift) upd.balance.bal_drift = prev.bal_drift;   // something came in that can move the bank's balance
     if (prev.tx_win) upd.balance.tx_win = prev.tx_win;
     if (prev.tx_ask_at) upd.balance.tx_ask_at = prev.tx_ask_at;
     if (Array.isArray(prev.tx_log)) upd.balance.tx_log = prev.tx_log;
@@ -184,6 +207,11 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
         if (batch.length >= 2000) break;
       }
       await carryOver(userId, row.id, batch);
+      // the first batch after linking is history, not news: it never asks for an extra balance
+      if (row.tx_cursor) {
+        const why = await driftIn(row.id, batch, upd.balance.kind === "cash");
+        if (why) upd.balance.bal_drift = { why, at: new Date().toISOString() };
+      }
       // rows that match one we already had are saved on their own (with the earlier state), so the rest keep theirs
       const dups = batch.filter((b) => b.dup_of), plain = batch.filter((b) => !b.dup_of);
       for (let i = 0; i < plain.length; i += 500) await admin.from("bank_transactions").upsert(plain.slice(i, i + 500), { onConflict: "id", defaultToNull: false });
@@ -191,28 +219,32 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
       upd.tx_cursor = tr.id;
       if (batch.length) upd.balance.tx_new_at = new Date().toISOString();   // new or changed transactions just came in
     }
-    /* balances: once a day, plus a catch-up ONLY when the app asks (verify: true): Monerem and the bank disagree
-       and the bank's balance is older than the newest transactions. 60+ minutes apart, at most 2 a day.
-       Every one is counted against the member's shared 44-a-month allowance (paced through the month). */
+    /* balances: once a week, plus an extra check ONLY when something could move the bank's balance (drift: a pending
+       charge changed or was canceled, or a deposit came in) or when the app asks (verify: true, Monerem and the bank
+       disagree). Extras are 60+ minutes apart, at most 2 a day and 6 a month per account. Every check is counted
+       against the member's shared 20-a-month allowance (paced through the month). */
     const br = acct.balance_refresh;
     upd.balance.bal_state = br?.status || "";
     if (br?.status === "pending") refreshing = true;
-    const day = dayKey(tzMin), month = day.slice(0, 7), due = prev.bal_day !== day;
+    const day = dayKey(tzMin), month = day.slice(0, 7);
     const triedMs = Math.max(br?.last_attempted_at ? br.last_attempted_at * 1000 : 0, upd.balance.bal_try_at ? Date.parse(upd.balance.bal_try_at) : 0);
+    const due = !triedMs || Date.now() - triedMs >= WEEKLY_MS;
     const extra = prev.bal_extra && prev.bal_extra.day === day ? Number(prev.bal_extra.n) || 0 : 0;
     const extraM = prev.bal_extra_m && prev.bal_extra_m.m === month ? Number(prev.bal_extra_m.n) || 0 : 0;
-    const catchUp = !due && verify === true && Date.now() - triedMs >= CATCHUP_GAP_MIN * 60000 && extra < CATCHUP_MAX_PER_DAY && extraM < CATCHUP_MAX_PER_MONTH;
+    const wantExtra = verify === true || !!upd.balance.bal_drift;
+    const catchUp = !due && wantExtra && Date.now() - triedMs >= CATCHUP_GAP_MIN * 60000 && extra < CATCHUP_MAX_PER_DAY && extraM < CATCHUP_MAX_PER_MONTH;
     if (br?.status === "pending") { /* already asked */ }
     else if (acct.status === "active" && (due || catchUp) && await takeBalance(userId, pacedLimit())) {
       upd.balance.bal_day = day;   // marked even if the bank refuses, so a refusal never turns into repeated asks
       if (!due) { upd.balance.bal_extra = { day, n: extra + 1 }; upd.balance.bal_extra_m = { m: month, n: extraM + 1 }; }
       else if (prev.bal_extra && prev.bal_extra.day !== day) delete upd.balance.bal_extra;
+      delete upd.balance.bal_drift;   // this check covers whatever came in
       try {
         await stripe.financialConnections.accounts.refresh(row.id, { features: ["balance"] });
         refreshing = true; upd.balance.bal_try_at = new Date().toISOString(); upd.balance.bal_state = "pending";
         upd.balance.bal_err = "";
       } catch (err) { upd.balance.bal_err = String((err as Any)?.message || err).slice(0, 160); }
-    }
+    } else if (upd.balance.bal_drift && extraM >= CATCHUP_MAX_PER_MONTH) delete upd.balance.bal_drift;   // out of extras: the weekly check covers it
     await admin.from("bank_accounts").update(upd).eq("id", row.id).eq("user_id", userId);
   }
   // keep the review list short: old history and voided charges aren't asked about
@@ -372,7 +404,7 @@ Deno.serve(async (req) => {
       for (const a of accounts) {
         const c0 = cleanAccount(a);
         try { await stripe.financialConnections.accounts.subscribe(a.id, { features: ["transactions"] }); } catch { /* prefetch already started */ }
-        // today's first balance, counted against the member's 44 a month (not paced: they just linked it)
+        // the first balance, counted against the member's 20 a month (not paced: they just linked it)
         if (a.status === "active" && await takeBalance(user.id, MEMBER_BAL_PER_MONTH)) {
           (c0.balance as Any).bal_day = dayKey(tzS);
           try {
