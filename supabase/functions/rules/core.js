@@ -9,6 +9,7 @@ export const RULES = {
   wrongCancel: "Only the bank can cancel a transaction",
   settle: "A pending transaction is replaced by its posted one",
   pending: "Pending money counts right away: in as income, out as spent",
+  card: "A linked card is counted once: by paying it, never as income",
   cents: "Every amount is exact, to the cent",
   tithe: "Tithe is never counted automatically",
   start: "Each month starts exactly where the last one ended",
@@ -92,6 +93,12 @@ export function checkMember(m) {
   spend.filter((e) => e.src === "bank" && e.kind === "skip" && e.why !== "canceled by the bank" && !e.sv).forEach((e) => {
     const t = byTx[e.id]; if (!t || t.status !== "pending" || !live[t.account_id] || !/pending|wait/i.test(e.why || "")) return;
     add("pending", "fail", label(e) + " is being held back until it posts; pending money counts right away.");
+  });
+
+  // card: a linked card's own transactions stay on record only (the payment from the bank is what counts)
+  const cards = {}; (m.accounts || []).forEach((a) => { if (a.category === "credit") cards[a.id] = 1; });
+  spend.filter((e) => counted(e) && e.src === "bank" && cards[e.acct]).forEach((e) => {
+    add("card", lvl(e.d), label(e) + (e.kind === "in" ? " is a payment or refund on a card, but it was counted as income." : " was bought on a linked card and counted in Actual, so paying the card counts it again.") + closedNote(e.d));
   });
 
   // settle: still pending in Monerem a day after the bank posted it; a held stand-in waiting over a week

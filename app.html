@@ -4918,6 +4918,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var ad = all.filter(function (d) { return (d.addPays || []).indexOf(e.id) >= 0; })[0]; if (ad) return { id: ad.id, C: [ad], mine: true };
     if (P && P !== "ask" && byId(P)) return { id: P, C: [byId(P)] };
     var live = all.filter(dpLive), like = dpPayLike(e), no = like ? dpCardNo(e) : "";
+    if (no && ((bankData && bankData.accounts) || []).some(function (x) { return x.category === "credit" && x.status !== "disconnected" && String(x.last4 || "") === no; })) return { id: null, C: [] };   // a linked card: its own transactions show the payment
     if (no) {   // the card number is exact: that card, or ask (once) which card it is; never a guess by amount
       var O = all.filter(function (d) { return dpNos(d).indexOf(no) >= 0; }); if (O.length === 1) return { id: O[0].id, C: O };
       var NN = live.filter(function (d) { return dpNameHit(d, e) && !dpNos(d).length; });
@@ -6008,10 +6009,21 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     });
   }
   // linked credit cards and loans keep the Debt tab up to date
+  /* Dec 18, 2026: a linked card's balance owed moves with every transaction, not just the bank's balance: each purchase
+     (pending ones too) raises it, each payment or refund lowers it, from the bank's last balance on. Canceled ones never count. */
+  function cardOwedNow(a) {
+    var b = a.balance || {}, owed = +b.owed || 0, at = a.balance_at ? Date.parse(a.balance_at) : 0, seenT = {};
+    ((bankData && bankData.settled) || []).concat((bankData && bankData.review) || []).forEach(function (t) {
+      if (!t || t.account !== a.id || seenT[t.id] || t.status === "void" || typeof t.amount !== "number" || !t.added || Date.parse(t.added) <= at) return;
+      seenT[t.id] = 1; owed -= t.amount;   // a purchase comes in negative (owed goes up); a payment or refund positive (owed goes down)
+    });
+    return Math.round(owed * 100) / 100;
+  }
   function syncCardsToDebt(accts) {
     var changed = false;
     (accts || []).forEach(function (a) {
       var b = a.balance || {}; if (a.category !== "credit" || a.status === "disconnected" || b.owed === null || b.owed === undefined) return;
+      b = Object.assign({}, b, { owed: cardOwedNow(a) });
       var d = debtState.debts.filter(function (x) { return x.bankId === a.id; })[0];
       var LW = debtState.linkWait || (debtState.linkWait = {}), LN = debtState.linkNew || (debtState.linkNew = {});
       if (!d && !LN[a.id] && debtState.debts.some(function (x) { return !x.bankId; })) {   // you may have typed this card in already: ask before adding it
@@ -7002,6 +7014,17 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         svDone.push(t.id); return false;
       });
       fresh = fresh.filter(function (t) { var e = spendFind(t.id); return !e || e.kind === "none"; });
+      /* Dec 18, 2026: a linked card's own transactions are kept on record only. What counts in the budget is paying the card
+         from your bank (Credit Cards), so nothing is counted twice; a payment onto the card is never income. The Debt tab
+         follows the card itself: purchases raise what you owe, payments lower it. */
+      var CARD = {}; ((bankData && bankData.accounts) || []).forEach(function (x) { if (x.category === "credit" || (x.balance || {}).kind === "credit") CARD[x.id] = 1; });
+      fresh = fresh.filter(function (t) {
+        if (!t.account || !CARD[t.account]) return true;
+        var d = txDay(t), inn = t.amount > 0;
+        spendPut({ id: t.id, d: iso(d), s: cleanStore(t.description).slice(0, 60), raw: String(t.description || "").slice(0, 80), dir: inn ? "in" : "out", a: Math.abs(t.amount), key: monthKeyOf(d), col: d.getDate() <= 15 ? 0 : 1, src: "bank", acct: t.account, kind: "skip", cat: "", card: 1, pend: t.status === "pending" || undefined,
+          why: inn ? (CARD_PAY.test(t.description || "") ? "on record only · a payment to your card (it counted when it left your bank)" : "on record only · a refund to your card (it lowers what you owe)") : "on record only · bought on your card (it counts when you pay the card; it raises what you owe)" });
+        return false;
+      });
       fresh = fresh.filter(function (t) {   // the same charge sent again by the bank (a re-authorization): already counted once
         var host = spend.filter(function (x) { return (x.alt || []).indexOf(t.id) >= 0; })[0]; if (!host) return true;
         if (t.status !== "posted") return false;

@@ -31,7 +31,7 @@ async function runAll() {
     try {
       const d = await docs(uid, ["spendlog", "recon", "carry", "bankseen"]);
       const [{ data: accounts }, { data: tx }] = await Promise.all([
-        db.from("bank_accounts").select("id,status,subcategory").eq("user_id", uid),
+        db.from("bank_accounts").select("id,status,subcategory,category").eq("user_id", uid),
         db.from("bank_transactions").select("id,account_id,amount_cents,description,status,created_at,transacted_at,dup_of").eq("user_id", uid).gte("transacted_at", since).limit(5000),
       ]);
       const res = checkMember({ spend: (d.spendlog || {}).__log || [], recon: d.recon || {}, carry: d.carry || {}, accounts: accounts || [], tx: tx || [], autoAccounts: (d.bankseen || {}).__ok || [] });
