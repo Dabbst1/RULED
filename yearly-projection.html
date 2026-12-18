@@ -258,7 +258,7 @@ input.in::placeholder{color:#9AAED3}
     fetch(SHEET_ID + ".layout.json").then(function (r) { return r.json(); }).then(function (l) {
       layout = l; build();
       if (CFG.devMode) { startApp(); return; }
-      supa = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
+      supa = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { lock: function (name, wait, fn) { return fn(); } } });
       supa.auth.getSession().then(function (r) {
         session = r.data.session;
         if (!session) { show("login"); return; }

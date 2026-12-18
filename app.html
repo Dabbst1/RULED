@@ -46,7 +46,14 @@ window.RULED_CONFIG = {
     var inTest = localStorage.getItem("monerem-ws") === "test";   // looks and goal circles are tried in the Testing budget only
     if (inTest && localStorage.getItem("monerem-rings") === "1") document.documentElement.setAttribute("data-rings", "");
     var lk = localStorage.getItem("monerem-look"); if (inTest && lk && lk !== "classic") { document.documentElement.setAttribute("data-look", lk); if (lk === "midnight") th = "dark"; }
-    document.documentElement.setAttribute("data-theme", th); } catch (e) {}
+    document.documentElement.setAttribute("data-theme", th);
+    if (document.documentElement.hasAttribute("data-look") || document.documentElement.hasAttribute("data-rings")) {
+      // Safety net: looks are a test feature. If Monerem hasn't finished opening 8 seconds after load, show it in Classic instead of risking a blank screen.
+      window.addEventListener("load", function () { setTimeout(function () {
+        var r = document.documentElement;
+        if (!document.querySelector("#tabs .tab")) { r.removeAttribute("data-look"); r.removeAttribute("data-rings"); }
+      }, 8000); });
+    } } catch (e) {}
   // 1) Table layouts never change while the app is open: download each once, then reuse it instantly on every tab switch.
   var nativeFetch = window.fetch.bind(window), layoutText = {};
   window.fetch = function (input, init) {
@@ -1749,9 +1756,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 
 /* ---------- SOFT GLASS: frosted cards, deep gradient hero, floating pill nav ---------- */
 :root[data-look="glass"]{--r:22px}
-:root[data-look="glass"][data-theme="light"] body{background:radial-gradient(900px 500px at 0% -10%,#E3EBFF 0%,rgba(227,235,255,0) 60%),radial-gradient(700px 420px at 100% 10%,#EEF6E2 0%,rgba(238,246,226,0) 55%),#F5F7FC!important;background-attachment:fixed!important}
-:root[data-look="glass"][data-theme="light"] .panel,:root[data-look="glass"][data-theme="light"] .stat,:root[data-look="glass"][data-theme="light"] .ov,:root[data-look="glass"][data-theme="light"] .bill,:root[data-look="glass"][data-theme="light"] .goalcard{background:rgba(255,255,255,.78)!important;-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);border:1px solid rgba(255,255,255,.95)!important;box-shadow:0 1px 2px rgba(20,40,100,.04),0 12px 32px rgba(20,40,100,.08)!important}
-:root[data-look="glass"][data-theme="dark"] .panel,:root[data-look="glass"][data-theme="dark"] .stat,:root[data-look="glass"][data-theme="dark"] .ov,:root[data-look="glass"][data-theme="dark"] .bill,:root[data-look="glass"][data-theme="dark"] .goalcard{background:rgba(22,33,58,.72)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.07)!important;box-shadow:0 12px 32px rgba(0,0,0,.35)!important}
+:root[data-look="glass"][data-theme="light"] body{background:radial-gradient(900px 500px at 0% -10%,#E3EBFF 0%,rgba(227,235,255,0) 60%),radial-gradient(700px 420px at 100% 10%,#EEF6E2 0%,rgba(238,246,226,0) 55%),#F5F7FC!important}
+:root[data-look="glass"][data-theme="light"] .panel,:root[data-look="glass"][data-theme="light"] .stat,:root[data-look="glass"][data-theme="light"] .ov,:root[data-look="glass"][data-theme="light"] .bill,:root[data-look="glass"][data-theme="light"] .goalcard{background:#FFFFFF!important;border:1px solid rgba(255,255,255,.95)!important;box-shadow:0 1px 2px rgba(20,40,100,.04),0 12px 32px rgba(20,40,100,.08)!important}
+:root[data-look="glass"][data-theme="dark"] .panel,:root[data-look="glass"][data-theme="dark"] .stat,:root[data-look="glass"][data-theme="dark"] .ov,:root[data-look="glass"][data-theme="dark"] .bill,:root[data-look="glass"][data-theme="dark"] .goalcard{background:#16213A!important;border:1px solid rgba(255,255,255,.07)!important;box-shadow:0 12px 32px rgba(0,0,0,.35)!important}
 :root[data-look="glass"][data-theme="dark"] body{background:radial-gradient(900px 500px at 0% -10%,#16244A 0%,rgba(22,36,74,0) 60%),#0A1120!important}
 :root[data-look="glass"] .panel,:root[data-look="glass"] .stat,:root[data-look="glass"] .ov,:root[data-look="glass"] .bill,:root[data-look="glass"] .goalcard{border-radius:22px!important}
 :root[data-look="glass"] .safe{border-radius:26px;background:linear-gradient(135deg,#0F2463 0%,#1D4ED8 52%,#5C9BFF 100%)!important;box-shadow:0 18px 40px rgba(29,78,216,.32);position:relative;overflow:hidden}
@@ -1797,9 +1804,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 :root[data-look="editorial"] main#app #tabs .tab[aria-selected="true"]::after{content:"";width:18px;height:2px;border-radius:2px;background:currentColor;margin-top:1px}
 
 /* ---------- MIDNIGHT: always dark, glowing gradients ---------- */
-:root[data-look="midnight"] body{background:radial-gradient(700px 420px at 100% -5%,rgba(124,58,237,.28) 0%,rgba(124,58,237,0) 60%),radial-gradient(800px 480px at -10% 30%,rgba(29,78,216,.25) 0%,rgba(29,78,216,0) 60%),#060A16!important;background-attachment:fixed!important}
+:root[data-look="midnight"] body{background:radial-gradient(700px 420px at 100% -5%,rgba(124,58,237,.28) 0%,rgba(124,58,237,0) 60%),radial-gradient(800px 480px at -10% 30%,rgba(29,78,216,.25) 0%,rgba(29,78,216,0) 60%),#060A16!important}
 :root[data-look="midnight"] header.top{background:rgba(6,10,22,.82)!important}
-:root[data-look="midnight"] .panel,:root[data-look="midnight"] .stat,:root[data-look="midnight"] .ov,:root[data-look="midnight"] .bill,:root[data-look="midnight"] .goalcard{background:rgba(16,24,43,.86)!important;border:1px solid rgba(120,160,255,.16)!important;border-radius:20px!important;box-shadow:0 10px 30px rgba(0,0,0,.4)!important}
+:root[data-look="midnight"] .panel,:root[data-look="midnight"] .stat,:root[data-look="midnight"] .ov,:root[data-look="midnight"] .bill,:root[data-look="midnight"] .goalcard{background:#10182B!important;border:1px solid rgba(120,160,255,.16)!important;border-radius:20px!important;box-shadow:0 10px 30px rgba(0,0,0,.4)!important}
 :root[data-look="midnight"] .safe{border-radius:24px;background:linear-gradient(135deg,#1D4ED8 0%,#4F46E5 55%,#7C3AED 100%)!important;box-shadow:0 0 0 1px rgba(160,180,255,.25),0 18px 50px rgba(99,102,241,.45)}
 :root[data-look="midnight"] .safe.neg{background:linear-gradient(135deg,#991B1B,#BE123C)!important;box-shadow:0 18px 50px rgba(190,18,60,.4)}
 :root[data-look="midnight"] .safe small,:root[data-look="midnight"] .ov small{text-transform:uppercase;letter-spacing:.08em;font-size:11px}
@@ -1835,6 +1842,13 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 :root[data-rings] .ov .pring{--sz:44px}
 :root[data-rings] .goalcard .pring{--sz:58px}:root[data-rings] .goalcard .pring > b{font-size:12.5px!important}
 @media (prefers-reduced-motion:reduce){.pring .pr-fg{transition:none}}
+
+/* Load problem screen (never leave a blank page) */
+#bootFail{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:24px;background:var(--paper,#F4F7FD)}
+#bootFail .bfcard{max-width:380px;width:100%;background:var(--sheet,#fff);color:var(--ink,#0B1F4D);border:1px solid var(--line,#D6E3F8);border-radius:20px;padding:24px;box-shadow:0 12px 32px rgba(11,31,77,.12);text-align:center}
+#bootFail b{display:block;font-size:18px;line-height:1.35}
+#bootFail p{margin:10px 0 18px;color:var(--muted,#3F5586);font-size:15px;line-height:1.45}
+:root[data-theme="dark"] #bootFail{background:#0B1220}:root[data-theme="dark"] #bootFail .bfcard{background:#121B2E;color:#E7EEFF;border-color:#26355A}:root[data-theme="dark"] #bootFail p{color:#A9B8D6}
 </style>
 </head>
 <body>
@@ -13215,16 +13229,19 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var h = location.hash.slice(1); if (/access_token|error|type=/.test(h)) h = ""; tool = TOOLS.filter(function (t) { return t.id === h; })[0] || TOOLS[0];
     makeTabs();
     if (CFG.devMode) { $("who").textContent = "you@example.com"; start(h); return; }
-    supa = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
+    // Single-tab app: skip the browser-wide auth lock. On iPhone it can be left stuck after the app sleeps, so the sign-in check never answers and the page stays blank.
+    supa = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { lock: function (name, wait, fn) { return fn(); } } });
     supa.auth.onAuthStateChange(function (ev, ss) { if (ss && (ev === "TOKEN_REFRESHED" || ev === "SIGNED_IN" || ev === "USER_UPDATED")) session = ss; if (ev === "PASSWORD_RECOVERY" && ss) { session = ss; $("who").textContent = ss.user.email; $("signout").hidden = false; tool = TOOLS.filter(function (t) { return t.id === "account"; })[0]; makeTabs(); openTool(); } });
+    var sessAnswered = false, sessStall = setTimeout(function () { if (!sessAnswered) bootFail("Monerem is taking longer than usual to open."); }, 12000);
     supa.auth.getSession().then(function (r) {
+      sessAnswered = true; clearTimeout(sessStall); bootFailHide();
       session = r.data.session;
       if (!session) {
         if (/error_description=/.test(location.hash)) { show("login"); $("loginMsg").textContent = "That confirmation link expired or was already used. Log in, or create the account again for a new link."; return; }
         show("login"); return;
       }
       afterLogin();
-    });
+    }).catch(function () { sessAnswered = true; clearTimeout(sessStall); bootFail("Monerem couldn’t check your sign-in just now."); });
   }
   function seedNav() { try { history.replaceState(navState(), "", location.pathname + location.search + "#" + tool.id); } catch (e) {} }
   // where a new member first came from (saved by visit.js from utm tags or the referring site), kept on their account for the back office
@@ -13439,10 +13456,21 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   $("betaClose").addEventListener("click", function () { var v = $("betaVid"); try { v.pause(); } catch (e) {} $("betaDlg").close(); });
   $("betaDlg").addEventListener("close", function () { try { $("betaVid").pause(); } catch (e) {} });
   function start(h) {
+    // Never a blank screen: if loading fails or stalls, say so and offer Try again (never open on half-loaded data, so nothing can be saved over)
+    var opened = false, stall = setTimeout(function () { if (!opened) bootFail("Monerem is taking longer than usual to load."); }, 20000);
     loadBills(); Promise.all([loadSetup(), loadPlaced(), loadPrefs(), spendLoad(), loadBeta()]).then(function () {
+      opened = true; clearTimeout(stall); bootFailHide();
       if (!setup && !h) tool = TOOLS.filter(function (t) { return t.id === "setup"; })[0];
-      lookInit(); seedNav(); makeTabs(); openTool(); setTimeout(quietBankImport, 1500); liveStart(); stAutoStart(); betaWelcome(false);
-    });
+      try { lookInit(); } catch (e) { try { document.documentElement.removeAttribute("data-look"); document.documentElement.removeAttribute("data-rings"); } catch (e2) {} }   // a look must never stop Monerem from opening
+      seedNav(); makeTabs(); openTool(); setTimeout(quietBankImport, 1500); liveStart(); stAutoStart(); betaWelcome(false);
+    }).catch(function (e) { if (opened) return; clearTimeout(stall); bootFail("Monerem couldn’t load your budget just now."); try { console.error(e); } catch (x) {} });
+  }
+  function bootFailHide() { var d = $("bootFail"); if (d) d.remove(); }
+  function bootFail(msg) {
+    var d = $("bootFail");
+    if (!d) { d = document.createElement("div"); d.id = "bootFail"; d.setAttribute("role", "alert"); document.body.appendChild(d); }
+    d.innerHTML = '<div class="bfcard"><b>' + esc(msg) + '</b><p>Your budget is safe. Nothing was changed. Check your connection, then try again.</p><button type="button" class="btn" id="bootRetry">Try again</button></div>';
+    $("bootRetry").addEventListener("click", function () { location.reload(); });
   }
 
   $("loginForm").addEventListener("submit", function (e) {
