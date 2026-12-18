@@ -93,6 +93,24 @@ test("an account the member hasn't OK'd for automatic adding waits for review (n
 test("a held stand-in (bank still holds it) is not 'didn't happen'", () => { const m = base(); m.spend.push(line("h1", 229.74, "2026-12-16", { held: 1, pend: true })); m.tx.push(tx("h1", -22974, "void", "2026-12-16")); return !rulesOf(m).includes("real") || "flagged the held stand-in"; });
 test("a closed month's break is reported to watch, never 'fix'", () => { const m = base(); m.spend.push(line("n1", 44.71, "2026-11-15")); m.tx.push(tx("n1", -4471, "void", "2026-11-15")); const r = checkMember(m).filter((x) => x.rule === "real"); return r.length === 1 && r[0].level === "warn" || JSON.stringify(r); });
 
+/* 5. Privacy: no report ever shows any member's information, the admin's own budget included */
+console.log("\nNobody sees anyone's information");
+const { redact } = await import("../supabase/functions/rules/core.js");
+test("a rules report holds only rule names and counts", () => {
+  const m = base(); m.tx[1].status = "void"; m.spend.push(line("leak", 123.45, "2026-12-10", { s: "SECRET STORE", raw: "SECRET STORE" })); m.tx.push(tx("leak", -12345, "void", "2026-12-10"));
+  const out = JSON.stringify(redact(checkMember(m)));
+  return !/SECRET|123\.45|47\.30|2026-12|msg|\$|@/.test(out) || "the report leaks details: " + out;
+});
+test("the nightly function only sends, saves and returns redacted results", () => {
+  const src = fs.readFileSync(root + "supabase/functions/rules/index.ts", "utf8");
+  const bad = [];
+  if (!/\(await runAll\(\)\)\.map\(privateView\)/.test(src)) bad.push("results aren't redacted before use");
+  if (/\.msg\b/.test(src)) bad.push("it reads a rule's detail message");
+  if (/getUserById|\.email\b(?!s)/.test(src.replace(/user\.email/g, ""))) bad.push("it looks up members' emails");
+  if (/description|amount_cents/.test(src.split("function privateView")[1] || "")) bad.push("it uses transaction fields after redacting");
+  return !bad.length || bad.join("; ");
+});
+
 console.log("\n" + passes + " passed, " + fails + " failed");
 if (fails) { console.log("\nNot going live: fix what failed above."); process.exit(1); }
 console.log("All rules hold. OK to go live.");

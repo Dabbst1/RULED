@@ -141,3 +141,14 @@ export function summary(res) {
   return f ? f + " broken" + (w ? ", " + w + " to watch" : "") : w ? w + " to watch" : "all rules hold";
 }
 export { r2 };
+
+/* PRIVACY (Dec 18, 2026, David: "don't allow it for me or anyone else to see the information of ANY user").
+   Whatever leaves the check (email, saved results, the admin's answer) is ONLY which rule broke, how badly and how many
+   times. Never a store, amount, date, description, email or account: not for any member, the admin's own budget included.
+   Details stay inside each member's own Monerem. tests/rules.mjs fails (and nothing goes live) if this ever leaks. */
+export function redact(res) {
+  const n = {};
+  (res || []).forEach((x) => { const k = x.rule + "|" + x.level; n[k] = n[k] || { rule: x.rule, level: x.level, count: 0 }; n[k].count++; });
+  return Object.values(n);
+}
+
