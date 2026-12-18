@@ -22,33 +22,35 @@ const json = (body: unknown, status = 200) =>
 
 const MAX_ACCOUNTS = 2;             // per member: keeps every plan profitable
 const MAX_ACCOUNTS_BETA = 1;        // gift-code beta testers (no paid bank plan): one account
-/* COST CEILING (Dec 17, 2026): at most $2.60 a month PER MEMBER, across ALL their linked accounts.
+/* COST CEILING (Dec 18, 2026): at most $4.20 a month PER MEMBER, across ALL their linked accounts (keeps $9+ of the $14
+   plan after Stripe's card fee). Was $2.60 with weekly balances; the rationed balances left Monerem working the balance
+   out instead of reading it, and that's where Dec 17's errors came from.
    Stripe bills transactions at 30c per bank per member per month, and balances at 10c per check.
    - Banks: at most 2 different banks a calendar month per member = 60c. A 3rd different bank in the same month is
      turned away before any data is pulled from it (no prefetch), and can be added from the 1st.
-   - Balance checks: ONE shared allowance of 20 a month per member, across all accounts = $2.00. Every balance check
-     (weekly, drift, catch-up, and the one when an account is first linked) is counted in the database
+   - Balance checks: ONE shared allowance of 36 a month per member, across all accounts = $3.60. Every balance check
+     (daily, drift, catch-up, and the one when an account is first linked) is counted in the database
      (bank_take_balance), which refuses anything past 20. Weekly and extra checks are paced through the month, so a
      member never runs out early, and the account with the oldest balance goes first.
-   Worst case: 60c + $2.00 = $2.60 a month per member.
+   Worst case: 60c + $3.60 = $4.20 a month per member.
    The BUDGET never depends on these: every Actual number comes from transactions, which still come in as often as
    Stripe allows (at most every 5 minutes per account; billed per bank per month, not per check). Only the bank
    balance shown is affected, and the app keeps it current by adding every transaction since the bank's last balance.
    Balance checks:
-   - Weekly: once every 7 days per account, the first time the member opens Monerem after that.
+   - Daily: one fresh balance per account per day (the member's own day), the first time Monerem syncs that day.
+     One account: every day plus 6 extras fits the 36. Two accounts share it, oldest balance first.
    - Drift: one extra check ONLY when something could make the bank's own balance differ from "last balance + every
      transaction since": a pending charge posts at a different amount or is canceled, or a deposit lands (banks can hold
      deposits before they count as available).
    - Catch-up: when the app asks (verify: true), which it does only when Monerem and the bank disagree.
    Drift and catch-up checks wait at least 60 minutes after the previous balance request, at most 2 a day and 6 a month
    per account.
-   (Dec 17, 2026) Drift and catch-up checks skip the month's pacing and only stop at the 20-a-month cap: pacing refused
+   (Dec 17, 2026) Drift and catch-up checks skip the month's pacing and only stop at the monthly cap: pacing refused
    one when Amazon canceled and re-charged $229.74, and Monerem kept showing $402.55 while Chase had $172.81.
    Members whose plan doesn't include it can still see, sort and unlink what's already here, but nothing new
    is asked of the bank. */
 const CATCHUP_GAP_MIN = 60, CATCHUP_MAX_PER_DAY = 2, CATCHUP_MAX_PER_MONTH = 6;
-const WEEKLY_MS = 7 * 24 * 3600000;
-const MEMBER_BANKS_PER_MONTH = 2, MEMBER_BAL_PER_MONTH = 20;
+const MEMBER_BANKS_PER_MONTH = 2, MEMBER_BAL_PER_MONTH = 36;
 const ADMINS = (Deno.env.get("ADMIN_EMAILS") || "").split(",").map((s) => s.trim().toLowerCase().replace(/^["']|["']$/g, "")).filter(Boolean);
 function dayKey(tzMin: number, at = Date.now()) {
   return new Date(at + tzMin * 60000 - 5 * 3600000).toISOString().slice(0, 10);
@@ -64,8 +66,8 @@ type Any = any;
 
 // Stripe bills Financial Connections by calendar month, so the member's allowance follows the same month (UTC)
 const monthKey = () => new Date().toISOString().slice(0, 7);
-// how much of the month's 20 balance checks may be used by today, so they last the whole month
-// (+4 head start, so both accounts' weekly checks and an early deposit check fit in the first days)
+// how much of the month's 36 balance checks may be used by today, so they last the whole month
+// (+4 head start, so both accounts get their first checks and an early deposit check fits in the first days)
 function pacedLimit() {
   const n = new Date();
   const days = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 0)).getUTCDate();
@@ -223,16 +225,16 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
       upd.tx_cursor = tr.id;
       if (batch.length) upd.balance.tx_new_at = new Date().toISOString();   // new or changed transactions just came in
     }
-    /* balances: once a week, plus an extra check ONLY when something could move the bank's balance (drift: a pending
+    /* balances: once a day per account, plus an extra check ONLY when something could move the bank's balance (drift: a pending
        charge changed or was canceled, or a deposit came in) or when the app asks (verify: true, Monerem and the bank
        disagree). Extras are 60+ minutes apart, at most 2 a day and 6 a month per account. Every check is counted
-       against the member's shared 20-a-month allowance (paced through the month). */
+       against the member's shared 36-a-month allowance (paced through the month). */
     const br = acct.balance_refresh;
     upd.balance.bal_state = br?.status || "";
     if (br?.status === "pending") refreshing = true;
     const day = dayKey(tzMin), month = day.slice(0, 7);
     const triedMs = Math.max(br?.last_attempted_at ? br.last_attempted_at * 1000 : 0, upd.balance.bal_try_at ? Date.parse(upd.balance.bal_try_at) : 0);
-    const due = !triedMs || Date.now() - triedMs >= WEEKLY_MS;
+    const due = !triedMs || dayKey(tzMin, triedMs) !== day;   // no fresh balance yet today (the member's own day)
     const extra = prev.bal_extra && prev.bal_extra.day === day ? Number(prev.bal_extra.n) || 0 : 0;
     const extraM = prev.bal_extra_m && prev.bal_extra_m.m === month ? Number(prev.bal_extra_m.n) || 0 : 0;
     const wantExtra = verify === true || !!upd.balance.bal_drift;
@@ -248,7 +250,7 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
         refreshing = true; upd.balance.bal_try_at = new Date().toISOString(); upd.balance.bal_state = "pending";
         upd.balance.bal_err = "";
       } catch (err) { upd.balance.bal_err = String((err as Any)?.message || err).slice(0, 160); }
-    } else if (upd.balance.bal_drift && extraM >= CATCHUP_MAX_PER_MONTH) delete upd.balance.bal_drift;   // out of extras: the weekly check covers it
+    } else if (upd.balance.bal_drift && extraM >= CATCHUP_MAX_PER_MONTH) delete upd.balance.bal_drift;   // out of extras: tomorrow's daily check covers it
     await admin.from("bank_accounts").update(upd).eq("id", row.id).eq("user_id", userId);
   }
   // keep the review list short: old history and voided charges aren't asked about
@@ -408,7 +410,7 @@ Deno.serve(async (req) => {
       for (const a of accounts) {
         const c0 = cleanAccount(a);
         try { await stripe.financialConnections.accounts.subscribe(a.id, { features: ["transactions"] }); } catch { /* prefetch already started */ }
-        // the first balance, counted against the member's 20 a month (not paced: they just linked it)
+        // the first balance, counted against the member's 36 a month (not paced: they just linked it)
         if (a.status === "active" && await takeBalance(user.id, MEMBER_BAL_PER_MONTH)) {
           (c0.balance as Any).bal_day = dayKey(tzS);
           try {
@@ -471,3 +473,4 @@ Deno.serve(async (req) => {
     return json({ error: err instanceof Error ? err.message : "bank_failed" }, 500);
   }
 });
+
