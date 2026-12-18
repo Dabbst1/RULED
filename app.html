@@ -6685,6 +6685,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       bankStatusFor = bankData; bankStatusOf = {};
       ((bankData && bankData.settled) || []).concat((bankData && bankData.review) || []).forEach(function (t) { if (t && t.id) bankStatusOf[t.id] = t.status; });
     }
+    if (e.held) return true;   // canceled in the bank's data, but the bank still holds it (restored below)
     var st = bankStatusOf[e.id];
     return st ? st === "pending" : !!e.pend;
   }
@@ -6736,7 +6737,15 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       });
     }
     var haveTruth = !!(bankData && Array.isArray(bankData.settled));   // the server sent the bank's current status of every transaction in the record
-    spend.filter(function (e) { return e.pend && e.src === "bank"; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; }).forEach(function (e) {
+    spend.filter(function (e) { return e.held && e.src === "bank"; }).forEach(function (e) {
+      var nm = nk(cleanStore(e.raw || e.s)).slice(0, 6);
+      var tw = spend.filter(function (x) {
+        return x !== e && !x.held && x.src === "bank" && x.kind !== "skip" && !taken[x.id] && (x.acct || "") === (e.acct || "") && x.dir === e.dir &&
+          x.d >= e.d && Math.abs(x.a - e.a) < 0.01 && nk(cleanStore(x.raw || x.s)).slice(0, 6) === nm;
+      })[0];
+      if (tw) { taken[tw.id] = 1; (months[e.key] = months[e.key] || []).push({ e: e, act: { heldGone: tw } }); }
+    });
+    spend.filter(function (e) { return e.pend && e.src === "bank" && !e.held; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; }).forEach(function (e) {
       var t = byId[e.id], act = null, tw = null;
       if (!t || t.status === "void") { tw = pendTwin(e, taken); if (tw) taken[tw.id] = 1; }
       else if (t.status === "pending") {   // the bank posted it under a NEW ID but hasn't canceled the pending copy yet: pair them right away
@@ -6759,6 +6768,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
           };
           months[k].forEach(function (x) {
             var e = x.e, act = x.act, gone = "canceled by the bank";
+            if (act.heldGone) {   // the bank's new charge arrived: it counts the money now, so the stand-in comes back out
+              var tw2 = act.heldGone; apply(e, e.a, -1);
+              if (tw2.kind === "ex" && e.cat && nk(tw2.cat) !== nk(e.cat) && tw2.key === e.key) { apply(tw2, tw2.a, -1); tw2.cat = e.cat; apply(tw2, tw2.a, 1); }   // keeps the category it had
+              drop[e.id] = e; out.posted.push(tw2.id); return;
+            }
             if (act.twin) {
               /* pending → posted on ONE line: the posted transaction takes the pending one's place. The pending line keeps
                  its spot and its category (in case you changed it); its amount becomes the posted amount, and the separate
@@ -7305,6 +7319,34 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var hit = (spend || []).filter(function (e) { return e.src === "bank" && e.kind === "skip" && e.why === "canceled by the bank" && (e.dir || "out") !== "in" && e.d >= wk && Math.abs(e.a - A) < 0.005; })[0];
     return hit ? "<b>" + esc(hit.s) + " " + money.format(hit.a) + "</b> (" + dayLbl(hit.d) + "): your bank’s data says it was canceled, but your bank still has it held. Stores like Amazon cancel a charge and charge it again, and your bank hasn’t sent Monerem the new charge yet. It comes in on its own, so don’t type it in." : "";
   }
+  /* Dec 18, 2026: Chase held $229.74 for Amazon while its data feed called the charge canceled, so Actual (Net Income
+     $402.55) left out money that really left (bank $172.81). When the bank's own fresh numbers prove it (posted minus
+     every pending charge Monerem has leaves exactly that amount held), the canceled charge goes back into Actual as
+     pending, in its category. When the bank's new charge arrives it takes over (counted once); if the bank lets the
+     hold go instead, it comes back out. Current month only: closed months never change. */
+  var heldBusy = false;
+  function heldRestore(R) {
+    if (heldBusy || !R || R.fresh || (R.sinceL || []).length || !spendLoaded) return Promise.resolve(false);
+    var raw = Math.round((R.held - R.pendOut) * 100) / 100, curKey = monthKeyOf(new Date()), wk = iso(new Date(Date.now() - 7 * 864e5));
+    var e = null, sign = 0;
+    if (raw >= 0.005) {
+      e = spend.filter(function (x) { return x.src === "bank" && x.kind === "skip" && x.why === "canceled by the bank" && (x.dir || "out") !== "in" && x.wasKind === "ex" && x.wasCat && x.key === curKey && x.d >= wk && Math.abs(x.a - raw) < 0.005; })[0];
+      sign = 1;
+    } else if (raw <= -0.005) {
+      e = spend.filter(function (x) { return x.held && x.key === curKey && Math.abs(x.a + raw) < 0.005; })[0];
+      sign = -1;
+    }
+    if (!e) return Promise.resolve(false);
+    var mm = /(\d{4})-(\d{2})$/.exec(e.key); if (!mm) return Promise.resolve(false);
+    heldBusy = true;
+    return rcMonthState(+mm[1], +mm[2] - 1).then(function (st) {
+      if (sign > 0) { e.kind = "ex"; e.cat = e.wasCat; e.why = ""; e.pend = true; e.held = 1; }
+      if (!entryApply(st, e, e.a, sign)) { if (sign > 0) { e.kind = "skip"; e.cat = ""; e.why = "canceled by the bank"; e.pend = false; delete e.held; } return false; }
+      if (sign < 0) { e.wasKind = "ex"; e.wasCat = e.cat; e.kind = "skip"; e.cat = ""; e.why = "canceled by the bank"; e.pend = false; delete e.held; }
+      delete st.doc.__filled;
+      return doSave(st.key, st.doc).then(spendSave).then(function () { refreshOpenMonth([e.key]); return true; });
+    }).then(function (ok) { heldBusy = false; return ok; }, function () { heldBusy = false; return false; });
+  }
   function waitTxt(w) {
     return "<b>" + money.format(w.a) + " " + esc(w.s) + "</b> (" + dayLbl(w.d) + ") was canceled in your bank’s data, but your bank still has it taken out. Stores like Amazon cancel a charge and charge it again, and your bank hasn’t sent Monerem the new charge yet. It comes in on its own, so don’t type it in. Monerem is getting your bank’s latest balance to confirm.";
   }
@@ -7408,6 +7450,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function reconCalc() {   // only when the check is OFF and the bank's balance is older than the newest transactions: wait for a fresh balance (no extra balance checks otherwise)
     return reconCalc0().then(function (R) {
+      if (!R) return R;
+      // a charge the bank still holds after its feed called it canceled goes back into Actual first, then everything is worked out again
+      return heldRestore(R).then(function (ok) { return ok ? reconCalc0() : R; });
+    }).then(function (R) {
       if (!R) return R; R.stale = null;
       if (!balStale() || R.start === null) return R;
       return niGap(R).then(function (g) {
@@ -7719,7 +7765,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         var pl = c.addrs.reduce(function (t, a) { return t + (typeof st.doc[a] === "number" ? st.doc[a] : 0); }, 0), ac = c.addrs.reduce(function (t, a) { return t + (typeof st.doc["a:" + a] === "number" ? st.doc["a:" + a] : 0); }, 0);
         roomOf[c.name] = Math.round((pl - ac) * 100) / 100;
       });
-      var Rr = { waitL: sinceL.filter(function (x) { return x.w; }), sinceL: sinceL, sinceSum: sinceSum, bankSays: bankSays, roomOf: roomOf, cats: st.cats, incs: ents.income.filter(function (e) { return hid.indexOf(e.row) < 0; }), bankStart: bankStart, autoStart: autoStart, fresh: fresh, tot: tot, acts: acts, carried: carried, avail: avail, cur: cur, held: held, heldUnknown: heldUnknown, net: net, start: start, items: items, rest: rest, gap: gap, typedList: typedList, tAsk: tAsk, rows: rows, mon: mon, ym: ym, multi: cash.length > 1 };
+      var Rr = { waitL: sinceL.filter(function (x) { return x.w; }), sinceL: sinceL, sinceSum: sinceSum, bankSays: bankSays, roomOf: roomOf, cats: st.cats, incs: ents.income.filter(function (e) { return hid.indexOf(e.row) < 0; }), bankStart: bankStart, autoStart: autoStart, fresh: fresh, tot: tot, acts: acts, carried: carried, avail: avail, cur: cur, held: held, heldUnknown: heldUnknown, pendOut: pendOut, net: net, start: start, items: items, rest: rest, gap: gap, typedList: typedList, tAsk: tAsk, rows: rows, mon: mon, ym: ym, multi: cash.length > 1 };
       reconLog(Rr); return Rr;
     });
   }
