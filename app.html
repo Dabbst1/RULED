@@ -7283,6 +7283,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (!out.length) out.push({ txt: "No single transaction or change matches " + money.format(Math.abs(D)) + ". Compare the deposits and withdrawals below with your bank app: the one that differs is the missing or extra transaction." });
     return out;
   }
+  /* The hold your bank has that Monerem has no pending line for, when it's exactly a charge the bank's data called canceled
+     in the last 7 days (Amazon cancels a hold and charges again; Chase keeps it held while its feed hasn't sent the new one). */
+  function heldName(amt, ym) {
+    var A = Math.round(amt * 100) / 100; if (A < 0.005) return "";
+    var wk = iso(new Date(Date.now() - 7 * 864e5));
+    var hit = (spend || []).filter(function (e) { return e.src === "bank" && e.kind === "skip" && e.why === "canceled by the bank" && (e.dir || "out") !== "in" && e.d >= wk && Math.abs(e.a - A) < 0.005; })[0];
+    return hit ? "<b>" + esc(hit.s) + " " + money.format(hit.a) + "</b> (" + dayLbl(hit.d) + "): your bank’s data says it was canceled, but your bank still has it held. Stores like Amazon cancel a charge and charge it again, and your bank hasn’t sent Monerem the new charge yet. It comes in on its own, so don’t type it in." : "";
+  }
   function waitTxt(w) {
     return "<b>" + money.format(w.a) + " " + esc(w.s) + "</b> (" + dayLbl(w.d) + ") was canceled in your bank’s data, but your bank still has it taken out. Stores like Amazon cancel a charge and charge it again, and your bank hasn’t sent Monerem the new charge yet. It comes in on its own, so don’t type it in. Monerem is getting your bank’s latest balance to confirm.";
   }
@@ -7625,7 +7633,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
          So Monerem subtracts those pending payments itself, each once, and shows the math. Card charges are already in the
          bank's number and are never subtracted twice. When the payment posts, the bank's number includes it and it drops off. */
       var bankSays = Math.round(avail * 100) / 100, sinceL = [], sinceSum = 0;
-      cash.forEach(function (a) { feedLeftOut(a, cash.length).forEach(function (e) { sinceSum += e.v; sinceL.push({ s: e.s, a: e.a, d: e.d, w: !!e.wait }); if (e.pend && e.v < 0) pendOut -= e.a; }); });
+      cash.forEach(function (a) { feedLeftOut(a, cash.length).forEach(function (e) { sinceSum += e.v; sinceL.push({ s: e.s, a: e.a, d: e.d, w: !!e.wait }); if (e.pend && e.v < 0 && !e.wait) pendOut -= e.a; }); });
       sinceSum = Math.round(sinceSum * 100) / 100;
       if (sinceL.length) { avail = Math.round((avail + sinceSum) * 100) / 100; cur = Math.round((cur + sinceSum) * 100) / 100; }
       var held = Math.round((cur - avail) * 100) / 100, heldUnknown = Math.max(0, Math.round((held - pendOut) * 100) / 100);
@@ -7665,6 +7673,12 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
          changes after that. If today's bank number is ever off, the difference is shown as this month's, never pinned on a
          closed month. (When everything is right, the figure worked out from today's numbers equals the locked one anyway.) */
       var lockM = (reconFlags.lock || {})[ym];
+      /* Dec 17, 2026: the 1st-of-month figure was locked while the bank's balance was being worked out (an old balance
+         plus transactions since), and that old balance hid $99.51 inside an unexplained hold. It locked $928.07 instead of
+         $828.56 (exactly where November ended). A lock only counts once it was taken from the bank's own fresh balance;
+         an older lock is replaced by the bank's figure the first time a fresh balance is in. */
+      var lockOk = reconFlags.lockOk = reconFlags.lockOk || {};
+      if (typeof lockM === "number" && !lockOk[ym] && !sinceL.length && !fresh) { lockM = bankStart; reconFlags.lock[ym] = bankStart; lockOk[ym] = 1; reconSave(); }
       if (typeof lockM === "number" && !fresh) start = lockM;
       if (fresh) { start = 0; autoStart = false; }
       /* "opened this month with $0" only makes sense in the account's first month: hide it once there are bank transactions from an earlier month */
@@ -7683,7 +7697,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         ["Counted twice: typed into Actual and also brought in by your bank (tap Fix)", -tSum(tDup), tDup.map(function (t) { return { s: t.n, a: t.d, fix: t.n }; })],
         ["Outside money you confirmed: amounts you typed into Actual that didn’t go through this account (cash, another account, an outside service)", -tSum(tOut), tOut.map(function (t) { return { s: t.n + (t.inc ? " (in)" : " (out)"), a: Math.abs(t.d), unout: t.n }; })],
         ["Typed into Actual and went through this account (already in both, nothing to adjust)", 0, tThru.map(function (t) { return { s: t.n + (t.inc ? " (in)" : " (out)"), a: Math.abs(t.d), unthru: t.n }; }), "", tThru.length ? "keep" : ""],
-        ["Being held by your bank and not sent to Monerem yet (your balance is " + money.format(cur) + ", " + money.format(held) + " is on hold)", -heldUnknown, []]
+        [heldName(heldUnknown, ym) || "Being held by your bank and not sent to Monerem yet (your balance is " + money.format(cur) + ", " + money.format(held) + " is on hold)", -heldUnknown, []]
       ].filter(function (x) { return x[0] && (Math.abs(x[1]) >= 0.005 || x[4] === "keep"); });
       var explained = items.reduce(function (t, x) { return t + x[1]; }, 0), rest = Math.round((avail - net - explained) * 100) / 100, gap = Math.round((avail - net) * 100) / 100;
       var roomOf = {};
@@ -7878,7 +7892,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     niGap(R).then(function (g) {
       if (!$("niBox")) return;
       if (Math.abs(g.gap) >= 0.005) backupCheck();   // off from the bank: get the bank's newest balance once before anyone hunts for it
-      if (Math.abs(g.gap) < 0.005 && R.autoStart && !R.fresh) { reconFlags.lock = reconFlags.lock || {}; if (reconFlags.lock[R.ym] !== R.bankStart) { reconFlags.lock[R.ym] = R.bankStart; reconSave(); } }
+      if (Math.abs(g.gap) < 0.005 && R.autoStart && !R.fresh && !(R.sinceL || []).length) { reconFlags.lock = reconFlags.lock || {}; reconFlags.lockOk = reconFlags.lockOk || {}; if (reconFlags.lock[R.ym] !== R.bankStart || !reconFlags.lockOk[R.ym]) { reconFlags.lock[R.ym] = R.bankStart; reconFlags.lockOk[R.ym] = 1; reconSave(); } }   // only from the bank's own fresh balance, never a worked-out one
       if (Math.abs(g.gap) < 0.005) { paintKeep($("niBox"), '<div class="nichk ok"><b>&#10003; Your Net Income matches your bank exactly.</b><span>Monthly table: ' + money.format(g.ni) + " · Your bank, available: " + money.format(R.avail) + "</span></div>", []); return; }
       var L = [];   // [label, effect on Net Income vs. the bank, detail html]
       var dc = r2c(g.carry - R.start);
