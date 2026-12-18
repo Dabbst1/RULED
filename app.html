@@ -7878,6 +7878,17 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         ["Typed into Actual and went through this account (already in both, nothing to adjust)", 0, tThru.map(function (t) { return { s: t.n + (t.inc ? " (in)" : " (out)"), a: Math.abs(t.d), unthru: t.n }; }), "", tThru.length ? "keep" : ""],
         [heldName(heldUnknown, ym) || "Being held by your bank and not sent to Monerem yet (your balance is " + money.format(cur) + ", " + money.format(held) + " is on hold)", -heldUnknown, []]
       ].filter(function (x) { return x[0] && (Math.abs(x[1]) >= 0.005 || x[4] === "keep"); });
+      /* Dec 18, 2026 (David: "fix this once and for all"): the "held by your bank, not sent yet" line is worked out, not read:
+         bank balance − available − the pending charges Monerem knows of. When the bank's balance is hours old and charges
+         posted since, it invents a hold that isn't there ($196.51 while Net Income and the bank matched to the cent) and the
+         same amount then shows as "still not explained". A worked-out line may only stay if it explains a real difference:
+         if leaving it out makes the record match the bank (or come closer), it's left out. */
+      var heldIdx = items.findIndex(function (x) { return x.length === 3 && x[2] && x[2].length === 0 && Math.abs(x[1] + heldUnknown) < 0.005 && heldUnknown >= 0.005; });
+      if (heldIdx >= 0) {
+        var sumAll = items.reduce(function (t, x) { return t + x[1]; }, 0);
+        var restWith = Math.abs(avail - net - sumAll), restWithout = Math.abs(avail - net - (sumAll - items[heldIdx][1]));
+        if (restWithout + 0.004 < restWith || restWithout < 0.005) { items.splice(heldIdx, 1); heldUnknown = 0; }
+      }
       var explained = items.reduce(function (t, x) { return t + x[1]; }, 0), rest = Math.round((avail - net - explained) * 100) / 100, gap = Math.round((avail - net) * 100) / 100;
       var roomOf = {};
       st.cats.forEach(function (c) {
