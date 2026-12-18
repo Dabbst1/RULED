@@ -6180,7 +6180,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         if (r && r.linked) return Promise.resolve(done(r)).then(renderBank);
         bankBusy = false;
         bankMsg = e.message === "bank_addon_needed" ? "Bank linking comes with Monerem + Bank Linking ($14/month). See below." :
-                  e.message === "too_many_accounts" ? (bankData && bankData.canAddExtra ? "You’ve linked all " + (bankData.maxAccts || 2) + " accounts your plan includes. Tap <b>+ Add an account ($2/month)</b> to link another." : "You’ve linked as many accounts as your plan allows. Unlink one first to add a different one.") :
+                  e.message === "too_many_accounts" ? (EXTRAS_ON && bankData && bankData.canAddExtra ? "You’ve linked all " + (bankData.maxAccts || 2) + " accounts your plan includes. Tap <b>+ Add an account ($2/month)</b> to link another." : "You’ve linked as many accounts as your plan allows. Unlink one first to add a different one.") :
                   e.message === "bank_month_limit" ? "You’ve linked as many different banks as your plan allows this month, so a new bank can be added from the 1st. Reconnecting a bank you already have still works." :
                   netErr(e) ? "The connection dropped before your bank finished linking, so nothing was linked. Check your signal (Wi-Fi helps), then tap <b>Link a bank</b> to try again." :
                   "Couldn’t link your bank (" + esc(e.message) + "). Please try again.";
@@ -6190,13 +6190,17 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   /* Dec 18, 2026: Monerem + Bank includes 2 linked accounts; each extra is $2/month (up to 6 in all). Beta testers on a gift
      code can't add any. At the limit, the link button offers one more account instead. */
+  /* OFF until members ask for more than 2 accounts (David, Dec 18, 2026). Everything is built and ready: to turn it on,
+     set EXTRAS_ON = true here, reactivate the "Extra linked account" $2 price in Stripe, and add the pricing line back. */
+  var EXTRAS_ON = false;
   function linkedNow(A) { return (A || []).filter(function (a) { return a.status !== "disconnected"; }).length; }
   function linkBtn(A) {
     var full = bankData && bankData.maxAccts && linkedNow(A) >= bankData.maxAccts;
-    if (full && bankData.canAddExtra) return '<button type="button" class="btn" data-bank="extra-add"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "One moment…" : "+ Add an account ($2/month)") + "</button>";
+    if (full && EXTRAS_ON && bankData.canAddExtra) return '<button type="button" class="btn" data-bank="extra-add"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "One moment…" : "+ Add an account ($2/month)") + "</button>";
     return '<button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "+ Link another") + "</button>";
   }
   function extraNote(A) {
+    if (!EXTRAS_ON && !(bankData && bankData.extra)) return "";   // off: nothing about extras shows (unless someone already has one)
     if (!bankData || !bankData.maxAccts || bankData.plan !== "plus") return "";
     var n = linkedNow(A), mx = bankData.maxAccts, ex = bankData.extra || 0;
     var t = n + " of " + mx + " accounts linked" + (ex ? " · " + ex + " extra at $2/month each" : " · 2 are included, each extra is $2/month");
