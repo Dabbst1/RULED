@@ -6116,7 +6116,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         var b = a.balance || {}, bal = b.kind === "credit" ? (b.owed !== null && b.owed !== undefined ? money.format(b.owed) + " owed" : "—") : (b.current !== null && b.current !== undefined ? money.format(b.current) : "—");
         var nCash = A.filter(isCashChk).length, av = b.kind === "cash" ? availNow(a, nCash) : null;
         if (av) bal = money.format(av.v);   // what your bank's app shows as available: pending money already counted as spent
-        var sub = av ? "available" : "";
+        var sub = av ? "available" : "", nAfter = b.kind === "cash" ? afterBal(a).length : 0;
+        if (sub && nAfter) sub += " · " + nAfter + (nAfter === 1 ? " transaction" : " transactions") + " since";
         var errs = b.tx_err || b.bal_err ? '<br><span class="bdead">' + esc(a.institution || "Your bank") + " didn’t take the last check: " + esc(b.tx_err || b.bal_err) + "</span>" : "";
         return '<div class="bacct"><div><b>' + esc(a.name || "Account") + (a.last4 ? " ••" + esc(a.last4) : "") + "</b><small>" + esc(a.institution || "") + (a.subcategory ? " · " + esc(String(a.subcategory).replace(/_/g, " ")) : "") + (isSavAcct(a) ? " · counted in your Savings tab, not your budget" : "") + (a.category === "credit" ? " · on your Debt tab" : "") + (a.status && a.status !== "active" ? ' · <span class="bdead">' + (a.status === "inactive" ? "not sharing — sign in again" : esc(a.status)) + "</span>" : "") + "</small></div>" +
           '<div class="bbal"><b>' + bal + "</b><small>" + (sub ? sub + " · " : "") + (bankData && bankData.refreshing ? "checking with " + esc(a.institution || "your bank") + "…" : (a.balance_at ? "as of " + new Date(a.balance_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "") + (a.balance && a.balance.tx_at ? '<br><span class="btxat">transactions checked ' + new Date(a.balance.tx_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + "</span>" : "")) + errs + "</small></div>" +
@@ -7462,6 +7463,17 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       return doSave(st.key, st.doc).then(spendSave).then(function () { refreshOpenMonth([e.key]); return true; });
     }).then(function (ok) { heldBusy = false; return ok; }, function () { heldBusy = false; return false; });
   }
+  function afterBalItem(cash, ym) {
+    var L = [], v = 0, when = "";
+    (cash || []).forEach(function (a) {
+      afterBal(a).forEach(function (t) {
+        var e = spendFind(t.id); if (!e || !(e.kind === "ex" || e.kind === "in") || e.key !== monthKeyOf(new Date())) return;   // only what's in this month's Actual
+        v += e.kind === "in" ? -e.a : e.a; L.push({ s: e.s, a: e.a });
+      });
+      if (a.balance_at) when = new Date(a.balance_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    });
+    return ["Came in after your bank’s last balance (" + when + "), so your bank’s number doesn’t show them yet", Math.round(v * 100) / 100, L, "", "", "afterBal"];
+  }
   function waitTxt(w) {
     return "<b>" + money.format(w.a) + " " + esc(w.s) + "</b> (" + dayLbl(w.d) + ") was canceled in your bank’s data, but your bank still has it taken out. Stores like Amazon cancel a charge and charge it again, and your bank hasn’t sent Monerem the new charge yet. It comes in on its own, so don’t type it in. Monerem is getting your bank’s latest balance to confirm.";
   }
@@ -7581,7 +7593,24 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
      already in the feed's number). Used by the account row and the check, so both always show the same exact number. */
   var FEED_CARD = /\b(pos|debit card|card purchase|purchase authorized|recurring card|visa|mastercard|apple pay|google pay)\b/i;
   var FEED_XFER = /zelle|\bach\b|transfer|xfer|online payment|payment to|bill ?pay|withdrawal|\bcheck\b|venmo|cash app|paypal|wire/i;
+  /* David, Dec 18, 2026: "Monerem shouldn't assume anything other than what is." The bank's balance is shown exactly as the
+     bank reported it, with the time it reported it. Monerem no longer works out which pending charges the bank's number
+     left out (that was a guess, and the cause of most of Dec 17-18's errors). Transactions that came in after the bank's
+     balance are listed as exactly that (see afterBal), never folded into the bank's number. The old logic below is kept
+     but switched off. */
+  var BANK_AS_IS = true;
+  // the bank transactions Monerem received after this account's last balance (facts: when each came in, and the balance time)
+  function afterBal(a) {
+    var at = a && a.balance_at ? Date.parse(a.balance_at) : 0, seenT = {}, out = [];
+    if (!at) return out;
+    ((bankData && bankData.settled) || []).concat((bankData && bankData.review) || []).forEach(function (t) {
+      if (!t || t.account !== a.id || seenT[t.id] || t.status === "void" || typeof t.amount !== "number" || !t.added || Date.parse(t.added) <= at) return;
+      seenT[t.id] = 1; out.push(t);
+    });
+    return out;
+  }
   function feedLeftOut(a, nCash) {
+    if (BANK_AS_IS) return [];
     /* Your bank's balance is checked once a day (each check costs money); transactions come in about hourly. So the exact
        available right now = the bank's last balance, plus or minus every transaction that balance doesn't include yet.
        A transaction isn't in it while the bank's number is still exactly what it was when Monerem first saw that
@@ -7868,6 +7897,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         ["Money out of your account that isn’t spending (transfers, card payments, ATM)", -sum(G.skipOut), G.skipOut],
         ["Paid this month but counted in another month’s budget (like next month’s rent paid early)", mvSum(aheadL), aheadL.map(function (e) { return { s: e.s + " (counted in " + keyMonth(e.key) + ")", a: e.a }; })],
         ["Counted in this month’s budget, but the money moved in another month", -mvSum(otherL), otherL.map(function (e) { return { s: e.s + " (paid " + parseD(e.d).toLocaleDateString("en-US", { month: "short", day: "numeric" }) + ")", a: e.a }; })],
+        afterBalItem(cash, ym),
         ["Waiting for a category, so not in Actual yet (pick one below)", sum(G.waitIn) - sum(G.waitOut), G.waitIn.concat(G.waitOut)],
         ["Bought on a credit card (your account pays for it later)", sum(G.card), G.card],
         ["Refunds to a credit card", -sum(G.cardIn), G.cardIn],
@@ -7877,12 +7907,20 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         ["Outside money you confirmed: amounts you typed into Actual that didn’t go through this account (cash, another account, an outside service)", -tSum(tOut), tOut.map(function (t) { return { s: t.n + (t.inc ? " (in)" : " (out)"), a: Math.abs(t.d), unout: t.n }; })],
         ["Typed into Actual and went through this account (already in both, nothing to adjust)", 0, tThru.map(function (t) { return { s: t.n + (t.inc ? " (in)" : " (out)"), a: Math.abs(t.d), unthru: t.n }; }), "", tThru.length ? "keep" : ""],
         [heldName(heldUnknown, ym) || "Being held by your bank and not sent to Monerem yet (your balance is " + money.format(cur) + ", " + money.format(held) + " is on hold)", -heldUnknown, []]
-      ].filter(function (x) { return x[0] && (Math.abs(x[1]) >= 0.005 || x[4] === "keep"); });
+      ].filter(function (x) { return x && x[0] && (Math.abs(x[1]) >= 0.005 || x[4] === "keep"); });
       /* Dec 18, 2026 (David: "fix this once and for all"): the "held by your bank, not sent yet" line is worked out, not read:
          bank balance − available − the pending charges Monerem knows of. When the bank's balance is hours old and charges
          posted since, it invents a hold that isn't there ($196.51 while Net Income and the bank matched to the cent) and the
          same amount then shows as "still not explained". A worked-out line may only stay if it explains a real difference:
          if leaving it out makes the record match the bank (or come closer), it's left out. */
+      /* The transactions that came in after the bank's balance are a fact; whether the bank's number includes them yet isn't
+         known. So they're listed only when they account for the difference exactly, to the cent; otherwise they're left out
+         and the difference shows as not explained yet. */
+      var abIdx = items.findIndex(function (x) { return x && x[5] === "afterBal"; });
+      if (abIdx >= 0) {
+        var sumA = items.reduce(function (t, x) { return t + x[1]; }, 0), restA = Math.abs(avail - net - sumA), restNoA = Math.abs(avail - net - (sumA - items[abIdx][1]));
+        if (!(restA < 0.005 && restNoA >= 0.005)) items.splice(abIdx, 1);
+      }
       var heldIdx = items.findIndex(function (x) { return x.length === 3 && x[2] && x[2].length === 0 && Math.abs(x[1] + heldUnknown) < 0.005 && heldUnknown >= 0.005; });
       /* David, Dec 18, 2026: "Monerem shouldn't assume anything other than what is." A hold the bank never named is a guess,
          so this line is never shown. Only holds the bank itself names (a canceled charge it still holds, matched to the cent)
