@@ -6771,6 +6771,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
             var e = x.e, act = x.act, gone = "canceled by the bank";
             if (act.heldGone) {   // the bank's new charge arrived: it counts the money now, so the stand-in comes back out
               var tw2 = act.heldGone; apply(e, e.a, -1);
+              /* Dec 18, 2026: the new charge IS the money the bank was already holding, so it's already in the bank's number.
+                 Marked so, it's never taken off the balance a second time (Monerem showed $578.70; Chase $808.44). */
+              reconFlags.seen = reconFlags.seen || {}; if (reconFlags.seen[tw2.id] !== 1) { reconFlags.seen[tw2.id] = 1; reconSave(); }
               if (tw2.kind === "ex" && e.cat && nk(tw2.cat) !== nk(e.cat) && tw2.key === e.key) { apply(tw2, tw2.a, -1); tw2.cat = e.cat; apply(tw2, tw2.a, 1); }   // keeps the category it had
               drop[e.id] = e; out.posted.push(tw2.id); return;
             }

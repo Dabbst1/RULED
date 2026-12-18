@@ -8,6 +8,7 @@ export const RULES = {
   missing: "Nothing that really happened is left out of Actual",
   wrongCancel: "Only the bank can cancel a transaction",
   settle: "A pending transaction is replaced by its posted one",
+  pending: "Pending money counts right away: in as income, out as spent",
   cents: "Every amount is exact, to the cent",
   tithe: "Tithe is never counted automatically",
   start: "Each month starts exactly where the last one ended",
@@ -80,6 +81,17 @@ export function checkMember(m) {
     if (!live[t.account_id] || t.status === "void" || t.dup_of || inRec[t.id]) return;
     if (String(t.transacted_at).slice(0, 7) !== ym || now - Date.parse(t.created_at) < 24 * H || byHand(t)) return;
     add("missing", "fail", (t.description || "A transaction") + " " + money(t.amount_cents / 100) + " (" + String(t.transacted_at).slice(0, 10) + ") came from the bank over a day ago but isn't in the record.");
+  });
+
+  // pending: the bank sent it as pending and it's in the record, but it isn't counted (in as income, out as spent)
+  // (a store Monerem doesn't know waits for a category; a savings account is on record only; neither is a break)
+  spend.filter((e) => e.src === "bank" && e.pend && !counted(e) && !e.sv && !e.unsorted && e.kind !== "skip").forEach((e) => {
+    const t = byTx[e.id]; if (!t || t.status !== "pending" || !live[t.account_id]) return;
+    add("pending", "fail", label(e) + " is pending at the bank but isn't counted in Actual yet.");
+  });
+  spend.filter((e) => e.src === "bank" && e.kind === "skip" && e.why !== "canceled by the bank" && !e.sv).forEach((e) => {
+    const t = byTx[e.id]; if (!t || t.status !== "pending" || !live[t.account_id] || !/pending|wait/i.test(e.why || "")) return;
+    add("pending", "fail", label(e) + " is being held back until it posts; pending money counts right away.");
   });
 
   // settle: still pending in Monerem a day after the bank posted it; a held stand-in waiting over a week
