@@ -6787,7 +6787,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
                 if (tw.kind === "ex" || tw.kind === "in") elsewhere.push(Object.assign({}, tw));   // its own count in the bank's month comes back out below
                 var d2 = Math.round((tw.a - e.a) * 100) / 100; if (d2) apply(e, Math.abs(d2), d2 > 0 ? 1 : -1);
                 drop[tw.id] = tw;
-                e.id = tw.id; e.a = tw.a; e.d = tw.d; e.s = tw.s; e.raw = tw.raw; e.pend = false; e.fromPend = oldId;
+                e.id = tw.id; e.a = tw.a; e.d = tw.d; e.s = tw.s; e.raw = tw.raw; e.pend = false; e.postedAt = new Date().toISOString(); e.fromPend = oldId;
                 if (bankKey(e) === e.key) delete e.mv;
                 holdName(e); out.posted.push(e.id); return;
               }
@@ -6798,14 +6798,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
               if (tw.kind === "ex" || tw.kind === "in") apply(tw, tw.a, -1);   // the posted copy was counted on its own: take it back out
               var dd = Math.round((tw.a - e.a) * 100) / 100; if (dd) apply(e, Math.abs(dd), dd > 0 ? 1 : -1);
               drop[tw.id] = tw;
-              e.id = tw.id; e.a = tw.a; e.d = tw.d; e.s = tw.s; e.raw = tw.raw; e.pend = false; e.fromPend = oldId; if (e.kind === "none") { e.kind = tw.kind; e.cat = tw.cat; }
+              e.id = tw.id; e.a = tw.a; e.d = tw.d; e.s = tw.s; e.raw = tw.raw; e.pend = false; e.postedAt = new Date().toISOString(); e.fromPend = oldId; if (e.kind === "none") { e.kind = tw.kind; e.cat = tw.cat; }
               if (e.mv && bankKey(e) === e.key) delete e.mv;   // it posted in the month you chose: nothing left to explain
               holdName(e); out.posted.push(e.id); return;
             }
             if (e.kind === "none") { if (act.v) { e.kind = "skip"; e.why = gone; out.voided.push(e.id); } else e.a = act.na; e.pend = act.v || act.post ? false : e.pend; return; }   // never placed: nothing to fix in Actual
             if (act.v) { apply(e, e.a, -1); e.pend = false; if (e.kind === "in" || e.kind === "ex") { e.wasKind = e.kind; e.wasCat = e.cat; } e.kind = "skip"; e.cat = ""; e.why = gone; out.voided.push(e.id); return; }
             var d = Math.round((act.na - e.a) * 100) / 100; if (d) apply(e, Math.abs(d), d > 0 ? 1 : -1);
-            e.a = act.na; if (act.post) { e.pend = false; holdName(e); out.posted.push(e.id); }
+            e.a = act.na; if (act.post) { e.pend = false; e.postedAt = new Date().toISOString(); holdName(e); out.posted.push(e.id); }
           });
           if (changed) { out.touched.push(k); delete s.doc.__filled; return doSave(s.key, s.doc); }
         });
@@ -6818,6 +6818,46 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       });
     });
     return chain.then(function () { spend = spend.filter(function (e) { return drop[e.id] !== e; }); return out; });
+  }
+  /* Dec 18, 2026: Amazon re-authorizes an order while the first hold is still pending, and Chase's feed lists it twice
+     ($229.74 and $42.79 again at 6:21 AM) though Chase counts it once ($808.44 in its app; Monerem showed $535.91).
+     A pending charge with the exact amount and store of another one still pending on the same account, that came from
+     the bank later (another day, or another sync 30+ minutes after), is that same charge: it's counted once, on the
+     first line, and the second is kept on it as the same charge. If both later post, both are real and both count. */
+  function bankTxStatus(list, id) {
+    var all = ((bankData && bankData.settled) || []).concat((bankData && bankData.review) || [], list || []), st = "";
+    all.forEach(function (t) { if (t && t.id === id) st = t.status || st; }); return st;
+  }
+  function reauthMerge(list) {
+    var all = ((bankData && bankData.settled) || []).concat((bankData && bankData.review) || [], list || []), byId = {};
+    all.forEach(function (t) { if (t && t.id) byId[t.id] = t; });
+    var curKey = monthKeyOf(new Date());
+    var P = spend.filter(function (e) { return e.src === "bank" && e.pend && !e.held && e.dir === "out" && (e.kind === "ex" || e.kind === "none") && e.key === curKey && byId[e.id] && byId[e.id].status === "pending"; });
+    P.sort(function (a, b) { var x = byId[a.id].added || "", y = byId[b.id].added || ""; return x < y ? -1 : x > y ? 1 : 0; });
+    var gone = {}, merges = [];
+    P.forEach(function (e, i) {
+      if (gone[e.id]) return;
+      var nm = nk(cleanStore(e.raw || e.s)).slice(0, 6), ta = byId[e.id];
+      P.slice(i + 1).forEach(function (x) {
+        if (gone[x.id] || (x.acct || "") !== (e.acct || "") || Math.abs(x.a - e.a) > 0.004 || nk(cleanStore(x.raw || x.s)).slice(0, 6) !== nm) return;
+        var tb = byId[x.id], later = (x.d || "") > (e.d || "") || Date.parse(tb.added || 0) - Date.parse(ta.added || 0) >= 30 * 60000;
+        if (!later) return;   // same day, same sync: could be two real purchases, both count
+        gone[x.id] = 1; merges.push({ host: e, dup: x });
+      });
+    });
+    if (!merges.length) return Promise.resolve();
+    var mm = /(\d{4})-(\d{2})$/.exec(curKey);
+    return rcMonthState(+mm[1], +mm[2] - 1).then(function (st) {
+      var changed = false;
+      merges.forEach(function (m) {
+        if (m.dup.kind === "ex" && !entryApply(st, m.dup, m.dup.a, -1)) return;   // its amount comes back out of Actual
+        if (m.dup.kind === "ex") changed = true;
+        m.host.alt = (m.host.alt || []).concat([m.dup.id]);
+        spend = spend.filter(function (e) { return e !== m.dup; });
+      });
+      var save = changed ? (delete st.doc.__filled, doSave(st.key, st.doc)) : Promise.resolve();
+      return save.then(spendSave).then(function () { refreshOpenMonth([curKey]); });
+    });
   }
   /* add new bank transactions to Actual without asking */
   // accounts whose transactions go into your budget automatically (you OK'd them, or they were linked before this check existed)
@@ -6950,7 +6990,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     // pending purchases count right away; when they post (or the bank drops them) settlePending fixes the amount
     var fresh = (list || []).filter(function (t) { return t && t.id && t.status !== "void" && typeof t.amount === "number"; });
     var SV = {};
-    autoBusy = Promise.all([spendLoad(), rcLoad(), acctOkLoad()]).then(function () { SV = savAcctIds(); svWatch(); return savFix(); }).then(function () { return settlePending(list, full); }).then(function (S) {
+    autoBusy = Promise.all([spendLoad(), rcLoad(), acctOkLoad()]).then(function () { SV = savAcctIds(); svWatch(); return savFix(); }).then(function () { return settlePending(list, full); }).then(function (S) { return reauthMerge(list).then(function () { return S; }); }).then(function (S) {
       settled = S;
       // a savings account's transactions never touch the budget: posted ones are kept on record (pending ones wait until they post)
       fresh = fresh.filter(function (t) {
@@ -6962,6 +7002,13 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         svDone.push(t.id); return false;
       });
       fresh = fresh.filter(function (t) { var e = spendFind(t.id); return !e || e.kind === "none"; });
+      fresh = fresh.filter(function (t) {   // the same charge sent again by the bank (a re-authorization): already counted once
+        var host = spend.filter(function (x) { return (x.alt || []).indexOf(t.id) >= 0; })[0]; if (!host) return true;
+        if (t.status !== "posted") return false;
+        var st = bankTxStatus(list, host.id);
+        if (st === "void" || st === "") { host.alt = host.alt.filter(function (x) { return x !== t.id; }).concat([host.id]); host.id = t.id; host.d = iso(txDay(t)); return false; }   // this copy is the one that posted: the line becomes it
+        host.alt = host.alt.filter(function (x) { return x !== t.id; }); return true;   // both posted: two real charges, both count
+      });
       // an account you just linked: its transactions wait for your OK before they touch your budget
       if (acctOk) {
         var reconn = {}; fresh.forEach(function (t) { if (t.dup_of) reconn[t.account] = 1; });   // a reconnected account (same transactions coming back): already yours
@@ -7662,7 +7709,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
           else if (e.kind === "none") (isIn ? G.waitIn : G.waitOut).push(e);
         } else if (e.kind === "ex") G.handOut.push(e); else if (e.kind === "in") G.handIn.push(e);
       });
-      bankRows.forEach(function (e) { var isIn = e.kind === "in" || (e.dir === "in" && e.kind !== "ex"); if (e.src === "bank" && !(e.kind === "skip" && goneByBank(e)) && bankPend(e) && !isIn && !credit[e.acct]) pendOut += e.a; });
+      /* pending as of the bank's balance, not as of now (Dec 18, 2026: five charges, $196.51, posted after Chase's 5:10 AM
+         balance; that balance still held them, but they were checked as posted, leaving $196.51 "held, not sent") */
+      var balAtOf = {}; ((bankData && bankData.accounts) || []).forEach(function (x) { if (x.balance_at) balAtOf[x.id] = Date.parse(x.balance_at); });
+      var pendAtBal = function (e) { return bankPend(e) || (!!e.postedAt && !!balAtOf[e.acct] && Date.parse(e.postedAt) > balAtOf[e.acct] && (!e.d || Date.parse(e.d + "T23:59:59") >= balAtOf[e.acct] - 7 * 864e5)); };
+      bankRows.forEach(function (e) { var isIn = e.kind === "in" || (e.dir === "in" && e.kind !== "ex"); if (e.src === "bank" && !(e.kind === "skip" && goneByBank(e)) && pendAtBal(e) && !isIn && !credit[e.acct]) pendOut += e.a; });
       // counted in another month on purpose (next month's rent paid early, a late bill): the bank and the budget each see it in a different month
       var cashOf = function (e) { return e.src === "bank" && (cashIds[e.acct] || (!e.acct && !Object.keys(credit).length)); };
       var aheadL = bankRows.filter(function (e) { return e.mv && e.key !== key && cashOf(e) && (e.kind === "in" || e.kind === "ex"); });
