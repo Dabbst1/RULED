@@ -7884,11 +7884,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
          same amount then shows as "still not explained". A worked-out line may only stay if it explains a real difference:
          if leaving it out makes the record match the bank (or come closer), it's left out. */
       var heldIdx = items.findIndex(function (x) { return x.length === 3 && x[2] && x[2].length === 0 && Math.abs(x[1] + heldUnknown) < 0.005 && heldUnknown >= 0.005; });
-      if (heldIdx >= 0) {
-        var sumAll = items.reduce(function (t, x) { return t + x[1]; }, 0);
-        var restWith = Math.abs(avail - net - sumAll), restWithout = Math.abs(avail - net - (sumAll - items[heldIdx][1]));
-        if (restWithout + 0.004 < restWith || restWithout < 0.005) { items.splice(heldIdx, 1); heldUnknown = 0; }
-      }
+      /* David, Dec 18, 2026: "Monerem shouldn't assume anything other than what is." A hold the bank never named is a guess,
+         so this line is never shown. Only holds the bank itself names (a canceled charge it still holds, matched to the cent)
+         are listed, by name. Anything else left over shows as exactly what it is: not explained yet. */
+      if (heldIdx >= 0 && !heldName(heldUnknown, ym)) { items.splice(heldIdx, 1); heldUnknown = 0; }
       var explained = items.reduce(function (t, x) { return t + x[1]; }, 0), rest = Math.round((avail - net - explained) * 100) / 100, gap = Math.round((avail - net) * 100) / 100;
       var roomOf = {};
       st.cats.forEach(function (c) {
