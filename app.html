@@ -1087,7 +1087,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 .dupask{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:2px 0 10px;padding:10px 12px;border:1px solid #F5C2A8;border-radius:12px;background:#FFF7ED;color:#7C2D12;font-size:14px}
 .dupask[hidden]{display:none}.dupask p{margin:0}.dupbtns{display:flex;gap:8px;flex-wrap:wrap}.dupask .btn{margin:0;height:36px;padding:0 12px;font-size:13px}
 .recon{margin:12px 0 16px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:#F7FAFF}
-.rhist{margin-top:12px}.rhist summary{cursor:pointer;font-weight:700}.rhist .rrow b small{display:block;font-weight:400;text-align:right}.recon .dh3{margin:0 0 8px}.rtop{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.rhist{margin-top:12px}.rhist summary{cursor:pointer;font-weight:700}.rhist .rrow b small{display:block;font-weight:400;text-align:right}.recon .dh3{margin:0 0 8px}.rtop{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.rtop.rone{grid-template-columns:1fr;margin-bottom:10px}.rquiet{margin:4px 0 0}.rreal{margin-bottom:12px}
 .rtop small{display:block;font-size:12.5px;font-weight:600;color:var(--muted)}.rtop b{font-size:20px;font-variant-numeric:tabular-nums}
 .rtot{display:flex;flex-wrap:wrap;gap:4px 18px;margin:10px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:14px}.rtot>b{flex:1 1 100%}.rtot small{flex:1 1 100%;color:var(--muted)}.rwhy{margin:10px 0;padding:12px 14px;border:1px solid #f3c98b;background:#fff8ec;border-radius:12px}.rwhy h4{margin:0 0 6px}.rwhy p{margin:4px 0;font-size:14px;line-height:1.5}.rwhyrow+.rwhyrow{border-top:1px dashed #f3c98b;margin-top:8px;padding-top:8px}.rfix{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 0}.rfix .btn{width:auto;min-height:38px;padding:6px 14px;font-size:14px}.rfix .linkbtn{width:auto}.rmatch{color:#8a5a00;font-style:normal}.lostform{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:8px 0 0}.lostform[hidden]{display:none}.lostform p{flex:1 1 100%}.lostform select{height:40px;border:1px solid var(--line,#D6E3F8);border-radius:10px;padding:0 10px;font:inherit;font-weight:400;background:#fff;width:100%}.lostform label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;flex:1 1 140px;min-width:0}.lostform input{height:40px;border:1px solid var(--line,#D6E3F8);border-radius:10px;padding:0 10px;font:inherit;font-weight:400;background:#fff;width:100%;box-sizing:border-box}.lostform .btn{width:auto;min-height:40px;padding:6px 16px;font-size:14px}:root[data-theme="dark"] .lostform input{border-color:#2B3A5A;background:#121B2E;color:inherit}.rhow summary{cursor:pointer;font-weight:600;color:var(--blue);margin:6px 0}.rlist{margin-top:10px;border-top:1px solid var(--line)}
 .rrow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:8px 0;border-bottom:1px solid #E4ECFA;font-size:14px}
@@ -6116,11 +6116,12 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         var b = a.balance || {}, bal = b.kind === "credit" ? (b.owed !== null && b.owed !== undefined ? money.format(b.owed) + " owed" : "—") : (b.current !== null && b.current !== undefined ? money.format(b.current) : "—");
         var nCash = A.filter(isCashChk).length, av = b.kind === "cash" ? availNow(a, nCash) : null;
         if (av) bal = money.format(av.v);   // what your bank's app shows as available: pending money already counted as spent
+        var hideBal = !!av && !isSavAcct(a);   // Dec 18, 2026: checking accounts in the budget show Monerem's record (in Check against my bank), not the bank's number
         var sub = av ? "available" : "", nAfter = b.kind === "cash" ? afterBal(a).length : 0;
         if (sub && nAfter) sub += " · " + nAfter + (nAfter === 1 ? " transaction" : " transactions") + " since";
         var errs = b.tx_err || b.bal_err ? '<br><span class="bdead">' + esc(a.institution || "Your bank") + " didn’t take the last check: " + esc(b.tx_err || b.bal_err) + "</span>" : "";
         return '<div class="bacct"><div><b>' + esc(a.name || "Account") + (a.last4 ? " ••" + esc(a.last4) : "") + "</b><small>" + esc(a.institution || "") + (a.subcategory ? " · " + esc(String(a.subcategory).replace(/_/g, " ")) : "") + (isSavAcct(a) ? " · counted in your Savings tab, not your budget" : "") + (a.category === "credit" ? " · on your Debt tab" : "") + (a.status && a.status !== "active" ? ' · <span class="bdead">' + (a.status === "inactive" ? "not sharing — sign in again" : esc(a.status)) + "</span>" : "") + "</small></div>" +
-          '<div class="bbal"><b>' + bal + "</b><small>" + (sub ? sub + " · " : "") + (bankData && bankData.refreshing ? "checking with " + esc(a.institution || "your bank") + "…" : (a.balance_at ? "as of " + new Date(a.balance_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "") + (a.balance && a.balance.tx_at ? '<br><span class="btxat">transactions checked ' + new Date(a.balance.tx_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + "</span>" : "")) + errs + "</small></div>" +
+          '<div class="bbal">' + (hideBal ? "" : "<b>" + bal + "</b>") + "<small>" + (hideBal ? "" : sub ? sub + " · " : "") + (bankData && bankData.refreshing ? "checking with " + esc(a.institution || "your bank") + "…" : (a.balance_at && !hideBal ? "as of " + new Date(a.balance_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "") + (a.balance && a.balance.tx_at ? '<br><span class="btxat">transactions checked ' + new Date(a.balance.tx_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + "</span>" : "")) + errs + "</small></div>" +
           '<span class="bbtns">' + (a.status === "inactive" ? '<button type="button" class="sm brelink" data-bank="relink" data-id="' + esc(a.id) + '"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "Reconnect") + "</button> " : "") +
           '<button type="button" class="sm" data-bank="unlink" data-id="' + esc(a.id) + '" data-name="' + esc((a.name || "this account") + (a.last4 ? " ••" + a.last4 : "")) + '">Unlink</button></span></div>';
       }).join("") + "</div>";
@@ -7589,7 +7590,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (!R) return R; R.stale = null;
       if (!balStale() || R.start === null) return R;
       return niGap(R).then(function (g) {
-        if (Math.abs(g.gap) >= 0.005 && balStale()) { R.stale = balStale(); balStaleWait(); }
+        if (Math.abs(realGap(R, g)) >= 0.005 && balStale()) { R.stale = balStale(); balStaleWait(); }   // only ask the bank again when what came in since doesn't explain it
         return R;
       }).catch(function () { return R; });
     });
@@ -7937,7 +7938,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         var pl = c.addrs.reduce(function (t, a) { return t + (typeof st.doc[a] === "number" ? st.doc[a] : 0); }, 0), ac = c.addrs.reduce(function (t, a) { return t + (typeof st.doc["a:" + a] === "number" ? st.doc["a:" + a] : 0); }, 0);
         roomOf[c.name] = Math.round((pl - ac) * 100) / 100;
       });
-      var Rr = { waitL: sinceL.filter(function (x) { return x.w; }), sinceL: sinceL, sinceSum: sinceSum, bankSays: bankSays, roomOf: roomOf, cats: st.cats, incs: ents.income.filter(function (e) { return hid.indexOf(e.row) < 0; }), bankStart: bankStart, autoStart: autoStart, fresh: fresh, tot: tot, acts: acts, carried: carried, avail: avail, cur: cur, held: held, heldUnknown: heldUnknown, pendOut: pendOut, net: net, start: start, items: items, rest: rest, gap: gap, typedList: typedList, tAsk: tAsk, rows: rows, mon: mon, ym: ym, multi: cash.length > 1 };
+      var Rr = { balAt: cash.map(function (a) { return a.balance_at; }).filter(Boolean).sort()[0] || null, afterV: afterBalItem(cash, ym)[1], waitL: sinceL.filter(function (x) { return x.w; }), sinceL: sinceL, sinceSum: sinceSum, bankSays: bankSays, roomOf: roomOf, cats: st.cats, incs: ents.income.filter(function (e) { return hid.indexOf(e.row) < 0; }), bankStart: bankStart, autoStart: autoStart, fresh: fresh, tot: tot, acts: acts, carried: carried, avail: avail, cur: cur, held: held, heldUnknown: heldUnknown, pendOut: pendOut, net: net, start: start, items: items, rest: rest, gap: gap, typedList: typedList, tAsk: tAsk, rows: rows, mon: mon, ym: ym, multi: cash.length > 1 };
       reconLog(Rr); return Rr;
     });
   }
@@ -8168,9 +8169,32 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       });
     }).catch(function () {});
   }
+  /* David, Dec 18, 2026: "So could the banks number be hidden and you just see what Monerem has? Then run reconciliation
+     that way?" The bank's balance is never shown on its own. Monerem's record (what should be in your bank, from your income
+     and expenses) is the number you see. Each balance the bank sends is checked against it quietly, counting only the
+     transactions that balance can include (anything that came in after it is left out of the comparison). Only a real
+     difference, with a balance that's up to date, opens the full check with the bank's number and where the difference is. */
+  function realGap(R, g) { return r2c(g.gap + (R.afterV || 0)); }
+  function reconQuiet(R, g) {
+    var t = R.balAt ? new Date(R.balAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+    var ok = Math.abs(realGap(R, g)) < 0.005;
+    return '<h3 class="dh3">Check against my bank</h3><div class="rtop rone"><div><small>Should be in your bank, by Monerem’s record</small><b>' + money.format(g.ni) + "</b></div></div>" +
+      (ok ? '<div class="nichk ok"><b>&#10003; Matches your bank.</b><span>Checked against your bank’s balance' + (t ? " from " + t : "") + ". Every transaction since is already counted.</span></div>"
+          : '<p class="sub rquiet">Monerem checks this against your bank each time your bank sends a new balance. You’ll only see a notice here if something doesn’t match.</p>');
+  }
   function reconFill() {
     var box = $("recon"); if (!box) return;
     reconCalc().then(function (R) {
+      if (!R || R.start === null || !niOn()) return reconShow(R);
+      return niGap(R).then(function (g) {
+        if (Math.abs(realGap(R, g)) >= 0.005 && !R.stale) return reconShow(R, true);   // a real difference, with an up-to-date balance
+        if ($("recon")) $("recon").innerHTML = reconQuiet(R, g);
+      }).catch(function () { reconShow(R); });
+    }).catch(function () { box.innerHTML = ""; });
+  }
+  function reconShow(R, real) {
+    var box = $("recon"); if (!box) return;
+    Promise.resolve(R).then(function (R) {
       if (!R) { box.innerHTML = ""; return; }
       if (R.stale) { box.innerHTML = '<h3 class="dh3">Check against my bank</h3>' + staleHtml(R); return; }
       var avail = R.avail, net = R.net, items = R.items, rest = R.rest, gap = R.gap, typedList = R.typedList, rows = R.rows, mon = R.mon, start = R.start;
@@ -8181,7 +8205,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       /* Monerem records what IS: what your bank shows, and how every dollar of it is accounted for. No "should be". */
       var ok = Math.abs(rest) < 0.005, record = Math.round((avail - rest) * 100) / 100;
       var sinceNote = "";   // the available number is shown exactly; no explanation needed
-      var h = '<h3 class="dh3">Check against my bank</h3><div class="rtop"><div><small>Your bank, available</small><b>' + money.format(avail) + "</b></div><div><small>Monerem’s record adds up to</small><b>" + money.format(record) + "</b></div><div><small>Not accounted for</small><b>" + (ok ? '<span class="stgood">None ✓</span>' : money.format(Math.abs(rest))) + "</b></div></div>";
+      var h = (real ? '<div class="nichk bad rreal"><b>Your bank’s balance doesn’t match Monerem’s record.</b><span>Your bank sent a new balance and it doesn’t line up with your transactions. Here’s where the difference is.</span></div>' : "") + '<h3 class="dh3">Check against my bank</h3><div class="rtop"><div><small>Your bank, available</small><b>' + money.format(avail) + "</b></div><div><small>Monerem’s record adds up to</small><b>" + money.format(record) + "</b></div><div><small>Not accounted for</small><b>" + (ok ? '<span class="stgood">None ✓</span>' : money.format(Math.abs(rest))) + "</b></div></div>";
       h += sinceNote + '<div id="niBox"></div>';   // Net Income vs. your bank: filled right after, with every dollar of any difference named
       h += ok ? '<p class="rok">&#10003; Every dollar in your bank is accounted for.</p>' : "";
       if (!ok) h += reconWhyHtml(R);   // name the exact transaction or change behind the difference
@@ -12833,10 +12857,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function fillNeedsWarn() {
     var n = new Date();
-    var niP = niOn() && bankData && (bankData.accounts || []).length ? reconCalc().then(function (R) { return R && R.start !== null && !R.stale ? niGap(R).then(function (g) { g.avail = R.avail; return g; }) : null; }).catch(function () { return null; }) : Promise.resolve(null);
+    var niP = niOn() && bankData && (bankData.accounts || []).length ? reconCalc().then(function (R) { return R && R.start !== null && !R.stale ? niGap(R).then(function (g) { g.avail = R.avail; g.R = R; return g; }) : null; }).catch(function () { return null; }) : Promise.resolve(null);
     Promise.all([monthWarnings(n.getFullYear(), n.getMonth()), niP]).then(function (A) {
       var W = A[0], g = A[1];
-      if (g && Math.abs(g.gap) >= 0.005) nyBase = nyBase.filter(function (x) { return !x.ni; }).concat([Object.assign(nyItem("bad", "Net Income is " + money.format(Math.abs(g.gap)) + " off from your bank", "Your budget says " + money.format(g.ni) + "; your bank has " + money.format(g.avail) + ".", '<button type="button" class="linkbtn" data-gotool="bank">Find it</button>'), { ni: 1 })]);
+      if (g && Math.abs(realGap(g.R, g)) >= 0.005) nyBase = nyBase.filter(function (x) { return !x.ni; }).concat([Object.assign(nyItem("bad", "Net Income is " + money.format(Math.abs(g.gap)) + " off from your bank", "Your budget says " + money.format(g.ni) + "; your bank has " + money.format(g.avail) + ".", '<button type="button" class="linkbtn" data-gotool="bank">Find it</button>'), { ni: 1 })]);
       var box = $("needsYou"); if (homeLite()) W = W.filter(function (w) { return w.k === "wover" || Math.abs(w.plan - w.act) >= 0.005; });   // exactly on plan isn't a problem
       if (!box || (!W.length && !(g && Math.abs(g.gap) >= 0.005))) return;
       var add = W.slice(0, 4).map(function (w) { return nyItem(w.k === "wover" ? "bad" : "warn", warnLine(w), "", '<button type="button" class="linkbtn" data-go="monthly-budget" data-act="1">See it</button>'); });
