@@ -7266,10 +7266,15 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         if (!d || !(d.accounts || []).length || d.addon === false) { noBank = true; quietBusy = false; if (d && d.addon === false && (d.accounts || []).length) { bankData = d; } return; }
         noBank = false;
         var deadWas = deadAccts(bankData && bankData.accounts).length;
+        /* Dec 18, 2026: a fresh balance from the background check redraws the Bank page's account rows too, not just the
+           "Check against my bank" box, so the two always show the same Chase number. Only when a balance or its time changed. */
+        var acctSig = function (x) { return JSON.stringify(((x && x.accounts) || []).map(function (a) { return [a.id, a.balance_at, a.balance && a.balance.available, a.balance && a.balance.current]; })); };
+        var balMoved = acctSig(bankData) !== acctSig(d);
         bankData = d; orphanSweep();
         if (deadAccts(d.accounts).length !== deadWas && tool && tool.type === "home") openTool();   // show (or clear) the "sign in again" warning
         var sg = sig(d), go = inBankQ(function () { return (sg !== last ? autoImport(d.review, true).catch(function () {}) : Promise.resolve()).then(holdRelease).then(countWaiting).then(keepInSync); }); last = sg;
         return go.then(function () {
+          if (balMoved && tool && tool.id === "bank" && !$("bankView").hidden) renderBank();
           if (d.refreshing && ++tries < 10) setTimeout(function () { pull("sync"); }, 6000);   // the bank is still sending; check again shortly
           else quietBusy = false;
         });
