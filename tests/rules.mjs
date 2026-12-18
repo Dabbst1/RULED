@@ -1,0 +1,92 @@
+// Monerem rules check: runs before anything goes live (GitHub: push to "staging" → this passes → main, the live site).
+// Run it yourself with:  node tests/rules.mjs
+// Uses made-up data only (this repo is public): never put a real member's transactions in here.
+import fs from "node:fs";
+import vm from "node:vm";
+import { execSync } from "node:child_process";
+import { checkMember } from "../supabase/functions/rules/core.js";
+
+const root = new URL("..", import.meta.url).pathname;
+let fails = 0, passes = 0;
+const ok = (name) => { passes++; console.log("  ✓ " + name); };
+const bad = (name, why) => { fails++; console.log("  ✗ " + name + "\n      " + why); };
+const test = (name, fn) => { try { const r = fn(); if (r === true || r === undefined) ok(name); else bad(name, String(r)); } catch (e) { bad(name, e.message); } };
+
+/* 1. The site's code loads: every script in every page parses */
+console.log("\nCode loads");
+for (const f of fs.readdirSync(root).filter((f) => f.endsWith(".html"))) {
+  const html = fs.readFileSync(root + f, "utf8");
+  const blocks = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).filter((s) => s.trim() && !/^\s*\{/.test(s));
+  test(f + " scripts parse", () => { blocks.forEach((b, i) => { try { new vm.Script(b); } catch (e) { throw new Error("script " + (i + 1) + ": " + e.message); } }); });
+}
+for (const f of fs.readdirSync(root).filter((f) => f.endsWith(".js") && !/supabase-\d/.test(f))) {
+  test(f + " parses", () => { new vm.Script(fs.readFileSync(root + f, "utf8")); });
+}
+
+/* 2. Phones get every change: when the site changes, the app's offline copy (sw.js) gets a new version */
+console.log("\nPhones get the update");
+test("sw.js version changes with the site", () => {
+  let base = process.env.RULES_BASE || "";
+  if (!base) { try { base = execSync("git rev-parse --verify -q origin/main", { cwd: root }).toString().trim(); } catch { return true; } }
+  const changed = execSync("git diff --name-only " + base + " HEAD", { cwd: root }).toString().split("\n").filter(Boolean);
+  const site = changed.filter((f) => !f.startsWith("supabase/") && !f.startsWith("tests/") && !f.startsWith(".github/") && !f.endsWith(".sql") && f !== "sw.js" && !f.startsWith("social/"));
+  if (!site.length) return true;
+  const ver = (src) => (/VERSION\s*=\s*"([^"]+)"/.exec(src) || [])[1];
+  let before = ""; try { before = ver(execSync("git show " + base + ":sw.js", { cwd: root }).toString()); } catch { return true; }
+  const now = ver(fs.readFileSync(root + "sw.js", "utf8"));
+  return now !== before || "changed " + site.join(", ") + " but sw.js is still " + now + " (phones would keep the old copy)";
+});
+
+/* 3. Pending → posted / canceled is decided only by the bank (the app's own pendAct, run as is) */
+console.log("\nOnly the bank decides");
+const app = fs.readFileSync(root + "app.html", "utf8");
+function grab(name) {
+  const i = app.indexOf("function " + name + "("); if (i < 0) throw new Error(name + " not found in app.html");
+  let d = 0, j = app.indexOf("{", i);
+  for (let k = j; k < app.length; k++) { if (app[k] === "{") d++; else if (app[k] === "}" && --d === 0) return app.slice(i, k + 1); }
+  throw new Error(name + " has no end");
+}
+const ctx = vm.createContext({}); vm.runInContext(grab("parseD") + "\n" + grab("pendAct"), ctx);
+const pendAct = ctx.pendAct, e0 = { a: 47.3, d: "2026-12-16" }, now0 = Date.parse("2026-12-18T12:00:00Z");
+test("posted under the same ID: posted at the bank's amount", () => { const r = pendAct(e0, { status: "posted", amount: -47.5 }, null, false, true, true, now0); return r && r.post === true && r.na === 47.5 || JSON.stringify(r); });
+test("still pending: stays pending (no guessing)", () => pendAct(e0, { status: "pending", amount: -47.3 }, null, false, true, true, now0) === null);
+test("canceled by the bank: canceled", () => { const r = pendAct(e0, { status: "void" }, null, false, true, true, now0); return r && r.v === true || JSON.stringify(r); });
+test("canceled but its posted copy is here: one line, never canceled", () => { const tw = { id: "x" }; const r = pendAct(e0, { status: "void" }, tw, false, true, true, now0); return r && r.twin === tw || JSON.stringify(r); });
+test("bank has no record, only 2 days: never canceled on a guess", () => pendAct(e0, undefined, null, false, true, true, now0) === null);
+test("bank has no record and no full status list: never canceled", () => pendAct({ a: 5, d: "2026-11-01" }, undefined, null, false, true, false, now0) === null);
+
+/* 4. The data rules catch every break we've had (made-up copies of each), and pass a clean record */
+console.log("\nThe rules catch real breaks");
+const NOW = Date.parse("2026-12-18T15:00:00Z"), A = "acct_chk";
+const tx = (id, c, st, d, extra) => Object.assign({ id, account_id: A, amount_cents: c, description: "STORE " + id, status: st, transacted_at: d + "T12:00:00Z", created_at: d + "T13:00:00Z" }, extra || {});
+const line = (id, a, d, extra) => Object.assign({ id, a, d, s: "Store " + id, raw: "STORE " + id, src: "bank", acct: A, dir: "out", kind: "ex", cat: "Gifts", pend: false }, extra || {});
+const base = () => ({
+  now: NOW, accounts: [{ id: A, status: "active" }],
+  tx: [tx("t1", -2500, "posted", "2026-12-10"), tx("t2", -4730, "pending", "2026-12-16")],
+  spend: [line("t1", 25, "2026-12-10"), line("t2", 47.3, "2026-12-16", { pend: true })],
+  recon: { __flags: { lock: { "2026-12": 828.56 } }, __hist: [{ m: "2026-12", t: "2026-12-18T10:00:00Z", off: 0 }] },
+  carry: { __c2: { "2026-12": 828.56 } },
+});
+const rulesOf = (m) => checkMember(m).filter((x) => x.level === "fail" || x.rule === "start").map((x) => x.rule);
+const expect = (name, mutate, rule) => test(name, () => { const m = base(); mutate(m); const got = rulesOf(m); return got.includes(rule) || "expected the '" + rule + "' rule to catch it; got [" + got.join(", ") + "]"; });
+test("a clean record passes every rule", () => { const r = checkMember(base()); return !r.length || r.map((x) => x.rule + ": " + x.msg).join("; "); });
+expect("Dec 17: Dec 1 figure locked $99.51 off where November ended", (m) => { m.recon.__flags.lock["2026-12"] = 928.07; }, "start");
+expect("Dec 17: bank check off and never explained", (m) => { m.recon.__hist.push({ m: "2026-12", t: "2026-12-18T03:00:00Z", off: 99.51 }); }, "check");
+expect("Dec 18: Amazon charge the bank still held, left out of Actual", (m) => { m.tx.push(tx("t3", -22974, "pending", "2026-12-16")); }, "missing");
+expect("held stand-in not taken out when the bank's new charge came in", (m) => {
+  m.spend.push(line("old", 229.74, "2026-12-16", { held: 1, pend: true, s: "Amazon", raw: "AMAZON MKTPLACE" }), line("new", 229.74, "2026-12-18", { pend: true, s: "Amazon", raw: "AMAZON MKTPLACE" }));
+  m.tx.push(tx("old", -22974, "void", "2026-12-16"), tx("new", -22974, "pending", "2026-12-18"));
+}, "once");
+expect("a canceled charge still counted in Actual", (m) => { m.tx[1].status = "void"; }, "real");
+expect("a charge marked canceled that the bank posted", (m) => { m.spend[1] = line("t2", 47.3, "2026-12-16", { kind: "skip", cat: "", why: "canceled by the bank" }); m.tx[1].status = "posted"; }, "wrongCancel");
+expect("pending and posted copies both counted", (m) => { m.spend.push(line("t2p", 47.3, "2026-12-17", { fromPend: "t2" })); m.tx.push(tx("t2p", -4730, "posted", "2026-12-17")); }, "once");
+expect("an amount off by cents", (m) => { m.spend[0].a = 25.0 + 0.4; }, "cents");
+expect("tithe counted automatically", (m) => { m.spend.push(line("k1", 50, "2026-12-13", { cat: "Tithe", auto: true, off: false })); m.tx.push(tx("k1", -5000, "posted", "2026-12-13")); }, "tithe");
+test("a hand-logged line stands for its bank transaction (not 'missing')", () => { const m = base(); m.spend.push(line("hand1", 33.68, "2026-12-08", { src: "hand" })); m.tx.push(tx("hb", -3368, "posted", "2026-12-07")); return !rulesOf(m).includes("missing") || "flagged a hand-logged charge as missing"; });
+test("an account the member hasn't OK'd for automatic adding waits for review (not 'missing')", () => { const m = base(); m.autoAccounts = []; m.tx.push(tx("w1", -1200, "posted", "2026-12-12")); return !rulesOf(m).includes("missing") || "flagged a transaction waiting for review"; });
+test("a held stand-in (bank still holds it) is not 'didn't happen'", () => { const m = base(); m.spend.push(line("h1", 229.74, "2026-12-16", { held: 1, pend: true })); m.tx.push(tx("h1", -22974, "void", "2026-12-16")); return !rulesOf(m).includes("real") || "flagged the held stand-in"; });
+test("a closed month's break is reported to watch, never 'fix'", () => { const m = base(); m.spend.push(line("n1", 44.71, "2026-11-15")); m.tx.push(tx("n1", -4471, "void", "2026-11-15")); const r = checkMember(m).filter((x) => x.rule === "real"); return r.length === 1 && r[0].level === "warn" || JSON.stringify(r); });
+
+console.log("\n" + passes + " passed, " + fails + " failed");
+if (fails) { console.log("\nNot going live: fix what failed above."); process.exit(1); }
+console.log("All rules hold. OK to go live.");

@@ -1,0 +1,32 @@
+# Monerem goes live only when every rule holds.
+# Changes are pushed to the "staging" branch. This runs tests/rules.mjs on them; if everything passes, the same commit
+# is moved to "main", which is what monerem.com serves. If anything fails, main (the live site) is left untouched.
+name: Rules check, then go live
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: go-live
+  cancel-in-progress: false
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check every rule
+        run: RULES_BASE=origin/main node tests/rules.mjs
+      - name: Go live (move this commit to main)
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor origin/main HEAD; then
+            echo "main has changes that aren't in staging. Bring them into staging first, then push again."; exit 1
+          fi
+          git push origin HEAD:main
