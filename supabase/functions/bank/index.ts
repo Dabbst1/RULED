@@ -51,6 +51,18 @@ const MAX_ACCOUNTS_BETA = 1;        // gift-code beta testers (no paid bank plan
    is asked of the bank. */
 const CATCHUP_GAP_MIN = 60, CATCHUP_MAX_PER_DAY = 2, CATCHUP_MAX_PER_MONTH = 6;
 const MEMBER_BANKS_PER_MONTH = 2, MEMBER_BAL_PER_MONTH = 36;
+/* EXTRA ACCOUNTS (Dec 18, 2026): Monerem + Bank members can pay $2/month per extra linked account (members.extra_accounts,
+   up to 4: 6 accounts at most). Each extra adds one more bank a month (30c) and 6 more balance checks (60c) to the cap, so
+   it costs at most 90c against its $2. Gift-code beta testers never get extras.
+   Cards (and other credit accounts) get a fresh balance once a WEEK, not daily: their balance owed already moves with every
+   purchase and payment from their transactions. Checking and savings stay daily. */
+const MAX_EXTRA = 4, EXTRA_BAL = 6, WEEK_MS = 7 * 24 * 3600000;
+async function extrasFor(userId: string) {
+  const { data } = await admin.from("members").select("plan,extra_accounts").eq("user_id", userId).maybeSingle();
+  return data?.plan === "plus" ? Math.max(0, Math.min(MAX_EXTRA, Number(data?.extra_accounts) || 0)) : 0;
+}
+const balCap = (extra: number) => MEMBER_BAL_PER_MONTH + EXTRA_BAL * extra;
+const bankCap = (extra: number) => MEMBER_BANKS_PER_MONTH + extra;
 const ADMINS = (Deno.env.get("ADMIN_EMAILS") || "").split(",").map((s) => s.trim().toLowerCase().replace(/^["']|["']$/g, "")).filter(Boolean);
 function dayKey(tzMin: number, at = Date.now()) {
   return new Date(at + tzMin * 60000 - 5 * 3600000).toISOString().slice(0, 10);
@@ -68,10 +80,10 @@ type Any = any;
 const monthKey = () => new Date().toISOString().slice(0, 7);
 // how much of the month's 36 balance checks may be used by today, so they last the whole month
 // (+4 head start, so both accounts get their first checks and an early deposit check fits in the first days)
-function pacedLimit() {
+function pacedLimit(cap = MEMBER_BAL_PER_MONTH) {
   const n = new Date();
   const days = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 0)).getUTCDate();
-  return Math.min(MEMBER_BAL_PER_MONTH, Math.ceil(MEMBER_BAL_PER_MONTH * n.getUTCDate() / days) + 4);
+  return Math.min(cap, Math.ceil(cap * n.getUTCDate() / days) + 4);
 }
 // count one balance check against the member's monthly allowance; false = don't ask the bank
 async function takeBalance(userId: string, limit: number) {
@@ -86,7 +98,7 @@ async function activeBanks(userId: string) {
 }
 // record a bank against the member's month; false = it would be a 3rd different bank this month
 async function addBank(userId: string, institution: string) {
-  const { data, error } = await admin.rpc("bank_add_bank", { p_user: userId, p_month: monthKey(), p_inst: institution, p_active: await activeBanks(userId), p_max: MEMBER_BANKS_PER_MONTH });
+  const { data, error } = await admin.rpc("bank_add_bank", { p_user: userId, p_month: monthKey(), p_inst: institution, p_active: await activeBanks(userId), p_max: bankCap(await extrasFor(userId)) });
   if (error) { console.error("bank_add_bank", error.message); return false; }
   return data === true;
 }
@@ -158,6 +170,7 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
   const { data: rows } = await admin.from("bank_accounts").select("id,tx_cursor,balance,balance_at,status").eq("user_id", userId)
     .order("balance_at", { ascending: true, nullsFirst: true });
   let loading = false, refreshing = false;
+  const extraN = await extrasFor(userId), CAP = balCap(extraN);
   const cutoff = new Date(); cutoff.setDate(1); cutoff.setMonth(cutoff.getMonth() - 1); cutoff.setHours(0, 0, 0, 0);   // start of last month
   for (const row of rows || []) {
     if (row.status === "disconnected") continue;
@@ -234,13 +247,14 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
     if (br?.status === "pending") refreshing = true;
     const day = dayKey(tzMin), month = day.slice(0, 7);
     const triedMs = Math.max(br?.last_attempted_at ? br.last_attempted_at * 1000 : 0, upd.balance.bal_try_at ? Date.parse(upd.balance.bal_try_at) : 0);
-    const due = !triedMs || dayKey(tzMin, triedMs) !== day;   // no fresh balance yet today (the member's own day)
+    const isCard = upd.balance.kind === "credit";
+    const due = !triedMs || (isCard ? Date.now() - triedMs >= WEEK_MS : dayKey(tzMin, triedMs) !== day);   // checking daily, cards weekly
     const extra = prev.bal_extra && prev.bal_extra.day === day ? Number(prev.bal_extra.n) || 0 : 0;
     const extraM = prev.bal_extra_m && prev.bal_extra_m.m === month ? Number(prev.bal_extra_m.n) || 0 : 0;
     const wantExtra = verify === true || !!upd.balance.bal_drift;
     const catchUp = !due && wantExtra && Date.now() - triedMs >= CATCHUP_GAP_MIN * 60000 && extra < CATCHUP_MAX_PER_DAY && extraM < CATCHUP_MAX_PER_MONTH;
     if (br?.status === "pending") { /* already asked */ }
-    else if (acct.status === "active" && (due || catchUp) && await takeBalance(userId, due ? pacedLimit() : MEMBER_BAL_PER_MONTH)) {
+    else if (acct.status === "active" && (due || catchUp) && await takeBalance(userId, due ? pacedLimit(CAP) : CAP)) {
       upd.balance.bal_day = day;   // marked even if the bank refuses, so a refusal never turns into repeated asks
       if (!due) { upd.balance.bal_extra = { day, n: extra + 1 }; upd.balance.bal_extra_m = { m: month, n: extraM + 1 }; }
       else if (prev.bal_extra && prev.bal_extra.day !== day) delete upd.balance.bal_extra;
@@ -333,14 +347,16 @@ Deno.serve(async (req) => {
     const on = m && (m.status === "active" || m.status === "trialing") && (!m.current_period_end || new Date(m.current_period_end) > new Date());
     if (!on) return json({ error: "membership_inactive" }, 403);
     // Bank linking: on the Plus ($14/month) plan, with a gift code, and for admins
-    const { data: bm } = await admin.from("members").select("plan,bank_status,bank_period_end,stripe_customer_id").eq("user_id", user.id).maybeSingle();
+    const { data: bm } = await admin.from("members").select("plan,bank_status,bank_period_end,stripe_customer_id,extra_accounts").eq("user_id", user.id).maybeSingle();
     const gift = !!bm && (bm.bank_status === "active" || bm.bank_status === "trialing") && (!bm.bank_period_end || new Date(bm.bank_period_end) > new Date());
     const isAdmin = ADMINS.includes(String(user.email || "").toLowerCase()), paidBank = bm?.plan === "plus" || bm?.plan === "annual";
     const addon = isAdmin || gift || paidBank;
-    const maxAccts = gift && !isAdmin && !paidBank ? MAX_ACCOUNTS_BETA : MAX_ACCOUNTS;   // beta testers on a gift: 1; everyone else: 2
+    // beta testers on a gift: 1, never extras; Monerem + Bank: 2 plus any extras they pay $2/month for
+    const extra = bm?.plan === "plus" ? Math.max(0, Math.min(MAX_EXTRA, Number(bm?.extra_accounts) || 0)) : 0;
+    const maxAccts = gift && !isAdmin && !paidBank ? MAX_ACCOUNTS_BETA : MAX_ACCOUNTS + extra;
     // which plan the app should offer: "plus" (switch $9 -> $14) when they pay monthly, otherwise "choose"
     const offer = addon ? null : (bm?.plan === "monthly" && bm?.stripe_customer_id ? "plus" : "choose");
-    const reply = (b: Any, status = 200) => json({ ...b, addon, plan: bm?.plan || null, offer }, status);
+    const reply = (b: Any, status = 200) => json({ ...b, addon, plan: bm?.plan || null, offer, maxAccts, extra, canAddExtra: bm?.plan === "plus" && extra < MAX_EXTRA }, status);
 
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || "");
@@ -349,12 +365,12 @@ Deno.serve(async (req) => {
     if ((action === "session" || action === "relink" || action === "save") && !addon) return reply({ error: "bank_addon_needed" }, 402);
     if (action === "session") {
       const { count } = await admin.from("bank_accounts").select("id", { count: "exact", head: true }).eq("user_id", user.id).neq("status", "disconnected");
-      if ((count || 0) >= maxAccts) return json({ error: "too_many_accounts", max: maxAccts }, 409);
+      if ((count || 0) >= maxAccts) return json({ error: "too_many_accounts", max: maxAccts, canAddExtra: bm?.plan === "plus" && extra < MAX_EXTRA }, 409);
       const customer = await customerFor(user);
       /* No balance prefetch: the first balance is asked for (and counted) after the member's accounts are saved.
          Transactions are prefetched only while the member has room for another bank this month; otherwise nothing is
          pulled until save confirms it's a bank they already have (a 3rd different bank is turned away unbilled). */
-      const room = (await banksThisMonth(user.id)).length < MEMBER_BANKS_PER_MONTH;
+      const room = (await banksThisMonth(user.id)).length < bankCap(extra);
       const s = await stripe.financialConnections.sessions.create({
         account_holder: { type: "customer", customer },
         permissions: ["balances", "transactions"],
@@ -402,7 +418,7 @@ Deno.serve(async (req) => {
       for (const inst of insts) {
         if (!(await addBank(user.id, inst))) {
           for (const a of [...accounts, ...dropped]) { if (!(have || []).some((h: Any) => h.id === a.id)) { try { await stripe.financialConnections.accounts.disconnect(a.id); } catch { /* already off */ } } }
-          return reply({ error: "bank_month_limit", max_banks: MEMBER_BANKS_PER_MONTH }, 409);
+          return reply({ error: "bank_month_limit", max_banks: bankCap(extra) }, 409);
         }
       }
       for (const a of dropped) { try { await stripe.financialConnections.accounts.disconnect(a.id); } catch { /* already off */ } }   // never billed for
@@ -411,7 +427,7 @@ Deno.serve(async (req) => {
         const c0 = cleanAccount(a);
         try { await stripe.financialConnections.accounts.subscribe(a.id, { features: ["transactions"] }); } catch { /* prefetch already started */ }
         // the first balance, counted against the member's 36 a month (not paced: they just linked it)
-        if (a.status === "active" && await takeBalance(user.id, MEMBER_BAL_PER_MONTH)) {
+        if (a.status === "active" && await takeBalance(user.id, balCap(extra))) {
           (c0.balance as Any).bal_day = dayKey(tzS);
           try {
             await stripe.financialConnections.accounts.refresh(a.id, { features: ["balance"] });

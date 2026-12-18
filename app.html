@@ -199,6 +199,7 @@ td.lab input.nm:hover{border-color:var(--rule)} td.lab input.nm:focus{border-col
 .step.done .tick{background:var(--blue)}.step.done .st{text-decoration:line-through;color:var(--muted)}
 .step .st{flex:1}.step .st span{display:block;font-size:13px;color:var(--muted);text-decoration:none}
 #login .linkbtn,#inactive .linkbtn{background:none;border:0;color:var(--blue);font:600 14px/1.2 inherit;cursor:pointer;text-decoration:underline;padding:0}
+.bextra{margin:2px 0 10px;font-size:13px}.bextra .bxrm{border:0;background:none;padding:0;color:var(--blue);font:inherit;font-weight:600;cursor:pointer;border-radius:6px}.bextra .bxrm:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(43,87,214,.25)}
 .step button,.panel .linkbtn{font:600 14px/1 inherit;padding:9px 12px;border:2px solid var(--blue);border-radius:4px;background:#fff;color:var(--blue);cursor:pointer}
 #saved{font-size:13px;color:var(--muted)}
 .goalcard{background:#fff;border:2px solid var(--ink);border-radius:4px;padding:14px 16px;margin:0 0 12px}
@@ -6081,7 +6082,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (bankData.addon === false) { h += addonPanel(A.length > 0); if (!A.length) return h; }
     else if (!A.length) return h + '<div class="panel bintro"><h2>Link your bank</h2><p class="sub">Purchases go straight into your budget’s Actual numbers, and credit card balances stay current on your Debt tab. You sign in to your bank through Stripe; Monerem never sees your bank password.</p><button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "Link a bank") + '</button><p class="sub" style="margin-top:10px">See our <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> for how bank data is handled.</p></div>';
     h += deadBanner(A, true);
-    h += '<div class="panel"><div class="bhead"><h2>Linked accounts</h2><span>' + (bankData.addon === false ? "" : '<button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "+ Link another") + "</button>") + "</span></div>" +
+    h += '<div class="panel"><div class="bhead"><h2>Linked accounts</h2><span>' + (bankData.addon === false ? "" : linkBtn(A)) + "</span></div>" + extraNote(A) +
       A.map(function (a) {
         return '<div class="bacct"><div><b>' + esc(a.name || "Account") + (a.last4 ? " ••" + esc(a.last4) : "") + "</b><small>" + esc(a.institution || "") + (a.status === "inactive" ? ' · <span class="bdead">needs you to sign in again</span>' : "") + "</small></div>" +
           '<span class="bbtns">' + (a.status === "inactive" ? '<button type="button" class="sm brelink" data-bank="relink" data-id="' + esc(a.id) + '"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "Reconnect") + "</button> " : "") +
@@ -6110,7 +6111,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       }
       // accounts
       h += deadBanner(A, true) + heldBanner(true);
-      h += '<div class="panel"><div class="bhead"><h2>Linked accounts</h2><span>' + (bankData.addon === false ? "" : '<button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "+ Link another") + "</button>") + "</span></div>";
+      h += '<div class="panel"><div class="bhead"><h2>Linked accounts</h2><span>' + (bankData.addon === false ? "" : linkBtn(A)) + "</span></div>" + extraNote(A);
       h += A.map(function (a) {
         var b = a.balance || {}, bal = b.kind === "credit" ? (b.owed !== null && b.owed !== undefined ? money.format(b.owed) + " owed" : "—") : (b.current !== null && b.current !== undefined ? money.format(b.current) : "—");
         var nCash = A.filter(isCashChk).length, av = b.kind === "cash" ? availNow(a, nCash) : null;
@@ -6179,13 +6180,39 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         if (r && r.linked) return Promise.resolve(done(r)).then(renderBank);
         bankBusy = false;
         bankMsg = e.message === "bank_addon_needed" ? "Bank linking comes with Monerem + Bank Linking ($14/month). See below." :
-                  e.message === "too_many_accounts" ? "You’ve linked as many accounts as your plan allows. Unlink one first to add a different one." :
-                  e.message === "bank_month_limit" ? "You’ve linked 2 different banks this month, so a new bank can be added from the 1st. Reconnecting a bank you already have still works." :
+                  e.message === "too_many_accounts" ? (bankData && bankData.canAddExtra ? "You’ve linked all " + (bankData.maxAccts || 2) + " accounts your plan includes. Tap <b>+ Add an account ($2/month)</b> to link another." : "You’ve linked as many accounts as your plan allows. Unlink one first to add a different one.") :
+                  e.message === "bank_month_limit" ? "You’ve linked as many different banks as your plan allows this month, so a new bank can be added from the 1st. Reconnecting a bank you already have still works." :
                   netErr(e) ? "The connection dropped before your bank finished linking, so nothing was linked. Check your signal (Wi-Fi helps), then tap <b>Link a bank</b> to try again." :
                   "Couldn’t link your bank (" + esc(e.message) + "). Please try again.";
         renderBank();
       });
     });
+  }
+  /* Dec 18, 2026: Monerem + Bank includes 2 linked accounts; each extra is $2/month (up to 6 in all). Beta testers on a gift
+     code can't add any. At the limit, the link button offers one more account instead. */
+  function linkedNow(A) { return (A || []).filter(function (a) { return a.status !== "disconnected"; }).length; }
+  function linkBtn(A) {
+    var full = bankData && bankData.maxAccts && linkedNow(A) >= bankData.maxAccts;
+    if (full && bankData.canAddExtra) return '<button type="button" class="btn" data-bank="extra-add"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "One moment…" : "+ Add an account ($2/month)") + "</button>";
+    return '<button type="button" class="btn" data-bank="link"' + (bankBusy ? " disabled" : "") + ">" + (bankBusy ? "Opening…" : "+ Link another") + "</button>";
+  }
+  function extraNote(A) {
+    if (!bankData || !bankData.maxAccts || bankData.plan !== "plus") return "";
+    var n = linkedNow(A), mx = bankData.maxAccts, ex = bankData.extra || 0;
+    var t = n + " of " + mx + " accounts linked" + (ex ? " · " + ex + " extra at $2/month each" : " · 2 are included, each extra is $2/month");
+    if (ex && n < mx) t += ' · <button type="button" class="bxrm" data-bank="extra-remove">Remove an unused extra (−$2/month)</button>';
+    return '<p class="sub bextra">' + t + "</p>";
+  }
+  function setExtras(n) {
+    bankBusy = true; renderBank();
+    return authFetch(fnUrl("stripe-checkout"), { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token, apikey: CFG.supabaseAnonKey }, body: JSON.stringify({ extraAccounts: n }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || !j.ok) throw new Error(j.error || ("error " + r.status)); return j; }); })
+      .then(function (j) { bankBusy = false; bankData.extra = j.extra; bankData.maxAccts = j.max; bankData.canAddExtra = j.extra < 4; return j; })
+      .catch(function (e) {
+        bankBusy = false;
+        bankMsg = e.message === "unlink_first" ? "Unlink an account first, then remove the extra." : e.message === "plus_plan_needed" ? "Extra accounts come with Monerem + Bank Linking ($14/month)." : "Couldn’t change your extra accounts (" + esc(e.message) + "). Nothing was charged.";
+        renderBank(); throw e;
+      });
   }
   // a bank stops sharing (Stripe marks the account "inactive") until the member signs in to the bank again.
   // Reconnecting keeps the same connection, so nothing is counted twice.
@@ -6521,6 +6548,16 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var a = b.getAttribute("data-bank");
     if (a === "link") bankLink();
     else if (a === "relink") bankRelink(b.getAttribute("data-id"));
+    else if (a === "extra-add") {
+      var ex = (bankData.extra || 0) + 1;
+      if (!window.confirm("Add room for one more linked account for $2/month? You’ll have " + (2 + ex) + " in all. The rest of this month is charged now (nothing during a free trial), then $2 with each monthly bill. You can remove it any time.")) return;
+      setExtras(ex).then(function () { bankMsg = "Added. You can link " + (2 + ex) + " accounts now."; bankLink(); }).catch(function () {});
+    }
+    else if (a === "extra-remove") {
+      var ex2 = Math.max(0, (bankData.extra || 0) - 1);
+      if (!window.confirm("Remove one unused extra account? Your bill goes down $2/month (the unused part comes off your next bill).")) return;
+      setExtras(ex2).then(function () { bankMsg = "Removed. Your plan now includes " + (2 + ex2) + " linked accounts."; renderBank(); }).catch(function () {});
+    }
     else if (a === "sync") bankLoad(true, true);
     else if (a === "import") bankImport();
     else if (a === "skip") { var ids = bankSelected(); if (!ids.length) return; bankCall("mark", { ids: ids, state: "skipped" }).then(function () { bankData.review = bankData.review.filter(function (t) { return ids.indexOf(t.id) < 0; }); bankMsg = "Skipped " + ids.length + "."; renderBank(); }); }

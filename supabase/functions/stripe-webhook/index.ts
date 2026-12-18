@@ -6,6 +6,8 @@
 //   monerem_monthly       -> "monthly"  $9/month, every tool, no bank linking
 //   monerem_plus_monthly  -> "plus"     $14/month, every tool + bank linking
 //   monerem_annual        -> "annual"   $99/year, every tool, bank linking included
+//   monerem_extra_account -> members.extra_accounts (its quantity): $2/month each, one more linked account past the 2
+//                            included with bank linking. Only counts while the membership is active.
 // When a member's plan stops including bank linking (switched to $9, or the membership ended), Monerem stops
 // Stripe's daily transaction updates for their linked accounts, so no bank-data fees keep running.
 // (Gift codes turn bank linking on through members.bank_status; that's left alone here.)
@@ -50,6 +52,11 @@ function planOf(sub: Stripe.Subscription): string | null {
   return iv === "year" ? "annual" : iv === "month" ? "monthly" : null;
 }
 const hasBank = (plan: string | null, status: string) => on(status) && (plan === "plus" || plan === "annual");
+// how many extra linked accounts this subscription pays for ($2/month each)
+function extrasOf(sub: Stripe.Subscription): number {
+  if (!on(sub.status)) return 0;
+  return (sub.items?.data || []).filter((it) => String(it.price?.lookup_key || "") === "monerem_extra_account").reduce((t, it) => t + (it.quantity || 0), 0);
+}
 
 // Find which Monerem account a Stripe customer belongs to.
 async function userIdFor(customerId: string, hint?: string | null): Promise<string | null> {
@@ -85,6 +92,7 @@ async function saveSubscription(sub: Stripe.Subscription) {
       status: sub.status,
       current_period_end: periodEnd(sub),
       plan,
+      extra_accounts: hasBank(plan, sub.status) ? extrasOf(sub) : 0,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "user_id" },
