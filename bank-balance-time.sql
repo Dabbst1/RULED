@@ -10,3 +10,7 @@ end $$;
 drop trigger if exists bank_balance_at_not_future on public.bank_accounts;
 create trigger bank_balance_at_not_future before insert or update on public.bank_accounts
   for each row execute function public.bank_balance_at_not_future();
+
+-- Replaced Dec 18, 2026 (8:40 AM): once 7:00 AM passed, Chase's bare-date stamp (12:00:00 UTC) wasn't "in the future"
+-- anymore and got through. Now a bare-date stamp, or any time more than 30 minutes after Monerem asked (bal_try_at),
+-- is replaced by the time Monerem asked. See migration bank_balance_time_real for the full function.
