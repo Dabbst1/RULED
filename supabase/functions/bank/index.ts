@@ -42,6 +42,8 @@ const MAX_ACCOUNTS_BETA = 1;        // gift-code beta testers (no paid bank plan
    - Catch-up: when the app asks (verify: true), which it does only when Monerem and the bank disagree.
    Drift and catch-up checks wait at least 60 minutes after the previous balance request, at most 2 a day and 6 a month
    per account.
+   (Dec 17, 2026) Drift and catch-up checks skip the month's pacing and only stop at the 20-a-month cap: pacing refused
+   one when Amazon canceled and re-charged $229.74, and Monerem kept showing $402.55 while Chase had $172.81.
    Members whose plan doesn't include it can still see, sort and unlink what's already here, but nothing new
    is asked of the bank. */
 const CATCHUP_GAP_MIN = 60, CATCHUP_MAX_PER_DAY = 2, CATCHUP_MAX_PER_MONTH = 6;
@@ -140,6 +142,8 @@ async function driftIn(accountId: string, batch: Any[], isCash: boolean) {
   for (const b of batch) {
     const o = old[b.id];
     if (o && o.status === "pending" && b.status === "void") return "canceled";
+    // first seen already canceled (Amazon cancels a hold and charges again): the bank may still have it taken out
+    if (!o && b.status === "void" && Number(b.amount_cents) < 0) return "canceled";
     if (o && o.status === "pending" && b.status === "posted" && Number(o.amount_cents) !== Number(b.amount_cents)) return "changed";
     if (!o && isCash && Number(b.amount_cents) > 0 && !b.dup_of) return "deposit";
   }
@@ -234,7 +238,7 @@ async function sync(userId: string, force = false, verify = false, tzMin = -300)
     const wantExtra = verify === true || !!upd.balance.bal_drift;
     const catchUp = !due && wantExtra && Date.now() - triedMs >= CATCHUP_GAP_MIN * 60000 && extra < CATCHUP_MAX_PER_DAY && extraM < CATCHUP_MAX_PER_MONTH;
     if (br?.status === "pending") { /* already asked */ }
-    else if (acct.status === "active" && (due || catchUp) && await takeBalance(userId, pacedLimit())) {
+    else if (acct.status === "active" && (due || catchUp) && await takeBalance(userId, due ? pacedLimit() : MEMBER_BAL_PER_MONTH)) {
       upd.balance.bal_day = day;   // marked even if the bank refuses, so a refusal never turns into repeated asks
       if (!due) { upd.balance.bal_extra = { day, n: extra + 1 }; upd.balance.bal_extra_m = { m: month, n: extraM + 1 }; }
       else if (prev.bal_extra && prev.bal_extra.day !== day) delete upd.balance.bal_extra;
