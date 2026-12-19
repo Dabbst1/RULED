@@ -6778,8 +6778,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
        charge is canceled, the line lives on as the re-charge: never taken out while the bank still has any copy of it.
        Lines taken out before this fix come back into Actual by themselves. */
     var liveAlt = function (e) { return (e.alt || []).filter(function (id) { return byId[id] && byId[id].status !== "void"; })[0]; }, revive = {};
-    spend.filter(function (e) { return e.src === "bank" && e.kind === "skip" && e.why === "canceled by the bank" && (e.wasKind === "ex" || e.wasKind === "in") && e.wasCat && liveAlt(e); }).forEach(function (e) {
-      revive[e.id] = 1; (months[e.key] = months[e.key] || []).push({ e: e, act: { revive: liveAlt(e) } });
+    var liveSelf = function (e) { return e.alt && e.alt.length && byId[e.id] && byId[e.id].status !== "void" ? e.id : null; };   // a merged line already moved onto its live re-charge
+    spend.filter(function (e) { return e.src === "bank" && e.kind === "skip" && e.why === "canceled by the bank" && (e.wasKind === "ex" || e.wasKind === "in") && e.wasCat && e.key === monthKeyOf(new Date()) && (liveAlt(e) || liveSelf(e)); }).forEach(function (e) {
+      revive[e.id] = 1; (months[e.key] = months[e.key] || []).push({ e: e, act: { revive: liveSelf(e) || liveAlt(e) } });
     });
     var stale = {};
     spend.filter(function (e) { return e.kind === "skip" && e.why === "canceled by the bank" && e.src === "bank" && !revive[e.id]; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; }).forEach(function (e) {
@@ -6833,7 +6834,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
           months[k].forEach(function (x) {
             var e = x.e, act = x.act, gone = "canceled by the bank";
             if (act.revive) {
-              e.alt = e.alt.filter(function (id) { return id !== act.revive; }).concat([e.id]); e.id = act.revive;
+              if (act.revive !== e.id) { e.alt = e.alt.filter(function (id) { return id !== act.revive; }).concat([e.id]); e.id = act.revive; }
               e.kind = e.wasKind; e.cat = e.wasCat; delete e.wasKind; delete e.wasCat; delete e.why;
               e.pend = byId[act.revive].status === "pending"; apply(e, e.a, 1); out.touched.push(e.id); return;
             }
