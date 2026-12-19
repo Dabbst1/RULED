@@ -79,6 +79,14 @@ expect("held stand-in not taken out when the bank's new charge came in", (m) => 
 }, "once");
 expect("a canceled charge still counted in Actual", (m) => { m.tx[1].status = "void"; }, "real");
 expect("a charge marked canceled that the bank posted", (m) => { m.spend[1] = line("t2", 47.3, "2026-12-16", { kind: "skip", cat: "", why: "canceled by the bank" }); m.tx[1].status = "posted"; }, "wrongCancel");
+expect("Dec 19: re-charge merged into a canceled charge, taken out of Actual ($272.53 short)", (m) => {
+  m.spend.push(line("first", 229.74, "2026-12-18", { kind: "skip", cat: "", why: "canceled by the bank", wasKind: "ex", wasCat: "Gifts", alt: ["again"] }));
+  m.tx.push(tx("first", -22974, "void", "2026-12-18"), tx("again", -22974, "pending", "2026-12-18"));
+}, "wrongCancel");
+test("Dec 19: the app keeps a merged re-charge when the first charge is canceled, and heals ones taken out", () => {
+  const src = fs.readFileSync(root + "app.html", "utf8");
+  return (/liveAlt\(e\)\) \{ var la = liveAlt\(e\)/.test(src) && /act\.revive/.test(src) && /!revive\[e\.id\]/.test(src)) || "the re-charge (alt) handling in settlePending is missing";
+});
 expect("pending and posted copies both counted", (m) => { m.spend.push(line("t2p", 47.3, "2026-12-17", { fromPend: "t2" })); m.tx.push(tx("t2p", -4730, "posted", "2026-12-17")); }, "once");
 expect("an amount off by cents", (m) => { m.spend[0].a = 25.0 + 0.4; }, "cents");
 expect("tithe counted automatically", (m) => { m.spend.push(line("k1", 50, "2026-12-13", { cat: "Tithe", auto: true, off: false })); m.tx.push(tx("k1", -5000, "posted", "2026-12-13")); }, "tithe");

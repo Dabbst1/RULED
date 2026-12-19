@@ -6774,8 +6774,15 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     /* a pending line already marked "canceled" whose posted copy is in the record: it was the same payment, the bank just
        renamed it when it posted. Its amount already came back out and the posted line counts it, so the canceled line just
        goes (nothing in Actual changes) and the posted line is the one record of the payment. */
+    /* Dec 19, 2026 ($272.53 short): a store's re-charge merged into the first line (alt) is the SAME money. When the first
+       charge is canceled, the line lives on as the re-charge: never taken out while the bank still has any copy of it.
+       Lines taken out before this fix come back into Actual by themselves. */
+    var liveAlt = function (e) { return (e.alt || []).filter(function (id) { return byId[id] && byId[id].status !== "void"; })[0]; }, revive = {};
+    spend.filter(function (e) { return e.src === "bank" && e.kind === "skip" && e.why === "canceled by the bank" && (e.wasKind === "ex" || e.wasKind === "in") && e.wasCat && liveAlt(e); }).forEach(function (e) {
+      revive[e.id] = 1; (months[e.key] = months[e.key] || []).push({ e: e, act: { revive: liveAlt(e) } });
+    });
     var stale = {};
-    spend.filter(function (e) { return e.kind === "skip" && e.why === "canceled by the bank" && e.src === "bank"; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; }).forEach(function (e) {
+    spend.filter(function (e) { return e.kind === "skip" && e.why === "canceled by the bank" && e.src === "bank" && !revive[e.id]; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; }).forEach(function (e) {
       var tw = pendTwin(e, taken); if (!tw) return;
       taken[tw.id] = 1; tw.fromPend = e.id; stale[e.id] = e;
     });
@@ -6803,6 +6810,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     });
     spend.filter(function (e) { return e.pend && e.src === "bank" && !e.held; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; }).forEach(function (e) {
       var t = byId[e.id], act = null, tw = null;
+      if ((!t || t.status === "void") && liveAlt(e)) { var la = liveAlt(e); e.alt = e.alt.filter(function (id) { return id !== la; }).concat([e.id]); e.id = la; t = byId[la]; }   // the first charge was canceled; its re-charge carries on
       if (!t || t.status === "void") { tw = pendTwin(e, taken); if (tw) taken[tw.id] = 1; }
       else if (t.status === "pending") {   // the bank posted it under a NEW ID but hasn't canceled the pending copy yet: pair them right away
         tw = pendTwin(e, taken, true); if (tw) taken[tw.id] = 1;   // exact to the cent only
@@ -6824,6 +6832,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
           };
           months[k].forEach(function (x) {
             var e = x.e, act = x.act, gone = "canceled by the bank";
+            if (act.revive) {
+              e.alt = e.alt.filter(function (id) { return id !== act.revive; }).concat([e.id]); e.id = act.revive;
+              e.kind = e.wasKind; e.cat = e.wasCat; delete e.wasKind; delete e.wasCat; delete e.why;
+              e.pend = byId[act.revive].status === "pending"; apply(e, e.a, 1); out.touched.push(e.id); return;
+            }
             if (act.heldGone) {   // the bank's new charge arrived: it counts the money now, so the stand-in comes back out
               var tw2 = act.heldGone; apply(e, e.a, -1);
               /* Dec 18, 2026: the new charge IS the money the bank was already holding, so it's already in the bank's number.

@@ -63,6 +63,8 @@ export function checkMember(m) {
 
   // wrongCancel: marked canceled although the bank still has it
   spend.filter((e) => e.kind === "skip" && e.why === "canceled by the bank").forEach((e) => {
+    const live = (e.alt || []).map((id) => byTx[id]).find((x) => x && x.status !== "void");
+    if (live) add("wrongCancel", lvl(e.d), label(e) + " was taken out as canceled, but its re-charge is still " + live.status + " at the bank." + closedNote(e.d));
     const t = byTx[e.id]; if (t && t.status !== "void") add("wrongCancel", lvl(e.d), label(e) + " was marked canceled, but the bank shows it as " + t.status + "." + closedNote(e.d));
   });
 
