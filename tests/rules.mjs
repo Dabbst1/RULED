@@ -46,6 +46,14 @@ test("short months use their last day", () => day(rewardEnd("2026-12-31T12:00:00
 test("a retry after it went through adds nothing", () => rewardEnd("2027-03-10T12:00:00Z", 2, "2027-03-10T12:00:00Z", refNow).done === true);
 test("a retry after it failed still adds the months", () => { const r = rewardEnd("2027-01-10T12:00:00Z", 2, "2027-03-10T12:00:00Z", refNow); return !r.done && day(r.end) === "2027-03-10"; });
 
+/* 2c. After checkout: the app recognizes the exact link Stripe sends people back to (or they'd be asked to pick a plan again) */
+test("the app recognizes Stripe's after-checkout link", () => {
+  const back = /success_url:[^\n]*app\.html(\?[^`]+)`/.exec(fs.readFileSync(root + "supabase/functions/stripe-checkout/index.ts", "utf8"));
+  const re = /var paid = \/(.+?)\/\.test\(location\.search\)/.exec(fs.readFileSync(root + "app.html", "utf8"));
+  if (!back || !re) return "couldn't find the link or the check";
+  return new RegExp(re[1]).test(back[1]) || "app.html doesn't recognize " + back[1];
+});
+
 /* 3. Pending → posted / canceled is decided only by the bank (the app's own pendAct, run as is) */
 console.log("\nOnly the bank decides");
 const app = fs.readFileSync(root + "app.html", "utf8");

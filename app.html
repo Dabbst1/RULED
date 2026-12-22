@@ -1883,8 +1883,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 
 <section id="inactive" class="card" hidden>
   <p id="previewNote" hidden style="margin:0 0 10px;font:600 13px/1.4 inherit;color:#9A3412">Admin preview. <button type="button" class="linkbtn" id="exitPreview">Back to my tools</button></p>
-  <h2>Your membership isn&rsquo;t active</h2>
-  <p id="inactiveMsg">Choose a plan to get into your tools. Any numbers you’ve saved are still here.</p>
+  <h2 id="inactiveTitle">Your membership isn&rsquo;t active</h2>
+  <p id="inactiveMsg" role="status">Choose a plan to get into your tools. Any numbers you’ve saved are still here.</p>
+  <button type="button" class="btn" id="joinRetry" hidden>Check again</button>
   <div class="planpick">
     <button type="button" class="planopt" data-plan="monthly"><b>Monthly</b><span class="pp">$9<small>/month</small></span><span>Every tool. You log what comes in and goes out.</span></button>
     <button type="button" class="planopt" data-plan="plus"><b>Monerem + Bank Linking <span class="betab">Beta</span></b><span class="pp">$14<small>/month</small></span><span>Every tool, plus bank linking: transactions come in on their own.</span></button>
@@ -1904,6 +1905,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   <p class="sub" style="margin-top:10px">You can watch this again any time from <b>More → Feedback</b>.</p>
   <div class="wizbtns"><button class="btn" type="button" id="betaClose">Got it, let’s start</button></div></dialog>
 <style id="refCss">
+/* just back from Stripe checkout: no plan choices while the membership turns on, so nobody pays twice */
+#inactive.settingup .planpick,#inactive.settingup .planpick+p,#inactive.settingup #giftForm,#inactive.settingup #planMsg{display:none}
+#joinRetry{margin-top:14px;min-height:46px;font-size:16px;font-weight:600}#inactive button{font-family:inherit}#inactive .linkbtn{font-size:14px}
 /* refer friends: pop-up + My account panel */
 #refDlg{position:relative;max-width:440px;padding:24px}
 #refDlg h2{margin:0 36px 8px 0}
@@ -13588,17 +13592,26 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }
     try { if (isAdmin()) localStorage.setItem("mon_noTrack", "1"); } catch (e) {}   // your own (and test) visits are never counted
     $("who").textContent = displayName(session.user) || session.user.email; $("signout").hidden = false;
-    var paid = /[?&]paid=1/.test(location.search), tries = 0;
+    var paid = /[?&](paid=1|checkout=success)(&|$)/.test(location.search), tries = 0;   // back from Stripe (stripe-checkout sends ?checkout=success)
+    var title0 = "Your membership isn’t active";
+    function settingUp(on, title) { $("inactive").classList.toggle("settingup", on); $("inactiveTitle").textContent = title; $("joinRetry").hidden = true; }
     function check() {
       supa.from("members").select("status,current_period_end,stripe_customer_id").eq("user_id", session.user.id).maybeSingle().then(function (r) {
         var m = r.data, on = m && (m.status === "active" || m.status === "trialing") && (!m.current_period_end || new Date(m.current_period_end) > new Date());
         if (on) { if (paid) history.replaceState(null, "", location.pathname + "#home"); start(paid ? "home" : (/access_token|error|type=/.test(location.hash) ? "" : location.hash.slice(1))); return; }
-        if (paid && tries++ < 10) { show("inactive"); $("inactiveMsg").textContent = "Payment received. Activating your membership…"; setTimeout(check, 2000); return; }
+        if (paid) {   // Stripe can take a few seconds to tell Monerem: wait, and never offer the plans again
+          settingUp(true, "You’re all set"); $("inactivePortal").hidden = true; show("inactive");
+          if (tries++ < 20) { $("inactiveMsg").textContent = "Your checkout went through. Turning on your membership now, this takes a few seconds…"; setTimeout(check, 2000); return; }
+          $("inactiveMsg").textContent = "Your checkout went through, but turning on your membership is taking longer than usual. You don’t need to pay again. If it’s still not open in a few minutes, email monerembudgeting@gmail.com.";
+          $("joinRetry").hidden = false; return;
+        }
+        settingUp(false, title0);
         $("inactiveMsg").textContent = m && m.stripe_customer_id ? "Your membership isn’t active. Pick a plan to come back. Your saved numbers are still here." : "Choose a plan to get into your tools.";
         $("inactivePortal").hidden = !(m && m.stripe_customer_id);
         show("inactive");
       });
     }
+    $("joinRetry").onclick = function () { tries = 0; check(); };
     check();
   }
 
