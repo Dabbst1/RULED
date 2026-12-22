@@ -5,6 +5,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 import { execSync } from "node:child_process";
 import { checkMember } from "../supabase/functions/rules/core.js";
+import { rewardEnd } from "../supabase/functions/stripe-webhook/referral.js";
 
 const root = new URL("..", import.meta.url).pathname;
 let fails = 0, passes = 0;
@@ -36,6 +37,14 @@ test("sw.js version changes with the site", () => {
   const now = ver(fs.readFileSync(root + "sw.js", "utf8"));
   return now !== before || "changed " + site.join(", ") + " but sw.js is still " + now + " (phones would keep the old copy)";
 });
+
+/* 2b. Refer friends: free months go on the end of what's paid for, and are never added twice */
+console.log("\nRefer friends");
+const day = (d) => new Date(d).toISOString().slice(0, 10), refNow = Date.parse("2026-12-22T12:00:00Z");
+test("2 months go on the end of the paid period", () => day(rewardEnd("2027-01-10T12:00:00Z", 2, null, refNow).end) === "2027-03-10");
+test("short months use their last day", () => day(rewardEnd("2026-12-31T12:00:00Z", 2, null, refNow).end) === "2027-02-28");
+test("a retry after it went through adds nothing", () => rewardEnd("2027-03-10T12:00:00Z", 2, "2027-03-10T12:00:00Z", refNow).done === true);
+test("a retry after it failed still adds the months", () => { const r = rewardEnd("2027-01-10T12:00:00Z", 2, "2027-03-10T12:00:00Z", refNow); return !r.done && day(r.end) === "2027-03-10"; });
 
 /* 3. Pending → posted / canceled is decided only by the bank (the app's own pendAct, run as is) */
 console.log("\nOnly the bank decides");

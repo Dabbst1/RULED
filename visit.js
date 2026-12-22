@@ -12,6 +12,10 @@
 
   var q = new URLSearchParams(location.search);
   var tag = { s: clip(q.get("utm_source"), 60), m: clip(q.get("utm_medium"), 60), c: clip(q.get("utm_campaign"), 80) };
+  // refer friends: monerem.com/?ref=CODE. Remember the newest friend's link for 60 days so the sign-up can be credited to them
+  var fr = (q.get("ref") || "").trim().toUpperCase();
+  if (/^[A-Z0-9]{5,12}$/.test(fr)) { set("mon_ref", JSON.stringify({ c: fr, t: Date.now() })); if (!tag.s) tag.s = "friend-link"; }
+  window.MoneremRef = function () { try { var x = JSON.parse(get("mon_ref") || "null"); return x && Date.now() - (x.t || 0) <= 60 * 864e5 ? x.c : null; } catch (e) { return null; } };
   var ref = null;
   try { if (document.referrer) { var h = new URL(document.referrer).hostname.replace(/^www\./, ""); if (!/(^|\.)monerem\.com$/.test(h)) ref = h.slice(0, 120); } } catch (e) {}
 

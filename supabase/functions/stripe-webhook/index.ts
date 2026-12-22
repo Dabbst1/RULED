@@ -25,9 +25,15 @@
 //   customer.subscription.created
 //   customer.subscription.updated
 //   customer.subscription.deleted
+//   invoice.paid                   (refer friends: a friend's first payment counts toward 10)
+//
+// Refer friends (tables and functions in referrals.sql): every 10 friends who make their first payment earn the member
+// who referred them 2 months free on whatever plan they're on. The free months go on the end of what they've already
+// paid for, by moving the subscription's next bill 2 months later (Stripe calls that time "trialing").
 
 import Stripe from "npm:stripe@17";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { rewardEnd } from "./referral.js";
 
 const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!, { httpClient: Stripe.createFetchHttpClient() });
 const bankStripe = new Stripe(Deno.env.get("STRIPE_BANK_SECRET_KEY") || Deno.env.get("STRIPE_SECRET_KEY")!, { httpClient: Stripe.createFetchHttpClient() });
@@ -102,6 +108,58 @@ async function saveSubscription(sub: Stripe.Subscription) {
   // bank linking no longer included (and no gift covering it): stop the bank data so it costs nothing
   const giftBank = on(before?.bank_status) && (!before?.bank_period_end || new Date(before.bank_period_end) > new Date());
   if (!hasBank(plan, sub.status) && !giftBank) await stopBankData(userId);
+
+  // free months they earned while they had no active plan. A hiccup here never holds up the membership itself.
+  if (on(sub.status)) { try { await applyRewards(userId); } catch (err) { console.error("Referral reward not applied yet", err); } }
+}
+
+// Newer API version: Managed Payments subscriptions need 2025-03-31 or later.
+// deno-lint-ignore no-explicit-any
+const NEW_API = { apiVersion: "2026-01-28.clover" } as any;
+
+// Give a member every reward they've earned but don't have yet. With no active membership it waits until they're back.
+async function applyRewards(userId: string) {
+  for (let i = 0; i < 10; i++) {
+    const { data, error } = await admin.rpc("referral_claim", { p_user: userId });
+    if (error) throw error;
+    const rw = data?.[0]; if (!rw) return;
+    const set = async (row: Record<string, unknown>) => { const { error: e } = await admin.from("referral_rewards").update(row).eq("id", rw.id); if (e) throw e; };
+    try {
+      const { data: m, error: me } = await admin.from("members").select("status,current_period_end,stripe_customer_id,bank_status,bank_period_end").eq("user_id", userId).maybeSingle();
+      if (me) throw me;
+      const subs = m?.stripe_customer_id ? (await stripe.subscriptions.list({ customer: m.stripe_customer_id, status: "all", limit: 10 }, NEW_API)).data : [];
+      const sub = subs.find((s) => on(s.status));
+      const gift = !sub && on(m?.status) && m?.current_period_end && new Date(m.current_period_end) > new Date();   // free access with an end date, no Stripe plan
+      if (!sub && !gift) { await set({ status: "pending", claimed_at: null }); return; }
+
+      const through = sub ? (sub.status === "trialing" && sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : periodEnd(sub)) : m!.current_period_end;
+      const { done, end } = rewardEnd(through, rw.months, rw.target_end);
+      if (!done) {
+        if (sub && end.getTime() > Date.now() + 725 * 864e5) { await set({ status: "pending", claimed_at: null }); return; }   // Stripe allows 2 years ahead at most: the rest waits
+        await set({ target_end: end.toISOString() });
+        if (sub) await stripe.subscriptions.update(sub.id, { trial_end: Math.floor(end.getTime() / 1000), proration_behavior: "none" }, NEW_API);
+        else {
+          const bank = on(m!.bank_status) && m!.bank_period_end ? { bank_period_end: end.toISOString() } : {};
+          const { error: ue } = await admin.from("members").update({ current_period_end: end.toISOString(), ...bank, updated_at: new Date().toISOString() }).eq("user_id", userId);
+          if (ue) throw ue;
+        }
+      }
+      await set({ status: "applied", applied_at: new Date().toISOString() });
+    } catch (err) {
+      await admin.from("referral_rewards").update({ status: "pending", claimed_at: null }).eq("id", rw.id);
+      throw err;
+    }
+  }
+}
+
+// A member paid. Free invoices (trials, free months, 100%-off codes) never count.
+async function invoicePaid(inv: Stripe.Invoice) {
+  const customerId = typeof inv.customer === "string" ? inv.customer : inv.customer?.id;
+  if (!customerId || !(inv.amount_paid > 0)) return;
+  const userId = await userIdFor(customerId); if (!userId) return;
+  const { data: referrer, error } = await admin.rpc("referral_paid", { p_user: userId });
+  if (error) throw error;
+  if (referrer) await applyRewards(referrer);
 }
 
 Deno.serve(async (req) => {
@@ -135,6 +193,9 @@ Deno.serve(async (req) => {
       case "customer.subscription.updated":
       case "customer.subscription.deleted":
         await saveSubscription(event.data.object as Stripe.Subscription);
+        break;
+      case "invoice.paid":
+        await invoicePaid(event.data.object as Stripe.Invoice);
         break;
       default:
         break; // ignore everything else

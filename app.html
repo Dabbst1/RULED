@@ -1903,6 +1903,29 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   <video id="betaVid" src="beta-welcome.mp4?v=5" poster="beta-welcome.jpg?v=4" controls playsinline preload="metadata"></video>
   <p class="sub" style="margin-top:10px">You can watch this again any time from <b>More → Feedback</b>.</p>
   <div class="wizbtns"><button class="btn" type="button" id="betaClose">Got it, let’s start</button></div></dialog>
+<style id="refCss">
+/* refer friends: pop-up + My account panel */
+#refDlg{position:relative;max-width:440px;padding:24px}
+#refDlg h2{margin:0 36px 8px 0}
+#refDlg .refx{position:absolute;top:12px;right:12px;width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--muted);font-size:26px;line-height:1;cursor:pointer}
+#refDlg .refx:hover{background:var(--hl)}
+.refprog{margin:16px 0}.refprog p{display:flex;justify-content:space-between;gap:10px;margin:0 0 6px;font-weight:600;color:var(--ink)}
+.refbar{height:12px;border-radius:999px;background:var(--hl);overflow:hidden}.refbar i{display:block;height:100%;border-radius:999px;background:var(--blue)}
+.reflink{display:block;width:100%;box-sizing:border-box;height:46px;padding:0 14px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--sheet);color:var(--ink)}
+.refbtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.refbtns .btn{margin:0;flex:1 1 130px;min-height:46px;font-family:inherit;font-size:16px;font-weight:600}
+.refno{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:12px;font-size:15px;color:var(--ink);cursor:pointer}
+.refno input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;margin:0;border:2px solid var(--muted)!important;border-radius:7px;background:var(--sheet);cursor:pointer}
+.refno input[type=checkbox]:checked{border-color:#1D4ED8!important;background:#1D4ED8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/16px no-repeat}
+.refno input:focus-visible,#refDlg .refx:focus-visible,.reflink:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.refprog .refmsg{display:block;font-weight:400;margin:10px 0 0;color:var(--muted)}#refTitle:focus{outline:none}
+.refmsg{min-height:1.4em;margin:8px 0 0;font-size:14px;color:var(--muted)}
+</style>
+<dialog id="refDlg" aria-labelledby="refTitle"><button type="button" class="refx" id="refX" aria-label="Close">&times;</button>
+  <h2 id="refTitle" tabindex="-1" autofocus>Refer 10 friends, get 2 months free</h2>
+  <p class="sub">Share your link. When 10 friends join with it and make their first payment, we add 2 free months to your plan. You can earn it again with every 10.</p>
+  <div data-refbox></div>
+  <label class="refno"><input type="checkbox" id="refNo"> Don&rsquo;t show this again</label>
+  <p class="sub" style="margin:4px 0 0;font-size:14px">Your link is always on your account page. Tap your name at the top.</p></dialog>
 <dialog id="projDlg" aria-labelledby="projTitle">
   <h2 id="projTitle" style="margin:0 0 6px">Project my year</h2>
   <p class="sub" id="projLead" style="margin:0 0 14px"></p>
@@ -2079,6 +2102,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         <p class="pickmsg" id="acMsg" role="status"></p>
       </form></div>
     <div class="panel"><h2>Membership</h2><div id="acMember" class="sub">Loading…</div><p class="sub" style="margin-top:10px;font-size:13px"><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a> · <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> · <a href="mailto:monerembudgeting@gmail.com">Contact</a></p></div>
+    <div class="panel"><h2>Refer friends, get 2 months free</h2><p class="sub">When 10 friends join with your link and make their first payment, we add 2 free months to your plan. You can earn it again with every 10. <a href="terms.html#refer" target="_blank" rel="noopener">See the terms</a>.</p><div id="acRefBox" data-refbox><p class="sub">Loading…</p></div></div>
     <div class="panel" id="acBank" hidden><h2>Bank connection</h2><p class="sub">Link your bank, sign in to it again, or unlink it. Optional: Monerem works fully without a bank.</p><p style="margin-top:10px"><button type="button" class="btn ghost" data-gotool="bank">Manage bank connection</button></p></div>
     <div id="themeBox"></div>
     <div class="panel acform"><h2>Password</h2>
@@ -10388,7 +10412,57 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   $("acAdminGo").addEventListener("click", function () {
     tool = TOOLS.filter(function (t) { return t.id === "admin"; })[0]; navPush("admin"); makeTabs(); openTool(); window.scrollTo(0, 0);
   });
+  /* ---------- refer friends: 10 friends who make their first payment = 2 months free (referrals.sql, stripe-webhook) ---------- */
+  var refInfo = null, REF_NEED = 10;
+  function refLoad() {
+    if (CFG.devMode) return Promise.resolve({ code: "TESTING", joined: 0, paid: 0, months_added: 0, months_waiting: 0 });
+    return supa.rpc("my_referral").then(function (r) { if (r.error || !r.data || !r.data.code) throw r.error || new Error("no code"); refInfo = r.data; return refInfo; });
+  }
+  function refUrl(d) { return "https://monerem.com/?ref=" + encodeURIComponent(d.code); }
+  function refHtml(d) {   // counts only: a member never sees who joined
+    var at = d.paid % REF_NEED, wait = Math.max(0, d.joined - d.paid);
+    return '<div class="refprog"><p><span>Friends who count so far</span><span>' + at + " of " + REF_NEED + '</span></p><div class="refbar" role="progressbar" aria-label="Friends who count so far" aria-valuemin="0" aria-valuemax="' + REF_NEED + '" aria-valuenow="' + at + '"><i style="width:' + (at / REF_NEED * 100) + '%"></i></div>' +
+      (wait ? '<p class="refmsg">' + wait + (wait === 1 ? " friend has" : " friends have") + " signed up and will count after their first payment.</p>" : "") +
+      (d.months_added ? '<p class="refmsg">Free months added to your plan so far: ' + d.months_added + ".</p>" : "") +
+      (d.months_waiting ? '<p class="refmsg">You’ve earned ' + d.months_waiting + " more free months. They’ll be added to your plan.</p>" : "") + "</div>" +
+      '<input class="reflink" readonly value="' + esc(refUrl(d)) + '" aria-label="Your link to share">' +
+      '<div class="refbtns"><button type="button" class="btn" data-ref="copy">Copy link</button>' + (navigator.share ? '<button type="button" class="btn ghost" data-ref="share">Share</button>' : "") + '</div><p class="refmsg" data-refmsg role="status"></p>';
+  }
+  function renderReferral() {
+    var b = $("acRefBox");
+    refLoad().then(function (d) { b.innerHTML = refHtml(d); }).catch(function () { b.innerHTML = '<p class="sub">Couldn’t load your link just now. Open this page again in a moment.</p>'; });
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-ref]"); if (!b) return;
+    var box = b.closest("[data-refbox]"), inp = box.querySelector(".reflink"), msg = box.querySelector("[data-refmsg]"), url = inp.value;
+    if (b.getAttribute("data-ref") === "share") { navigator.share({ title: "Monerem", text: "I use Monerem to plan my money. You can try it free for 14 days:", url: url }).catch(function () {}); return; }
+    var picked = function () { inp.focus(); inp.select(); inp.setSelectionRange(0, url.length); msg.textContent = "Your link is selected. Copy it from the box."; };
+    if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { msg.textContent = "Link copied."; }, picked); else picked();
+  });
+  /* The pop-up: once each time Monerem is opened, until they check "Don't show this again" (kept on their account, so it holds on every device). */
+  function refHideKey() { return "monerem-refhide-" + (session && session.user ? session.user.id : ""); }
+  function refHidden() {
+    try { if (localStorage.getItem(refHideKey()) || sessionStorage.getItem("monerem-refseen")) return true; } catch (e) {}
+    var u = currentUser(); return !!(u && u.user_metadata && u.user_metadata.hide_referral_popup);
+  }
+  function refPopup() {
+    if (refHidden()) return;
+    refLoad().then(function (d) {
+      if (!setup || (tool && tool.id === "setup") || $("app").hidden || document.querySelector("dialog[open]") || refHidden()) return;   // never over setup or another pop-up: next time instead
+      var g = $("refDlg"); g.querySelector("[data-refbox]").innerHTML = refHtml(d); $("refNo").checked = false;
+      try { g.showModal(); } catch (e) { return; }
+      try { sessionStorage.setItem("monerem-refseen", "1"); } catch (e) {}
+    }).catch(function () {});
+  }
+  $("refX").addEventListener("click", function () { $("refDlg").close(); });
+  $("refDlg").addEventListener("click", function (e) { if (e.target === this) { var r = this.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) this.close(); } });
+  $("refDlg").addEventListener("close", function () {
+    if (!$("refNo").checked) return;
+    try { localStorage.setItem(refHideKey(), "1"); } catch (e) {}
+    if (!CFG.devMode) supa.auth.updateUser({ data: { hide_referral_popup: true } }).then(function (r) { if (r.data && r.data.user && session) session.user = r.data.user; }, function () {});
+  });
   function renderAccount() {
+    renderReferral();
     $("acAdminBox").hidden = !isAdmin(); $("acBank").hidden = !bankLite();
     var u = currentUser(); if (!u) return;
     $("acName").value = displayName(u); $("acEmail").value = u.email || ""; $("acMsg").textContent = ""; $("pwMsg").textContent = "";
@@ -13503,7 +13577,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   // where a new member first came from (saved by visit.js from utm tags or the referring site), kept on their account for the back office
   function signupSource() {
     var s = window.MoneremSource ? window.MoneremSource() : null;
-    return s ? { signup_source: s.s || null, signup_medium: s.m || null, signup_campaign: s.c || null } : {};
+    var d = s ? { signup_source: s.s || null, signup_medium: s.m || null, signup_campaign: s.c || null } : {}, fr = window.MoneremRef ? window.MoneremRef() : null;
+    if (fr) d.ref = fr;   // the friend whose link they came from (the database credits them)
+    return d;
   }
   function afterLogin() {
     var em0 = String((session && session.user && session.user.email) || "").toLowerCase();
@@ -13718,7 +13794,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       opened = true; clearTimeout(stall); bootFailHide();
       if (!setup && !h) tool = TOOLS.filter(function (t) { return t.id === "setup"; })[0];
       try { lookInit(); } catch (e) { try { document.documentElement.removeAttribute("data-look"); document.documentElement.removeAttribute("data-rings"); } catch (e2) {} }   // a look must never stop Monerem from opening
-      seedNav(); makeTabs(); openTool(); setTimeout(quietBankImport, 1500); liveStart(); stAutoStart(); betaWelcome(false);
+      seedNav(); makeTabs(); openTool(); setTimeout(quietBankImport, 1500); liveStart(); stAutoStart(); betaWelcome(false); setTimeout(refPopup, 2500);
     }).catch(function (e) { if (opened) return; clearTimeout(stall); bootFail("Monerem couldn’t load your budget just now."); try { console.error(e); } catch (x) {} });
   }
   function bootFailHide() { var d = $("bootFail"); if (d) d.remove(); }
@@ -13747,7 +13823,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (em.indexOf("@") < 0) em = em.toLowerCase().replace(/[^a-z0-9._-]/g, "") + "@monerem.test";
     supa.auth.signInWithPassword({ email: em, password: pw }).then(function (r) {
       if (r.error) { $("loginMsg").textContent = "That email and password don’t match."; return; }
-      session = r.data.session; afterLogin();
+      session = r.data.session; try { sessionStorage.removeItem("monerem-refseen"); } catch (x) {} afterLogin();
     });
   });
   $("signout").addEventListener("click", function () { supa.auth.signOut().then(function () { location.reload(); }); });
