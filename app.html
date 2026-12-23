@@ -3660,6 +3660,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var ro = rowObj(cr); if (ro && ro.toggle) inputs[ro.toggle] = 1;
       unGone(meta, ro && ro.label); fixed = true;
     });
+    // a category you're using isn't a deleted one, whatever an old list says
+    var use = activeEntries(layout, meta); use.income.concat(use.expense).forEach(function (e) { unGone(meta, e.name); });
     if (fixed) setTimeout(scheduleSave, 0);
   }
   function fillInputs() {
@@ -5159,7 +5161,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (have) return Promise.resolve("had");
     var blk = L.rows.filter(function (r) { return r.type === "custom" && r.group !== "income"; })[0]; if (!blk) return Promise.resolve("full");
     var slot = blk.slots.filter(function (sl) { return m.custom.indexOf(sl.row) < 0; })[0]; if (!slot) return Promise.resolve("full");
-    m.custom.push(slot.row); m.labels[slot.row] = name; m.hidden = m.hidden.filter(function (x) { return x !== slot.row; });
+    m.custom.push(slot.row); m.labels[slot.row] = name; unGone(m, name); m.hidden = m.hidden.filter(function (x) { return x !== slot.row; });
     if (L.months) doc.__filled = true;
     return doSave(key, doc).then(function () { return "added"; });
   }
@@ -6193,7 +6195,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var m = s.doc.__meta = s.doc.__meta || {}; m.labels = m.labels || {}; m.custom = m.custom || []; m.hidden = m.hidden || []; m.removed = m.removed || [];
     var blk = s.Lm.rows.filter(function (r) { return r.type === "custom" && (income ? r.group === "income" : r.group !== "income"); })[0]; if (!blk) return false;
     var slot = blk.slots.filter(function (sl) { return m.custom.indexOf(sl.row) < 0; })[0]; if (!slot) return false;
-    m.custom.push(slot.row); m.labels[slot.row] = name; m.hidden = m.hidden.filter(function (x) { return x !== slot.row; });
+    m.custom.push(slot.row); m.labels[slot.row] = name; unGone(m, name); m.hidden = m.hidden.filter(function (x) { return x !== slot.row; });
     s.st = { labels: m.labels, custom: m.custom, removed: m.removed };
     var keep = s.cats.filter(function (c) { return c.auto; }); s.cats = activeEntries(s.Lm, s.st).expense.concat(keep);
     return true;
@@ -6306,7 +6308,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var m = s.doc.__meta = s.doc.__meta || {}; m.labels = m.labels || {}; m.custom = m.custom || []; m.hidden = m.hidden || []; m.removed = m.removed || [];
     var blk = s.Lm.rows.filter(function (r) { return r.type === "custom" && r.group !== "income"; })[0]; if (!blk) return false;
     var slot = blk.slots.filter(function (sl) { return m.custom.indexOf(sl.row) < 0; })[0]; if (!slot) return false;
-    m.custom.push(slot.row); m.labels[slot.row] = XFER_CAT; m.hidden = m.hidden.filter(function (x) { return x !== slot.row; });
+    m.custom.push(slot.row); m.labels[slot.row] = XFER_CAT; unGone(m, XFER_CAT); m.hidden = m.hidden.filter(function (x) { return x !== slot.row; });
     s.st = { labels: m.labels, custom: m.custom, removed: m.removed };
     var keep = s.cats.filter(function (c) { return c.auto; }); s.cats = activeEntries(s.Lm, s.st).expense.concat(keep);
     return true;
@@ -11454,6 +11456,13 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function hasName(list, n) { return (list || []).some(function (x) { return nk(x) === nk(n); }); }
   function addGone(st, n) { if (!n) return; st.gone = st.gone || []; if (!hasName(st.gone, n)) { st.gone.push(n); if (st.gone.length > 60) st.gone.shift(); } }
   function unGone(st, n) { if (!n || !st.gone) return; st.gone = st.gone.filter(function (x) { return nk(x) !== nk(n); }); }
+  // Copying a month: what counts as deleted afterwards. Anything the month you copied from has planned or spent always comes along.
+  function goneAfterCopy(L, doc, lists) {
+    var m = doc.__meta || {}, ent = activeEntries(L, { labels: m.labels || {}, custom: m.custom || [], removed: m.removed || [] }), used = {}, out = { gone: [] };
+    ent.income.concat(ent.expense).forEach(function (e) { if (e.addrs.some(function (a) { return !!doc[a] || !!doc["a:" + a]; })) used[nk(e.name)] = 1; });
+    lists.forEach(function (l) { (l || []).forEach(function (n) { if (!used[nk(n)]) addGone(out, n); }); });
+    return out.gone;
+  }
   // Remove the category with this name from a layout's state; amounts that were in it are listed in `zeroed`.
   function dropByName(L, st, n, zeroed) {
     var ent = activeEntries(L, st), hit = false;
@@ -11599,7 +11608,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
           });
           var gm = rowGroups(Lm), nd = Object.assign({}, doc), changed = adopted || dup;
           function put(name, grp, v) {
-            if (skip[name.replace(/[^a-zA-Z0-9]/g, "").toLowerCase()] || hasName(am.gone, name)) return;
+            if (skip[name.replace(/[^a-zA-Z0-9]/g, "").toLowerCase()]) return;
+            if (hasName(am.gone, name)) {   // you're planning money in it this month or later, so it isn't deleted anymore
+              if (!v || idx < new Date().getMonth()) return;
+              unGone(am, name); changed = true;
+            }
             var row = targets[name.replace(/[^a-zA-Z0-9]/g, "").toLowerCase()];
             if (!row) {
               var blk = blocks[grp], slot = blk && blk.slots.filter(function (sl) { return am.custom.indexOf(sl.row) < 0; })[0];
@@ -13734,8 +13747,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       // don't bring back categories you've deleted here or on the Annual budget
       return annualSnapshot().then(function (snap) {
         var have = {}; snap.rows.forEach(function (r) { have[nk(r.name)] = 1; });
-        var gone = oldGone.concat(meta.gone || []).concat((snap.gone || []).filter(function (n) { return !have[nk(n)]; })), z = [];
-        meta.gone = []; gone.forEach(function (n) { addGone(meta, n); });
+        var z = [];
+        meta.gone = goneAfterCopy(layout, saved, [oldGone, meta.gone, (snap.gone || []).filter(function (n) { return !have[nk(n)]; })]);
         meta.gone.forEach(function (n) { dropByName(layout, meta, n, z); });
         build(); z.forEach(function (a) { if (a in inputs) inputs[a] = 0; });
         fillInputs(); buildRowsPanel(); run(); scheduleSave();

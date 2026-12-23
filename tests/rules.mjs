@@ -122,7 +122,7 @@ test("a closed month's break is reported to watch, never 'fix'", () => { const m
    real spending, from every 2026 month, which moved the carry-over and hid what had been spent) */
 console.log("\nSyncing never touches real money or closed months");
 {
-  const names = ["nk", "hasName", "addGone", "dropByName", "rowObj", "rowGroups", "rowInputs", "colKey", "inAddrs", "activeEntries", "autoRows", "adoptNames", "orderOf", "applyOrder", "monthlyFromAnnual", "monthActuals", "pushAnnual", "monthToAnnual", "prevYM", "carryFor"];
+  const names = ["nk", "hasName", "addGone", "unGone", "goneAfterCopy", "dropByName", "rowObj", "rowGroups", "rowInputs", "colKey", "inAddrs", "activeEntries", "autoRows", "adoptNames", "orderOf", "applyOrder", "monthlyFromAnnual", "monthActuals", "pushAnnual", "monthToAnnual", "prevYM", "carryFor"];
   const Lm = JSON.parse(fs.readFileSync(root + "monthly-budget.layout.json", "utf8")), La = JSON.parse(fs.readFileSync(root + "yearly-projection.layout.json", "utf8"));
   const cutFn = (n) => { const i = app.indexOf("\n  function " + n + "("); if (i < 0) return ""; const nl = app.indexOf("\n", i + 1), one = app.slice(i + 1, nl); try { new vm.Script(one); return one; } catch { return app.slice(i + 1, app.indexOf("\n  }", i) + 4); } };
   const world = (today, saved) => {
@@ -151,6 +151,15 @@ console.log("\nSyncing never touches real money or closed months");
   await atest("next year's plan never reaches this year's budget", async () => { const w = setUp(); const plan = { [spent.addrs[0]]: 321, __meta: { gone: [idle.name] } };
     await w.ctx.monthToAnnual("monthly-budget:2027-01", plan, Lm, true); if (w.saves.length) return "saved " + w.saves.join(", ");
     await w.ctx.monthToAnnual("monthly-budget:2026-12", plan, Lm, true); return w.saves.includes("yearly-projection") || "this year's own plan no longer reaches the Annual budget"; });
+  await atest("copying a month brings every category it uses, even ones on an old deleted list", async () => {
+    const w = setUp(), src = w.saved["monthly-budget:2026-12"], g = w.ctx.goneAfterCopy(Lm, src, [[spent.name], [unplanned.name, idle.name], ["Never Used"]]);
+    return g.length === 1 && g[0] === "Never Used" || JSON.stringify(g);
+  });
+  await atest("a category planned this month comes back to the Annual budget, even after an old delete", async () => {
+    const w = setUp(); w.saved["yearly-projection"] = { __meta: { gone: [spent.name] } };
+    await w.ctx.monthToAnnual("monthly-budget:2026-12", w.saved["monthly-budget:2026-12"], Lm, false);
+    return !w.saved["yearly-projection"].__meta.gone.includes(spent.name) || "still on the deleted list";
+  });
   await atest("a carry-over that matched the bank is kept for good", async () => {
     const w = setUp(); w.saved.recon = { __flags: { lock: { "2026-12": 798.56 }, lockOk: { "2026-12": 1 } } };
     const a = await w.ctx.carryFor(2026, 11); w.saved["monthly-budget:2026-11"]["a:" + spent.addrs[0]] = 0; const b = await w.ctx.carryFor(2026, 11);
