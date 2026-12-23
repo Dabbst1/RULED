@@ -1850,69 +1850,70 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 #bootFail b{display:block;font-size:18px;line-height:1.35}
 #bootFail p{margin:10px 0 18px;color:var(--muted,#3F5586);font-size:15px;line-height:1.45}
 :root[data-theme="dark"] #bootFail{background:#0B1220}:root[data-theme="dark"] #bootFail .bfcard{background:#121B2E;color:#E7EEFF;border-color:#26355A}:root[data-theme="dark"] #bootFail p{color:#A9B8D6}
-/* Business forecast (Testing budget) */
-#forecastView .fch2{font-size:20px;margin:26px 0 12px}
-#forecastView .fcopt{font-size:12px;font-weight:600;color:var(--muted);margin-left:6px}
-#forecastView .fcseg{display:flex;width:max-content;max-width:100%;margin:0 0 6px}#forecastView .fcseg button{flex:1}
-#forecastView .fcsn{margin:0 0 14px;font-size:13px}
-#forecastView .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
-#forecastView .stat b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-#forecastView .fcneg{color:#B42318}
-#forecastView .fcadv{display:flex;flex-direction:column;gap:10px}
-#forecastView .fca{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:12px;border:1px solid var(--line,#D6E3F8);background:rgba(120,140,180,.06);font-size:14px;line-height:1.45}
-#forecastView .fca b{font-size:15px}
-#forecastView .fca.warn{border-color:#F3C98B;background:#FFF8EC}#forecastView .fca.warn b{color:#92400E}
-#forecastView .fca.ok{border-color:#A7E3C8;background:#F0FBF5}#forecastView .fca.ok b{color:#0F6B47}
-#forecastView .fca.tip{border-color:#BCD0F4;background:#F2F6FF}#forecastView .fca.tip b{color:var(--blue)}
-#forecastView .fcwarn{border-color:#F3C98B}
-#forecastView .fclegend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:-2px 0 8px}
-#forecastView .fclegend span{display:inline-flex;align-items:center;gap:6px}#forecastView .fclegend i{display:inline-block;width:16px;height:4px;border-radius:2px}
-#forecastView .fclegend i.dash{height:0;border-top:3px dashed;background:none}
-#forecastView .fclist{display:flex;flex-direction:column;gap:8px;margin:4px 0 4px}
-#forecastView .fcitem{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line,#D6E3F8);border-radius:14px;background:rgba(120,140,180,.06)}
-#forecastView .fcit b{display:block;font-size:15px;overflow-wrap:anywhere}#forecastView .fcit small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
-#forecastView .fciv{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-#forecastView .sm{border:1px solid var(--line,#D6E3F8);background:#fff;border-radius:10px;padding:8px 14px;font:600 13px inherit;font-family:inherit;color:var(--blue);cursor:pointer}
-#forecastView .fclist .dform{margin:0}
-#forecastView .fcsea{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 14px;margin-top:6px}
-#forecastView .fcmonths{display:flex;flex-direction:column;gap:6px}
-#forecastView .fcrow{display:grid;grid-template-columns:1.1fr repeat(5,minmax(0,1fr)) 18px;gap:8px;align-items:center;width:100%;text-align:right;font:inherit;font-size:14px;font-variant-numeric:tabular-nums;color:var(--ink)}
-#forecastView .fcrow>span:first-child{text-align:left}
-#forecastView .fchead{font-size:12px;font-weight:600;color:var(--muted);padding:0 14px}
-#forecastView .fcm{border:1px solid var(--line,#D6E3F8);border-radius:12px;background:rgba(120,140,180,.04)}
-#forecastView .fcm.short{border-color:#F3C3BE}
-#forecastView .fcm button.fcrow{border:0;background:none;padding:11px 14px;cursor:pointer;border-radius:12px;-webkit-tap-highlight-color:transparent}
-#forecastView .fcmn{font-weight:700}#forecastView .fccash{font-weight:700}
-#forecastView .fcchev{display:block;justify-self:end;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s}
-#forecastView .fcm.on .fcchev{transform:rotate(-135deg)}
-#forecastView .fcdet{padding:2px 14px 12px;border-top:1px dashed var(--line,#D6E3F8);font-size:14px}
-#forecastView .fcdet>div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid rgba(120,140,180,.15)}
-#forecastView .fcdet>div:last-child{border-bottom:0}#forecastView .fcdet span{color:var(--muted)}#forecastView .fcdet b{font-variant-numeric:tabular-nums;white-space:nowrap}
-#forecastView .fcdet .fctot span{color:var(--ink);font-weight:600}
-#forecastView .fctap{display:none}
-#forecastView .fcfoot{margin:6px 0 30px}#forecastView .fcfoot .linkbtn{background:none;border:0;color:var(--muted);font:600 14px inherit;font-family:inherit;text-decoration:underline;cursor:pointer;padding:6px 0}
-@media (max-width:820px){#forecastView .fcsea{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Business forecast (Testing budget), and Monerem's own in the Back office (Testing budget too) */
+.fcgrp{display:contents}.fcgrp[hidden]{display:none}
+:is(#forecastView,#monForecast) .fch2{font-size:20px;margin:26px 0 12px}
+:is(#forecastView,#monForecast) .fcopt{font-size:12px;font-weight:600;color:var(--muted);margin-left:6px}
+:is(#forecastView,#monForecast) .fcseg{display:flex;width:max-content;max-width:100%;margin:0 0 6px}:is(#forecastView,#monForecast) .fcseg button{flex:1}
+:is(#forecastView,#monForecast) .fcsn{margin:0 0 14px;font-size:13px}
+:is(#forecastView,#monForecast) .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+:is(#forecastView,#monForecast) .stat b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+:is(#forecastView,#monForecast) .fcneg{color:#B42318}
+:is(#forecastView,#monForecast) .fcadv{display:flex;flex-direction:column;gap:10px}
+:is(#forecastView,#monForecast) .fca{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:12px;border:1px solid var(--line,#D6E3F8);background:rgba(120,140,180,.06);font-size:14px;line-height:1.45}
+:is(#forecastView,#monForecast) .fca b{font-size:15px}
+:is(#forecastView,#monForecast) .fca.warn{border-color:#F3C98B;background:#FFF8EC}:is(#forecastView,#monForecast) .fca.warn b{color:#92400E}
+:is(#forecastView,#monForecast) .fca.ok{border-color:#A7E3C8;background:#F0FBF5}:is(#forecastView,#monForecast) .fca.ok b{color:#0F6B47}
+:is(#forecastView,#monForecast) .fca.tip{border-color:#BCD0F4;background:#F2F6FF}:is(#forecastView,#monForecast) .fca.tip b{color:var(--blue)}
+:is(#forecastView,#monForecast) .fcwarn{border-color:#F3C98B}
+:is(#forecastView,#monForecast) .fclegend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:-2px 0 8px}
+:is(#forecastView,#monForecast) .fclegend span{display:inline-flex;align-items:center;gap:6px}:is(#forecastView,#monForecast) .fclegend i{display:inline-block;width:16px;height:4px;border-radius:2px}
+:is(#forecastView,#monForecast) .fclegend i.dash{height:0;border-top:3px dashed;background:none}
+:is(#forecastView,#monForecast) .fclist{display:flex;flex-direction:column;gap:8px;margin:4px 0 4px}
+:is(#forecastView,#monForecast) .fcitem{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line,#D6E3F8);border-radius:14px;background:rgba(120,140,180,.06)}
+:is(#forecastView,#monForecast) .fcit b{display:block;font-size:15px;overflow-wrap:anywhere}:is(#forecastView,#monForecast) .fcit small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+:is(#forecastView,#monForecast) .fciv{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+:is(#forecastView,#monForecast) .sm{border:1px solid var(--line,#D6E3F8);background:#fff;border-radius:10px;padding:8px 14px;font:600 13px inherit;font-family:inherit;color:var(--blue);cursor:pointer}
+:is(#forecastView,#monForecast) .fclist .dform{margin:0}
+:is(#forecastView,#monForecast) .fcsea{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 14px;margin-top:6px}
+:is(#forecastView,#monForecast) .fcmonths{display:flex;flex-direction:column;gap:6px}
+:is(#forecastView,#monForecast) .fcrow{display:grid;grid-template-columns:1.1fr repeat(5,minmax(0,1fr)) 18px;gap:8px;align-items:center;width:100%;text-align:right;font:inherit;font-size:14px;font-variant-numeric:tabular-nums;color:var(--ink)}
+:is(#forecastView,#monForecast) .fcrow>span:first-child{text-align:left}
+:is(#forecastView,#monForecast) .fchead{font-size:12px;font-weight:600;color:var(--muted);padding:0 14px}
+:is(#forecastView,#monForecast) .fcm{border:1px solid var(--line,#D6E3F8);border-radius:12px;background:rgba(120,140,180,.04)}
+:is(#forecastView,#monForecast) .fcm.short{border-color:#F3C3BE}
+:is(#forecastView,#monForecast) .fcm button.fcrow{border:0;background:none;padding:11px 14px;cursor:pointer;border-radius:12px;-webkit-tap-highlight-color:transparent}
+:is(#forecastView,#monForecast) .fcmn{font-weight:700}:is(#forecastView,#monForecast) .fccash{font-weight:700}
+:is(#forecastView,#monForecast) .fcchev{display:block;justify-self:end;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s}
+:is(#forecastView,#monForecast) .fcm.on .fcchev{transform:rotate(-135deg)}
+:is(#forecastView,#monForecast) .fcdet{padding:2px 14px 12px;border-top:1px dashed var(--line,#D6E3F8);font-size:14px}
+:is(#forecastView,#monForecast) .fcdet>div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid rgba(120,140,180,.15)}
+:is(#forecastView,#monForecast) .fcdet>div:last-child{border-bottom:0}:is(#forecastView,#monForecast) .fcdet span{color:var(--muted)}:is(#forecastView,#monForecast) .fcdet b{font-variant-numeric:tabular-nums;white-space:nowrap}
+:is(#forecastView,#monForecast) .fcdet .fctot span{color:var(--ink);font-weight:600}
+:is(#forecastView,#monForecast) .fctap{display:none}
+:is(#forecastView,#monForecast) .fcfoot{margin:6px 0 30px}:is(#forecastView,#monForecast) .fcfoot .linkbtn{background:none;border:0;color:var(--muted);font:600 14px inherit;font-family:inherit;text-decoration:underline;cursor:pointer;padding:6px 0}
+@media (max-width:820px){:is(#forecastView,#monForecast) .fcsea{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:700px){
-#forecastView .cards{grid-template-columns:1fr 1fr}#forecastView .cards .stat:last-child{grid-column:auto}#forecastView .stat b{font-size:20px}
-#forecastView .fctap{display:block;margin:0 0 8px;font-size:13px}
-#forecastView .fchead{display:none}
-#forecastView .fcrow{grid-template-columns:minmax(0,1fr) auto 18px}
-#forecastView .fcrow>span:not(.fcmn):not(.fccash){display:none}
-#forecastView .fcm.on .fcrow>span:not(.fcmn):not(.fccash){display:none}
-#forecastView .fcitem{grid-template-columns:minmax(0,1fr) auto}#forecastView .fcitem .sm{grid-column:1/-1;height:40px}
-#forecastView .fcseg{width:100%}
+:is(#forecastView,#monForecast) .cards{grid-template-columns:1fr 1fr}:is(#forecastView,#monForecast) .cards .stat:last-child{grid-column:auto}:is(#forecastView,#monForecast) .stat b{font-size:20px}
+:is(#forecastView,#monForecast) .fctap{display:block;margin:0 0 8px;font-size:13px}
+:is(#forecastView,#monForecast) .fchead{display:none}
+:is(#forecastView,#monForecast) .fcrow{grid-template-columns:minmax(0,1fr) auto 18px}
+:is(#forecastView,#monForecast) .fcrow>span:not(.fcmn):not(.fccash){display:none}
+:is(#forecastView,#monForecast) .fcm.on .fcrow>span:not(.fcmn):not(.fccash){display:none}
+:is(#forecastView,#monForecast) .fcitem{grid-template-columns:minmax(0,1fr) auto}:is(#forecastView,#monForecast) .fcitem .sm{grid-column:1/-1;height:40px}
+:is(#forecastView,#monForecast) .fcseg{width:100%}
 }
-@media (max-width:420px){#forecastView .fcsea{grid-template-columns:1fr 1fr}}
-:root[data-theme="dark"] #forecastView .fca{background:#16213A;border-color:#2B3A5A}
-:root[data-theme="dark"] #forecastView .fca.warn{background:#2E2210;border-color:#6B4A12}:root[data-theme="dark"] #forecastView .fca.warn b{color:#FCD34D}
-:root[data-theme="dark"] #forecastView .fca.ok{background:#0F2A20;border-color:#1F5C43}:root[data-theme="dark"] #forecastView .fca.ok b{color:#4ADE80}
-:root[data-theme="dark"] #forecastView .fca.tip{background:#13223F;border-color:#2B3A5A}:root[data-theme="dark"] #forecastView .fca.tip b{color:#93B4FF}
-:root[data-theme="dark"] #forecastView .fca span{color:#C9D5EE}
-:root[data-theme="dark"] #forecastView .fcneg{color:#FCA5A5}
-:root[data-theme="dark"] #forecastView .fcitem,:root[data-theme="dark"] #forecastView .fcm{background:#121B2E;border-color:#2B3A5A}
-:root[data-theme="dark"] #forecastView .fcm.short{border-color:#7F2A2A}
-:root[data-theme="dark"] #forecastView .sm{background:#16213A;border-color:#2B3A5A;color:#93B4FF}
-:root[data-theme="dark"] #forecastView .chart .tip{background:#121B2E;border-color:#2B3A5A;color:var(--ink)}
+@media (max-width:420px){:is(#forecastView,#monForecast) .fcsea{grid-template-columns:1fr 1fr}}
+:root[data-theme="dark"] :is(#forecastView,#monForecast) .fca{background:#16213A;border-color:#2B3A5A}
+:root[data-theme="dark"] :is(#forecastView,#monForecast) .fca.warn{background:#2E2210;border-color:#6B4A12}:root[data-theme="dark"] :is(#forecastView,#monForecast) .fca.warn b{color:#FCD34D}
+:root[data-theme="dark"] :is(#forecastView,#monForecast) .fca.ok{background:#0F2A20;border-color:#1F5C43}:root[data-theme="dark"] :is(#forecastView,#monForecast) .fca.ok b{color:#4ADE80}
+:root[data-theme="dark"] :is(#forecastView,#monForecast) .fca.tip{background:#13223F;border-color:#2B3A5A}:root[data-theme="dark"] :is(#forecastView,#monForecast) .fca.tip b{color:#93B4FF}
+:root[data-theme="dark"] :is(#forecastView,#monForecast) .fca span{color:#C9D5EE}
+:root[data-theme="dark"] :is(#forecastView,#monForecast) .fcneg{color:#FCA5A5}
+:root[data-theme="dark"] :is(#forecastView,#monForecast) .fcitem,:root[data-theme="dark"] :is(#forecastView,#monForecast) .fcm{background:#121B2E;border-color:#2B3A5A}
+:root[data-theme="dark"] :is(#forecastView,#monForecast) .fcm.short{border-color:#7F2A2A}
+:root[data-theme="dark"] :is(#forecastView,#monForecast) .sm{background:#16213A;border-color:#2B3A5A;color:#93B4FF}
+:root[data-theme="dark"] :is(#forecastView,#monForecast) .chart .tip{background:#121B2E;border-color:#2B3A5A;color:var(--ink)}
 </style>
 <!-- rules gate check -->
 </head>
@@ -2053,6 +2054,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       </div>
       <div class="admtabs" role="tablist" aria-label="Admin sections">
         <button type="button" role="tab" class="on" data-admtab="overview" aria-selected="true">Overview</button>
+        <button type="button" role="tab" data-admtab="forecast" id="monFcTab" aria-selected="false" hidden>Forecast</button>
         <button type="button" role="tab" data-admtab="members" aria-selected="false">Members</button>
         <button type="button" role="tab" data-admtab="demo" aria-selected="false">Demo data</button>
         <button type="button" role="tab" data-admtab="danger" aria-selected="false">Reset &amp; clear</button>
@@ -2064,6 +2066,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         <section class="admpane" data-admpane="overview" role="tabpanel">
           <div id="bizPanel" class="sub">Open this section to load your numbers.</div>
         </section>
+        <section class="admpane" data-admpane="forecast" role="tabpanel" hidden><div id="monForecast"></div></section>
         <section class="admpane" data-admpane="members" role="tabpanel" hidden>
           <h4 class="admh4" style="margin-top:0">All members <small id="mlCount"></small></h4>
           <div class="admrow"><input id="mlSearch" type="search" placeholder="Search by name or email" autocomplete="off" style="flex:1;min-width:200px"><button class="btn ghost" type="button" id="mlReload">Refresh</button></div>
@@ -3710,7 +3713,32 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
      A small business's next 12, 24 or 36 months: what comes in, what goes out, and the cash left each month, in three views
      (Expected, Cautious, Strong) with warn-and-advise notes. The numbers are saved under "forecast" (the Testing budget keeps
      its own copy); the math runs on Supabase (the "forecast" function), so the formulas stay private. Every amount is exact cents. */
-  var fc = { data: null, loaded: false, res: null, err: "", scen: "expected", form: "", edit: "", open: {}, seq: 0, runT: null, saveT: null };
+  function fcNew(key, view) { return { key: key, view: view, data: null, loaded: false, res: null, err: "", scen: "expected", form: "", edit: "", open: {}, seq: 0, runT: null, saveT: null }; }
+  /* Two forecasts share this page: any business (Testing budget) and Monerem itself (Back office → Forecast). Only one is on screen. */
+  var FC_BIZ = fcNew("forecast", "forecastView"), FC_OWN = fcNew("monerem-forecast", "monForecast"), fc = FC_BIZ;
+  function fcUse(c) { if (fc !== c) { $(fc.view).innerHTML = ""; fc = c; } }
+  function fcMon() { return fc === FC_OWN; }
+  /* Monerem's own forecast: the paying-member count and what they pay come from Stripe every time it opens (totals only,
+     never who they are). Everything else is what the owner puts in; nothing is guessed. */
+  var monSeq = 0;
+  function monFcLoad() {
+    if (!isAdmin() || !fcOn()) return;   // Testing budget only
+    var C = FC_OWN, my = ++monSeq; fcUse(C);
+    if (!C.loaded) $(C.view).innerHTML = '<p class="sub">Loading Monerem’s numbers…</p>';
+    Promise.all([fcLoad(), adminCall("stats").catch(function () { return null; })]).then(function (a) {
+      if (my !== monSeq || fc !== C) return;
+      if (C.loadErr) { $(C.view).innerHTML = '<p class="sub">Couldn’t load your saved forecast. Tap another tab, then Forecast, to try again.</p>'; return; }
+      C.stats = a[1] && a[1].mrr !== null && a[1].counts ? a[1] : null;
+      monFcFill(); renderForecast(); fcRun(true);
+    });
+  }
+  function monFcFill() {   // the live line: made the first time, then kept up to date
+    var D = FC_OWN.data, st = FC_OWN.stats, L = D.revenue.filter(function (x) { return x.live; })[0];
+    if (!L) { if (D.started) return; L = { id: fcId(), name: "Monerem members", kind: "members", live: true, count: 0, price: 9, add: 0, leave: 0 }; D.started = true; D.name = "Monerem"; D.revenue.unshift(L); }
+    if (!st) return;
+    var n = st.counts.paying, p = n > 0 && st.mrr > 0 ? Math.round(st.mrr / n * 100) / 100 : L.price;
+    if (L.count !== n || L.price !== p) { L.count = n; L.price = p; fcSave(); }
+  }
   function fcOn() { return testWs(); }
   function fcBlank() { var d = new Date(); d.setMonth(d.getMonth() + 1); return { started: false, name: "", start: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"), months: 12, cash: 0, revenue: [], costs: [], once: [], season: null, low: 15, high: 15, past: [] }; }
   function fcId() { return "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -3726,25 +3754,26 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return b;
   }
   function fcLoad() {
-    if (fc.loaded) return Promise.resolve();
-    return loadSaved("forecast").then(function (v) { fc.data = Object.assign(fcBlank(), v && typeof v === "object" ? v : {}); fc.loaded = true; }).catch(function () { fc.data = fcBlank(); fc.loaded = true; });
+    var C = fc; if (C.loaded) return Promise.resolve();
+    return loadSaved(C.key).then(function (v) { C.data = Object.assign(fcBlank(), v && typeof v === "object" ? v : {}); C.loaded = true; C.loadErr = false; }).catch(function () { C.data = fcBlank(); C.loadErr = true; C.loaded = C !== FC_OWN; });
   }
-  function fcSave() { clearTimeout(fc.saveT); fc.saveT = setTimeout(function () { doSave("forecast", fc.data); }, 600); }
+  function fcSave() { var C = fc; clearTimeout(C.saveT); C.saveT = setTimeout(function () { doSave(C.key, C.data); }, 600); }
   function fcRun(now) {
-    clearTimeout(fc.runT);
+    var C = fc, paint = function () { if (C === fc) fcPaint(); }; clearTimeout(C.runT);
     var go = function () {
-      var my = ++fc.seq, D = fc.data;
-      if (!D.revenue.length && !D.costs.length) { fc.res = null; fc.err = ""; fcPaint(); return; }
+      var my = ++C.seq, D = C.data;
+      if (!D.revenue.length && !D.costs.length) { C.res = null; C.err = ""; paint(); return; }
       authFetch(fnUrl("forecast"), { method: "POST", body: JSON.stringify({ data: D }) }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || r.status); return j; }); })
-        .then(function (j) { if (my !== fc.seq) return; fc.res = j; fc.err = ""; fcPaint(); })
-        .catch(function (e) { if (my !== fc.seq) return; fc.err = String(e && e.message || e) === "testing_only" ? "The business forecast is only open in the Testing budget for now." : "Couldn’t work out the forecast just now. Your numbers are saved; try again in a moment."; fcPaint(); });
+        .then(function (j) { if (my !== C.seq) return; C.res = j; C.err = ""; paint(); })
+        .catch(function (e) { if (my !== C.seq) return; C.err = String(e && e.message || e) === "testing_only" ? "The business forecast is only open in the Testing budget for now." : "Couldn’t work out the forecast just now. Your numbers are saved; try again in a moment."; paint(); });
     };
-    if (now) go(); else fc.runT = setTimeout(go, 450);
+    if (now) go(); else C.runT = setTimeout(go, 450);
   }
   var FC_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   function fcMn(ym, long) { var p = String(ym || "").split("-"), m = +p[1] - 1; return p.length < 2 ? "" : (long ? MONTHS[m] : FC_MON[m]) + " " + p[0]; }
   function fcC(c) { return money.format((c || 0) / 100); }
   function fcPct(v) { return (Math.round((+v || 0) * 100) / 100) + "%"; }
+  function fcPlain(v) { return String(Math.round((+v || 0) * 100) / 100); }
   function fcGrowTxt(g) { g = +g || 0; return g ? (g > 0 ? "grows " : "drops ") + fcPct(Math.abs(g)) + " a month" : "same each month"; }
   function fcScen() { return fc.res && fc.res.scenarios ? fc.res.scenarios[fc.scen] || fc.res.scenarios.expected : null; }
   var FC_SC = { expected: ["Expected", "Your numbers as you put them in"], cautious: ["Cautious", "Sales come in lower"], strong: ["Strong", "Sales come in higher"] };
@@ -3755,13 +3784,19 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var T = { rev: ["Add money coming in", "Each way the business makes money: sales, services, memberships."], cost: ["Add a cost", "Rent, pay, supplies, ads, fees. Pick a percent of sales for costs that rise and fall with sales, like card fees."], once: ["Add a one-time item", "Money that comes in or goes out only once: new equipment, a loan, a grant, a big order."], past: ["Add a past month", "What really came in and went out in a month that’s over. Monerem compares it with your forecast."] }[kind];
     var h = '<form class="panel dform' + (fc.edit ? " editing" : "") + '" id="fcForm" data-kind="' + kind + '"><div class="dform-head"><h2>' + (fc.edit ? "Change it" : T[0]) + '</h2><p class="sub">' + T[1] + '</p></div><div class="dfields">';
     if (kind !== "past") h += fcFld("Name", "fcN", x.name || "", ' autocomplete="off" maxlength="60" required placeholder="' + (kind === "rev" ? "e.g. Sessions" : kind === "cost" ? "e.g. Rent" : "e.g. New equipment") + '"');
-    if (kind === "rev") h += fcFld("About how much a month", "fcA", fcMoneyVal(x.amt), ' inputmode="decimal" autocomplete="off" placeholder="$0.00" required') + fcFld("Change each month (%)", "fcG", x.growth || "", ' inputmode="decimal" autocomplete="off" placeholder="0"', "e.g. 2 to grow 2% a month, -1 to drop 1%");
+    if (kind === "rev") {
+      var isM = x.kind === "members", grp = function (id, on, inner) { return '<div class="fcgrp" id="' + id + '"' + (on ? "" : " hidden") + ">" + inner + "</div>"; };
+      if (!x.live) h += '<label class="dfld"><span>How it works</span><select id="fcRK"><option value="flat"' + (isM ? "" : " selected") + '>About the same each month</option><option value="members"' + (isM ? " selected" : "") + ">Members who pay a price</option></select></label>";
+      h += grp("fcRF", !isM, fcFld("About how much a month", "fcA", fcMoneyVal(x.amt), ' inputmode="decimal" autocomplete="off" placeholder="$0.00"') + fcFld("Change each month (%)", "fcG", x.growth || "", ' inputmode="decimal" autocomplete="off" placeholder="0"', "e.g. 2 to grow 2% a month, -1 to drop 1%"));
+      h += grp("fcRM", isM, (x.live ? "" : fcFld("Paying members now", "fcMC", x.count || "", ' inputmode="numeric" autocomplete="off" placeholder="0"') + fcFld("What each pays a month", "fcMP", fcMoneyVal(x.price), ' inputmode="decimal" autocomplete="off" placeholder="$0.00"')) +
+        fcFld("New paying members each month", "fcMA", x.add || "", ' inputmode="decimal" autocomplete="off" placeholder="0"', "How many you expect to start paying") + fcFld("Members who leave each month (%)", "fcML", x.leave || "", ' inputmode="decimal" autocomplete="off" placeholder="0"', "e.g. 5 if 5 of every 100 cancel"));
+    }
     if (kind === "cost") {
-      var isP = x.kind === "pct";
-      h += '<label class="dfld"><span>How it works</span><select id="fcK"><option value="fixed"' + (isP ? "" : " selected") + '>About the same each month</option><option value="pct"' + (isP ? " selected" : "") + ">A percent of sales</option></select></label>" +
-        '<label class="dfld" id="fcAL"' + (isP ? " hidden" : "") + '><span>About how much a month</span><input id="fcA" value="' + esc(fcMoneyVal(x.amt)) + '" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>' +
+      var isP = x.kind === "pct", isE = x.kind === "per";
+      h += '<label class="dfld"><span>How it works</span><select id="fcK"><option value="fixed"' + (isP || isE ? "" : " selected") + '>About the same each month</option><option value="pct"' + (isP ? " selected" : "") + '>A percent of sales</option><option value="per"' + (isE ? " selected" : "") + ">An amount for each member</option></select></label>" +
+        '<label class="dfld" id="fcAL"' + (isP ? " hidden" : "") + '><span id="fcAT">' + (isE ? "How much for each member" : "About how much a month") + '</span><input id="fcA" value="' + esc(fcMoneyVal(x.amt)) + '" inputmode="decimal" autocomplete="off" placeholder="$0.00"></label>' +
         '<label class="dfld" id="fcPL"' + (isP ? "" : " hidden") + '><span>Percent of sales</span><input id="fcP" value="' + esc(x.pct || "") + '" inputmode="decimal" autocomplete="off" placeholder="e.g. 2.9"></label>' +
-        '<label class="dfld" id="fcGL"' + (isP ? " hidden" : "") + '><span>Change each month (%)</span><input id="fcG" value="' + esc(x.growth || "") + '" inputmode="decimal" autocomplete="off" placeholder="0"><small>Leave at 0 if it stays the same</small></label>';
+        '<label class="dfld" id="fcGL"' + (isP || isE ? " hidden" : "") + '><span>Change each month (%)</span><input id="fcG" value="' + esc(x.growth || "") + '" inputmode="decimal" autocomplete="off" placeholder="0"><small>Leave at 0 if it stays the same</small></label>';
     }
     if (kind === "once") h += '<label class="dfld"><span>Coming in or going out</span><select id="fcD"><option value="out"' + (x.dir === "in" ? "" : " selected") + '>Going out</option><option value="in"' + (x.dir === "in" ? " selected" : "") + ">Coming in</option></select></label>" +
       fcFld("Amount", "fcA", fcMoneyVal(x.amt), ' inputmode="decimal" autocomplete="off" placeholder="$0.00" required') + fcFld("Month", "fcM", x.m || D.start, ' type="month" required');
@@ -3776,8 +3811,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var h = L.length ? '<div class="fclist">' + L.map(function (x) {
       if (fc.form === kind && fc.edit === x.id) return fcFormHtml(kind);
       var main, sub;
-      if (kind === "rev") { main = fcC(Math.round(x.amt * 100)) + " a month"; sub = fcGrowTxt(x.growth); }
-      else if (kind === "cost") { main = x.kind === "pct" ? fcPct(x.pct) + " of sales" : fcC(Math.round(x.amt * 100)) + " a month"; sub = x.kind === "pct" ? "rises and falls with sales" : fcGrowTxt(x.growth); }
+      if (kind === "rev" && x.kind === "members") { main = x.count + (x.count === 1 ? " member" : " members"); sub = "about " + fcC(Math.round(x.price * 100)) + " each, " + (+x.add ? fcPlain(x.add) + " joining" : "none joining") + " and " + (+x.leave ? fcPct(x.leave) + " leaving" : "none leaving") + " a month" + (x.live ? (fc.stats ? ". Live from Stripe" : ". Couldn’t reach Stripe just now, so this is the last count") : ""); }
+      else if (kind === "rev") { main = fcC(Math.round(x.amt * 100)) + " a month"; sub = fcGrowTxt(x.growth); }
+      else if (kind === "cost") { main = x.kind === "pct" ? fcPct(x.pct) + " of sales" : fcC(Math.round(x.amt * 100)) + (x.kind === "per" ? " a member" : " a month"); sub = x.kind === "pct" ? "rises and falls with sales" : x.kind === "per" ? "for each paying member, each month" : fcGrowTxt(x.growth); }
       else if (kind === "once") { main = (x.dir === "in" ? "+" : "−") + fcC(Math.round(x.amt * 100)); sub = (x.dir === "in" ? "Coming in, " : "Going out, ") + fcMn(x.m, true); }
       else { main = fcC(Math.round(x.rev * 100)) + " in"; sub = fcC(Math.round((x.exp || 0) * 100)) + " out, kept " + fcC(Math.round(((x.rev || 0) - (x.exp || 0)) * 100)); }
       return '<div class="fcitem"><div class="fcit"><b>' + esc(kind === "past" ? fcMn(x.m, true) : x.name) + "</b><small>" + sub + '</small></div><div class="fciv">' + main + '</div><button type="button" class="sm" data-fc="edit" data-k="' + kind + '" data-id="' + esc(x.id) + '">Change</button></div>';
@@ -3795,7 +3831,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     h += '<div class="panel"><h2>What Monerem sees</h2><div class="fcadv">' + R.advice.map(function (a) { return '<div class="fca ' + a.lv + '"><b>' + esc(a.t) + "</b><span>" + esc(a.d) + "</span></div>"; }).join("") + "</div></div>";
     h += '<div class="seg fcseg" role="group" aria-label="Which view">' + Object.keys(FC_SC).map(function (k) { return '<button type="button" data-fcsc="' + k + '" class="' + (fc.scen === k ? "on" : "") + '" aria-pressed="' + (fc.scen === k) + '">' + FC_SC[k][0] + "</button>"; }).join("") + "</div>";
     h += '<p class="sub fcsn">' + (fc.scen === "expected" ? FC_SC.expected[1] : fc.scen === "cautious" ? "Sales come in " + fcPct(R.input.low) + " lower than you expect" : "Sales come in " + fcPct(R.input.high) + " higher than you expect") + ". Costs that are a percent of sales follow along.</p>";
-    h += '<div class="cards"><div class="stat"><small>Sales over ' + n + ' months</small><b>' + fcC(S.sales) + '</b></div><div class="stat"><small>Costs over ' + n + ' months</small><b>' + fcC(S.costs) + "</b></div>" +
+    h += '<div class="cards"><div class="stat"><small>Sales over ' + n + ' months</small><b>' + fcC(S.sales) + "</b>" + (D.revenue.some(function (x) { return x.kind === "members"; }) ? '<small style="font-weight:500">' + S.months[0].people + " → " + S.months[n - 1].people + " paying members</small>" : "") + '</div><div class="stat"><small>Costs over ' + n + ' months</small><b>' + fcC(S.costs) + "</b></div>" +
       '<div class="stat"><small>' + (S.profit < 0 ? "Loss" : "Profit") + '</small><b class="' + (S.profit < 0 ? "fcneg" : "") + '">' + fcC(S.profit) + "</b><small style=\"font-weight:500\">" + (S.margin === null ? "no sales yet" : fcPct(S.margin) + " of sales") + "</small></div>" +
       '<div class="stat"><small>Cash at the end</small><b class="' + (S.end < 0 ? "fcneg" : "") + '">' + fcC(S.end) + '</b><small style="font-weight:500">' + fcMn(S.months[n - 1].m, true) + "</small></div>" +
       '<div class="stat"><small>Lowest cash</small><b class="' + (S.low && S.low.cash < 0 ? "fcneg" : "") + '">' + (S.low ? fcC(S.low.cash) : "—") + '</b><small style="font-weight:500">' + (S.low ? fcMn(S.low.m, true) : "") + "</small></div>" +
@@ -3805,8 +3841,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     h += '<div class="panel"><h2>Every month</h2><p class="sub fctap">Tap a month to see where it comes from.</p><div class="fcmonths"><div class="fcrow fchead" aria-hidden="true"><span>Month</span><span>Sales</span><span>Costs</span><span>One-time</span><span>Profit</span><span>Cash</span></div>' +
       S.months.map(function (m, i) {
         var on = !!fc.open[m.m], one = m.oin - m.oout;
-        var det = on ? '<div class="fcdet">' + D.revenue.map(function (x, j) { return '<div><span>' + esc(x.name) + "</span><b>" + fcC(m.rev[j]) + "</b></div>"; }).join("") +
-          D.costs.map(function (x, j) { return '<div><span>' + esc(x.name) + (x.kind === "pct" ? " (" + fcPct(x.pct) + " of sales)" : "") + "</span><b>−" + fcC(m.cost[j]) + "</b></div>"; }).join("") +
+        var det = on ? '<div class="fcdet">' + D.revenue.map(function (x, j) { return '<div><span>' + esc(x.name) + (x.kind === "members" && m.mem ? " (" + m.mem[j] + " paying)" : "") + "</span><b>" + fcC(m.rev[j]) + "</b></div>"; }).join("") +
+          D.costs.map(function (x, j) { return '<div><span>' + esc(x.name) + (x.kind === "pct" ? " (" + fcPct(x.pct) + " of sales)" : x.kind === "per" ? " (" + m.people + " × " + fcC(Math.round(x.amt * 100)) + ")" : "") + "</span><b>−" + fcC(m.cost[j]) + "</b></div>"; }).join("") +
           D.once.filter(function (x) { return x.m === m.m; }).map(function (x) { return '<div><span>' + esc(x.name) + " (one-time)</span><b>" + (x.dir === "in" ? "+" : "−") + fcC(Math.round(x.amt * 100)) + "</b></div>"; }).join("") +
           '<div class="fctot"><span>Cash after this month</span><b class="' + (m.cash < 0 ? "fcneg" : "") + '">' + fcC(m.cash) + "</b></div></div>" : "";
         return '<div class="fcm' + (on ? " on" : "") + (m.cash < 0 ? " short" : "") + '"><button type="button" class="fcrow" data-fcm="' + m.m + '" aria-expanded="' + on + '"><span class="fcmn">' + fcMn(m.m) + '</span><span data-l="Sales">' + fcC(m.sales) + '</span><span data-l="Costs">' + fcC(m.costs) + '</span><span data-l="One-time">' + (one ? (one > 0 ? "+" : "−") + fcC(Math.abs(one)) : "—") + '</span><span data-l="Profit" class="' + (m.profit < 0 ? "fcneg" : "") + '">' + fcC(m.profit) + '</span><span class="fccash' + (m.cash < 0 ? " fcneg" : "") + '" data-l="Cash">' + fcC(m.cash) + '</span><i class="fcchev" aria-hidden="true"></i></button>' + det + "</div>";
@@ -3850,12 +3886,18 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     svg.addEventListener("mouseleave", function () { tip.hidden = true; xh.setAttribute("opacity", "0"); });
   }
   function renderForecast() {
-    var v = $("forecastView"), D = fc.data;
-    var h = '<h1>Business forecast <span class="betab">Testing</span></h1><p class="sub">See where a business is headed: what comes in, what goes out, and how much cash is left each month. Only in your Testing budget for now.</p>';
+    var v = $(fc.view), D = fc.data, mon = fcMon();
+    var h = mon ? '<h4 class="admh4" style="margin-top:0">Monerem’s forecast <span class="betab">Testing</span></h4><p class="sub">Only in your Testing budget for now. Where Monerem is headed: what members bring in, what it costs to run, and the cash left each month. Your paying members come straight from Stripe (totals only). Trials and free access don’t count until someone pays.' + (fc.stats ? " On a free trial right now: <b>" + fc.stats.counts.trial + "</b>." : "") + '</p>' : '<h1>Business forecast <span class="betab">Testing</span></h1><p class="sub">See where a business is headed: what comes in, what goes out, and how much cash is left each month. Only in your Testing budget for now.</p>';
     if (!D.started) {
-      v.innerHTML = h + '<div class="panel"><h2>Start a forecast</h2><p class="sub">Put in what the business makes and spends in a normal month. Monerem works out the next 12 months (or 24 or 36), shows when cash gets tight, and warns you before it does.</p><div class="pickbtns"><button type="button" class="btn" data-fc="start">Start from scratch</button><button type="button" class="btn ghost" data-fc="example">Fill in an example</button></div></div>';
+      v.innerHTML = h + '<div class="panel"><h2>Start a forecast</h2><p class="sub">Put in what the business makes and spends in a normal month. Monerem works out the next 12 months (or 24 or 36), shows when cash gets tight, and warns you before it does.</p><div class="pickbtns"><button type="button" class="btn" data-fc="start">Start from scratch</button><button type="button" class="btn ghost" data-fc="example">Load sample data</button></div></div>';
       return;
     }
+    if (mon) {
+      var L = D.revenue.filter(function (x) { return x.live; })[0], todo = [];
+      if (L && !+L.add && fc.edit !== L.id) todo.push('<button type="button" class="btn" data-fc="edit" data-k="rev" data-id="' + esc(L.id) + '">Set new members each month</button>');
+      if (!D.costs.length && fc.form !== "cost") todo.push('<button type="button" class="btn ghost" data-fc="add" data-k="cost">Add what it costs to run</button>');
+      if (todo.length) h += '<div class="panel"><h2>Finish your forecast</h2><p class="sub">Right now it only knows what Stripe shows. These are yours to fill in, so nothing here is a guess by Monerem.</p><div class="pickbtns">' + todo.join("") + "</div></div>";
+    } else h += '<p class="daddrow"><button type="button" class="btn ghost" data-fc="example">Load sample data</button></p>';
     h += '<div id="fcRes">' + fcResultsHtml() + "</div>";
     h += '<h2 class="fch2">Your numbers</h2>';
     h += '<div class="panel dform"><div class="dform-head"><h2>The business</h2></div><div class="dfields">' +
@@ -3875,19 +3917,22 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     h += "</div>";
     h += '<div class="panel dform"><div class="dform-head"><h2>Cautious and Strong views</h2><p class="sub">How much lower or higher sales could come in than you expect.</p></div><div class="dfields">' +
       fcFld("Cautious: sales lower by (%)", "fcLow", D.low, ' data-fb="low" inputmode="decimal" autocomplete="off" placeholder="15"') + fcFld("Strong: sales higher by (%)", "fcHigh", D.high, ' data-fb="high" inputmode="decimal" autocomplete="off" placeholder="15"') + "</div></div>";
-    h += '<p class="fcfoot"><button type="button" class="linkbtn" data-fc="reset">Start over with a blank forecast</button></p>';
+    h += '<p class="fcfoot"><button type="button" class="linkbtn" data-fc="reset">' + (mon ? "Start over with just the Stripe numbers" : "Start over with a blank forecast") + '</button></p>';
     v.innerHTML = h; fcCharts();
   }
   function fcNum(s) { return Math.abs(parseMoney(s)); }
   function fcPctIn(s) { var n = parseFloat(String(s).replace(/[^0-9.\-]/g, "")); return isFinite(n) ? Math.round(n * 100) / 100 : 0; }
-  $("forecastView").addEventListener("click", function (e) {
+  [FC_BIZ.view, FC_OWN.view].forEach(function (vid) {
+  $(vid).addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-fc],[data-fcsc],[data-fcm]"); if (!b) return;
     var D = fc.data, a = b.getAttribute("data-fc");
     if (b.hasAttribute("data-fcsc")) { fc.scen = b.getAttribute("data-fcsc"); fcPaint(); return; }
     if (b.hasAttribute("data-fcm")) { var mm = b.getAttribute("data-fcm"); fc.open[mm] = !fc.open[mm]; fcPaint(); return; }
     if (a === "start") { D.started = true; fcSave(); renderForecast(); return; }
-    if (a === "example") { fc.data = fcExample(); fc.res = null; fcSave(); renderForecast(); fcRun(true); return; }
-    if (a === "reset") { if (!window.confirm("Clear this forecast and start over? This only clears the Testing budget’s forecast.")) return; fc.data = fcBlank(); fc.res = null; fc.form = fc.edit = ""; fcSave(); renderForecast(); return; }
+    if (a === "example") {
+      if ((D.name || D.cash || D.season || D.revenue.length || D.costs.length || D.once.length || D.past.length) && !window.confirm("Replace the numbers in this forecast with sample data? This only changes the Testing budget’s forecast.")) return;
+      fc.data = fcExample(); fc.res = null; fc.err = ""; fc.form = fc.edit = ""; fc.open = {}; fc.scen = "expected"; fcSave(); renderForecast(); fcRun(true); return; }
+    if (a === "reset") { if (!window.confirm(fcMon() ? "Clear your costs, one-time items and guesses, and start over with just what Stripe shows? This doesn’t touch Stripe or any member." : "Clear this forecast and start over? This only clears the Testing budget’s forecast.")) return; fc.data = fcBlank(); fc.res = null; fc.err = ""; fc.form = fc.edit = ""; if (fcMon()) monFcFill(); fcSave(); renderForecast(); if (fcMon()) fcRun(true); return; }
     if (a === "add") { fc.form = b.getAttribute("data-k"); fc.edit = ""; renderForecast(); var f0 = $("fcForm"); if (f0) { f0.scrollIntoView({ block: "center", behavior: "smooth" }); var i0 = f0.querySelector("input,select"); if (i0) i0.focus({ preventScroll: true }); } return; }
     if (a === "edit") { fc.form = b.getAttribute("data-k"); fc.edit = b.getAttribute("data-id"); renderForecast(); var f1 = $("fcForm"); if (f1) f1.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
     if (a === "cancel") { fc.form = fc.edit = ""; renderForecast(); return; }
@@ -3895,13 +3940,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (a === "season") { fc.form = "season"; fc.edit = ""; renderForecast(); return; }
     if (a === "seaoff") { D.season = null; fc.form = ""; fcSave(); renderForecast(); fcRun(true); return; }
     if (a === "seasave") {
-      var s = []; Array.prototype.forEach.call(document.querySelectorAll("#forecastView [data-sea]"), function (inp) { var p = fcPctIn(inp.value); s[+inp.getAttribute("data-sea")] = p > 0 ? Math.min(500, p) : 100; });
+      var s = []; Array.prototype.forEach.call($(vid).querySelectorAll("[data-sea]"), function (inp) { var p = fcPctIn(inp.value); s[+inp.getAttribute("data-sea")] = p > 0 ? Math.min(500, p) : 100; });
       D.season = s.every(function (p) { return p === 100; }) ? null : s; fc.form = ""; fcSave(); renderForecast(); fcRun(true); return;
     }
   });
-  $("forecastView").addEventListener("change", function (e) {
+  $(vid).addEventListener("change", function (e) {
     var t = e.target;
-    if (t.id === "fcK") { var p = t.value === "pct"; $("fcAL").hidden = p; $("fcGL").hidden = p; $("fcPL").hidden = !p; return; }
+    if (t.id === "fcRK") { var mb = t.value === "members"; $("fcRF").hidden = mb; $("fcRM").hidden = !mb; return; }
+    if (t.id === "fcK") { var p = t.value === "pct", per = t.value === "per"; $("fcAL").hidden = p; $("fcGL").hidden = p || per; $("fcPL").hidden = !p; $("fcAT").textContent = per ? "How much for each member" : "About how much a month"; return; }
     var k = t.getAttribute && t.getAttribute("data-fb"); if (!k) return;
     var D = fc.data;
     if (k === "name") D.name = t.value.trim().slice(0, 60);
@@ -3911,17 +3957,22 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     else if (k === "low" || k === "high") { var pv = Math.abs(fcPctIn(t.value)); D[k] = Math.min(k === "low" ? 90 : 200, pv); t.value = D[k]; }
     fcSave(); if (k !== "name") fcRun();
   });
-  $("forecastView").addEventListener("submit", function (e) {
+  $(vid).addEventListener("submit", function (e) {
     var f = e.target; if (f.id !== "fcForm") return; e.preventDefault();
     var D = fc.data, kind = f.getAttribute("data-kind"), key = { rev: "revenue", cost: "costs", once: "once", past: "past" }[kind], v = function (id) { var el = $(id); return el ? el.value : ""; };
-    var x = { id: fc.edit || fcId() };
+    var x = { id: fc.edit || fcId() }, was = D[key].filter(function (y) { return y.id === x.id; })[0] || {};
     if (kind !== "past") x.name = v("fcN").trim().slice(0, 60) || (kind === "rev" ? "Sales" : "Cost");
-    if (kind === "rev") { x.amt = fcNum(v("fcA")); x.growth = Math.max(-50, Math.min(50, fcPctIn(v("fcG")))); }
-    if (kind === "cost") { x.kind = v("fcK") === "pct" ? "pct" : "fixed"; if (x.kind === "pct") x.pct = Math.min(100, Math.abs(fcPctIn(v("fcP")))); else { x.amt = fcNum(v("fcA")); x.growth = Math.max(-50, Math.min(50, fcPctIn(v("fcG")))); } }
+    if (kind === "rev" && (was.live || v("fcRK") === "members")) {
+      x.kind = "members"; x.add = Math.abs(fcPctIn(v("fcMA"))); x.leave = Math.min(100, Math.abs(fcPctIn(v("fcML"))));
+      if (was.live) { x.live = true; x.count = was.count; x.price = was.price; } else { x.count = Math.round(Math.abs(fcPctIn(v("fcMC").replace(/,/g, "")))); x.price = fcNum(v("fcMP")); }
+    }
+    else if (kind === "rev") { x.amt = fcNum(v("fcA")); x.growth = Math.max(-50, Math.min(50, fcPctIn(v("fcG")))); }
+    if (kind === "cost") { x.kind = v("fcK") === "pct" ? "pct" : v("fcK") === "per" ? "per" : "fixed"; if (x.kind === "pct") x.pct = Math.min(100, Math.abs(fcPctIn(v("fcP")))); else { x.amt = fcNum(v("fcA")); x.growth = x.kind === "per" ? 0 : Math.max(-50, Math.min(50, fcPctIn(v("fcG")))); } }
     if (kind === "once") { x.dir = v("fcD") === "in" ? "in" : "out"; x.amt = fcNum(v("fcA")); x.m = /^\d{4}-\d{2}$/.test(v("fcM")) ? v("fcM") : D.start; }
     if (kind === "past") { x.m = /^\d{4}-\d{2}$/.test(v("fcM")) ? v("fcM") : fcYm(-1); x.rev = fcNum(v("fcR")); x.exp = fcNum(v("fcE")); D.past = D.past.filter(function (p) { return p.m !== x.m || p.id === x.id; }); }   // one entry per past month
     var i = D[key].map(function (y) { return y.id; }).indexOf(x.id); if (i >= 0) D[key][i] = x; else D[key].push(x);
     fc.form = fc.edit = ""; fcSave(); renderForecast(); fcRun(true);
+  });
   });
   function openTool() {
     if (tool && tool.id === "feedback" && !isBeta()) tool = TOOLS.filter(function (t) { return t.id === "home"; })[0] || TOOLS[0];   // Feedback is for beta testers only
@@ -3949,7 +4000,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (tp === "goals") { loadGoals().then(syncDebtGoals).then(loadSavePlan).then(function () { if (mine === loadSeq) renderGoals(); return syncSaveGoals(); }).then(function (changed) { if (mine === loadSeq && changed) renderGoals(); }); return; }
     if (tp === "calendar") { calLoad().then(function () { if (mine === loadSeq) renderCal(); }); return; }
     if (tp === "bankprev") { renderBankPreview(); return; }
-    if (tp === "forecast") { fcLoad().then(function () { if (mine !== loadSeq) return; renderForecast(); if (fc.data.started) fcRun(true); }); return; }
+    if (tp === "forecast") { fcUse(FC_BIZ); fcLoad().then(function () { if (mine !== loadSeq) return; renderForecast(); if (fc.data.started) fcRun(true); }); return; }
     if (tp === "home") { renderHome(mine); return; }
     if (tp === "money") { renderMoney(mine); return; }
     var isBills = tp === "bills";
@@ -9778,7 +9829,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var id = t.getAttribute("data-admtab");
     Array.prototype.forEach.call($("adminTools").querySelectorAll("[data-admtab]"), function (b) { var on = b === t; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
     Array.prototype.forEach.call($("adminTools").querySelectorAll("[data-admpane]"), function (p) { p.hidden = p.getAttribute("data-admpane") !== id; });
-    admMsg(""); if (id === "selftest") stPaneInit(); if (id === "members") mlLoad(false); if (id === "beta") betaLoad(); if (id === "traffic") trafLoad();
+    admMsg(""); if (id === "selftest") stPaneInit(); if (id === "members") mlLoad(false); if (id === "beta") betaLoad(); if (id === "traffic") trafLoad(); if (id === "forecast") monFcLoad();
   });
   /* ---------- admin: every member at a glance (same list the export uses; test accounts left out) ---------- */
   var ML = { rows: null, filter: "all", q: "" };
@@ -10686,8 +10737,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     $("clearMsg").textContent = ""; admMsg("");
     $("wsRow").hidden = !canTestWs(); $("wsMain").classList.toggle("on", !testWs()); $("wsTest").classList.toggle("on", testWs());
     $("boSub").innerHTML = testWs() ? "You’re in your <b>Testing budget</b>. Switch back to Main budget below when you’re done." : "Your business numbers, members and testing tools in one place.";
+    $("monFcTab").hidden = !fcOn();   // Monerem’s own forecast: Testing budget only
     $("adminTools").open = true; loadBiz();
     var on = $("adminTools").querySelector("[data-admtab].on"); if (on && on.getAttribute("data-admtab") === "selftest") stPaneInit();
+    if (on && on.getAttribute("data-admtab") === "forecast") monFcLoad();
   }
   function boTab(id) { var t = $("adminTools").querySelector('[data-admtab="' + id + '"]'); if (t) t.click(); }
   $("adminView").addEventListener("click", function (e) {
