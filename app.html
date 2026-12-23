@@ -1851,6 +1851,25 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 #bootFail b{display:block;font-size:18px;line-height:1.35}
 #bootFail p{margin:10px 0 18px;color:var(--muted,#3F5586);font-size:15px;line-height:1.45}
 :root[data-theme="dark"] #bootFail{background:#0B1220}:root[data-theme="dark"] #bootFail .bfcard{background:#121B2E;color:#E7EEFF;border-color:#26355A}:root[data-theme="dark"] #bootFail p{color:#A9B8D6}
+/* Try different numbers: sliders */
+:is(#forecastView,#monForecast) .fcw{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 30px;margin:4px 0 0}
+:is(#forecastView,#monForecast) .fcw h3{grid-column:1/-1;font-size:14px;margin:8px 0 0}
+:is(#forecastView,#monForecast) .fcwl{display:block;padding:8px 0}
+:is(#forecastView,#monForecast) .fcwl>span{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:14px;font-weight:600}
+:is(#forecastView,#monForecast) .fcwl output{font-size:17px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums;white-space:nowrap}
+:is(#forecastView,#monForecast) .fcwl small{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+:is(#forecastView,#monForecast) .fcwl input{-webkit-appearance:none;appearance:none;display:block;width:100%;height:36px;margin:0;padding:0;border:0;background:none;cursor:pointer;touch-action:pan-y}
+:is(#forecastView,#monForecast) .fcwl input::-webkit-slider-runnable-track{height:8px;border-radius:99px;background:linear-gradient(90deg,var(--blue) var(--p,0%),rgba(120,140,180,.28) var(--p,0%))}
+:is(#forecastView,#monForecast) .fcwl input::-moz-range-track{height:8px;border-radius:99px;background:linear-gradient(90deg,var(--blue) var(--p,0%),rgba(120,140,180,.28) var(--p,0%))}
+:is(#forecastView,#monForecast) .fcwl input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-9px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 2px 8px rgba(15,35,80,.3)}
+:is(#forecastView,#monForecast) .fcwl input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 2px 8px rgba(15,35,80,.3)}
+:is(#forecastView,#monForecast) .fcwl input:focus-visible{outline:0}
+:is(#forecastView,#monForecast) .fcwl input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 5px rgba(29,78,216,.22)}
+:is(#forecastView,#monForecast) .fcwl input:focus-visible::-moz-range-thumb{box-shadow:0 0 0 5px rgba(29,78,216,.22)}
+:is(#forecastView,#monForecast) .fcwo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 0;padding:14px;border-radius:14px;border:1px solid var(--line,#D6E3F8);background:rgba(120,140,180,.06)}
+:is(#forecastView,#monForecast) .fcwo small{display:block;color:var(--muted);font-size:12px}:is(#forecastView,#monForecast) .fcwo b{display:block;font-size:18px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+:is(#forecastView,#monForecast) .fcwb{margin:12px 0 0}:is(#forecastView,#monForecast) .fcwb[hidden]{display:none}
+@media (max-width:700px){:is(#forecastView,#monForecast) .fcw{grid-template-columns:1fr}:is(#forecastView,#monForecast) .fcwo{gap:8px;padding:12px 10px}:is(#forecastView,#monForecast) .fcwo b{font-size:15px}:is(#forecastView,#monForecast) .fcwb .btn{flex:1}}
 /* Business forecast (Testing budget), and Monerem's own in the Back office (the owner only) */
 .fcgrp{display:contents}.fcgrp[hidden]{display:none}
 :is(#forecastView,#monForecast) .fch2{font-size:20px;margin:26px 0 12px}
@@ -3716,7 +3735,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
      A small business's next 12, 24 or 36 months: what comes in, what goes out, and the cash left each month, in three views
      (Expected, Cautious, Strong) with warn-and-advise notes. The numbers are saved under "forecast" (the Testing budget keeps
      its own copy); the math runs on Supabase (the "forecast" function), so the formulas stay private. Every amount is exact cents. */
-  function fcNew(key, view) { return { key: key, view: view, data: null, loaded: false, res: null, err: "", scen: "expected", form: "", edit: "", open: {}, seq: 0, runT: null, saveT: null }; }
+  function fcNew(key, view) { return { key: key, view: view, data: null, loaded: false, res: null, err: "", scen: "expected", form: "", edit: "", open: {}, what: {}, base: null, seq: 0, runT: null, saveT: null }; }
   /* Two forecasts share this page: any business (Testing budget) and Monerem itself (Back office → Forecast). Only one is on screen. */
   var FC_BIZ = fcNew("forecast", "forecastView"), FC_OWN = fcNew("monerem-forecast", "monForecast"), fc = FC_BIZ;
   function fcUse(c) { if (fc !== c) { $(fc.view).innerHTML = ""; fc = c; } }
@@ -3763,16 +3782,63 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }).then(function (v) { C.data = Object.assign(fcBlank(), v && typeof v === "object" ? v : {}); C.loaded = true; C.loadErr = false; }).catch(function () { C.data = fcBlank(); C.loadErr = true; C.loaded = C !== FC_OWN; });
   }
   function fcSave() { var C = fc; clearTimeout(C.saveT); C.saveT = setTimeout(function () { doSave(C.key, C.data); }, 600); }
-  function fcRun(now) {
+  /* ---------- Try different numbers: sliders ----------
+     Dragging only changes the picture. Your saved numbers stay as they are until you tap Keep these numbers. */
+  function fcWhatOn(C) { return Object.keys((C || fc).what).length > 0; }
+  function fcWhatList(D) {
+    var L = [], up = function (v, step, least) { return Math.max(least, Math.ceil(v * 2 / step) * step); }, mem = D.revenue.filter(function (x) { return x.kind === "members"; });
+    mem.forEach(function (x) {
+      L.push({ k: "add:" + x.id, g: x.name, t: "New paying members each month", v: +x.add || 0, min: 0, max: up(+x.add || 0, 10, 50), step: 1, f: fcPlain });
+      L.push({ k: "leave:" + x.id, g: x.name, t: "Members who leave each month", v: +x.leave || 0, min: 0, max: up(+x.leave || 0, 5, 30) > 100 ? 100 : up(+x.leave || 0, 5, 30), step: 0.5, f: fcPct });
+      L.push({ k: "price:" + x.id, g: x.name, t: "What each member pays a month", v: +x.price || 0, min: 0, max: up(+x.price || 0, 5, 30), step: 0.5, f: function (v) { return money.format(v); } });
+    });
+    var sg = function (v) { return v ? (v > 0 ? "+" : "−") + fcPct(Math.abs(v)) : "No change"; };
+    if (D.revenue.length > mem.length) {
+      L.push({ k: "sales", g: mem.length ? "Other sales" : "Sales", t: "Sales", v: 0, min: -50, max: 100, step: 5, f: sg });
+      L.push({ k: "grow", g: mem.length ? "Other sales" : "Sales", t: "Extra growth each month", v: 0, min: -10, max: 10, step: 0.5, f: sg });
+    }
+    if (D.costs.length) L.push({ k: "costs", g: "Costs", t: "All costs", v: 0, min: -50, max: 100, step: 5, f: sg });
+    return L;
+  }
+  function fcWhatData(D, W, keep) {   // the numbers with the sliders applied (keep: about to be saved)
+    var N = JSON.parse(JSON.stringify(D)), c2 = function (v) { return Math.round(v * 100) / 100; };
+    N.revenue.forEach(function (x) {
+      if (x.kind === "members") {
+        ["add", "leave", "price"].forEach(function (f) { var v = W[f + ":" + x.id]; if (typeof v === "number" && !(keep && f === "price" && x.live)) x[f] = v; });   // what Stripe really charges is never overwritten
+      } else {
+        if (W.sales) x.amt = c2((+x.amt || 0) * (1 + W.sales / 100));
+        if (W.grow) x.growth = Math.max(-50, Math.min(50, c2((+x.growth || 0) + W.grow)));
+      }
+    });
+    if (W.costs) N.costs.forEach(function (x) { if (x.kind === "pct") x.pct = Math.min(100, c2((+x.pct || 0) * (1 + W.costs / 100))); else x.amt = c2((+x.amt || 0) * (1 + W.costs / 100)); });
+    return N;
+  }
+  function fcWhatHtml() {
+    var D = fc.data, L = fcWhatList(D), g = ""; if (!D.revenue.length || !L.length) return "";
+    var many = L.some(function (s) { return s.g !== L[0].g; });
+    return '<div class="panel" id="fcWhat"><h2>Try different numbers</h2><p class="sub" style="margin-bottom:0">Slide to see what would happen. Nothing is saved until you keep it.</p><div class="fcw">' + L.map(function (s) {
+      var v = typeof fc.what[s.k] === "number" ? fc.what[s.k] : s.v, hd = many && s.g !== g ? "<h3>" + esc(s.g) + "</h3>" : ""; g = s.g;
+      return hd + '<label class="fcwl"><span>' + s.t + '<output data-wo="' + esc(s.k) + '">' + s.f(v) + '</output></span><input type="range" data-w="' + esc(s.k) + '" min="' + s.min + '" max="' + s.max + '" step="' + s.step + '" value="' + v + '" style="--p:' + (v - s.min) / (s.max - s.min) * 100 + '%"><small><span>' + s.f(s.min) + "</span><span>" + s.f(s.max) + "</span></small></label>";
+    }).join("") + '</div><div class="fcwo" id="fcWo" aria-live="polite">' + fcWhatOut() + '</div><div class="pickbtns fcwb" id="fcWb"' + (fcWhatOn() ? "" : " hidden") + '><button type="button" class="btn" data-fc="wkeep">Keep these numbers</button><button type="button" class="btn ghost" data-fc="wback">Back to my numbers</button></div></div>';
+  }
+  function fcWhatOut() {   // what it comes to, right next to the sliders
+    var S = fcScen(), B = fc.base; if (!S || fc.err) return "";
+    var n = S.months.length, z = S.months[n - 1], b = B && B.scenarios && fcWhatOn() ? B.scenarios[fc.scen] : null, was = function (v, now) { return b && v !== now ? "<small>was " + v + "</small>" : ""; };
+    var bz = b && b.months[b.months.length - 1], members = fc.data.revenue.some(function (x) { return x.kind === "members"; }), when = fcMn(z.m);
+    return (members ? "<div><small>Members, " + when + "</small><b>" + z.people + "</b>" + (bz ? was(String(bz.people), String(z.people)) : "") + "</div>" : "<div><small>Sales over " + n + " months</small><b>" + fcC(S.sales) + "</b>" + (b ? was(fcC(b.sales), fcC(S.sales)) : "") + "</div>") +
+      "<div><small>Profit in " + when + '</small><b class="' + (z.profit < 0 ? "fcneg" : "") + '">' + fcC(z.profit) + "</b>" + (bz ? was(fcC(bz.profit), fcC(z.profit)) : "") + "</div>" +
+      '<div><small>Cash at the end</small><b class="' + (S.end < 0 ? "fcneg" : "") + '">' + fcC(S.end) + "</b>" + (b ? was(fcC(b.end), fcC(S.end)) : "") + "</div>";
+  }
+  function fcRun(now, quick) {
     var C = fc, paint = function () { if (C === fc) fcPaint(); }; clearTimeout(C.runT);
     var go = function () {
-      var my = ++C.seq, D = C.data;
+      var my = ++C.seq, on = fcWhatOn(C), D = on ? fcWhatData(C.data, C.what) : C.data;
       if (!D.revenue.length && !D.costs.length) { C.res = null; C.err = ""; paint(); return; }
       authFetch(fnUrl("forecast"), { method: "POST", body: JSON.stringify({ data: D }) }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || r.status); return j; }); })
-        .then(function (j) { if (my !== C.seq) return; C.res = j; C.err = ""; paint(); })
+        .then(function (j) { if (my !== C.seq) return; C.res = j; if (!on) C.base = j; C.err = ""; paint(); })
         .catch(function (e) { if (my !== C.seq) return; C.err = String(e && e.message || e) === "testing_only" ? "The business forecast is only open in the Testing budget for now." : "Couldn’t work out the forecast just now. Your numbers are saved; try again in a moment."; paint(); });
     };
-    if (now) go(); else C.runT = setTimeout(go, 450);
+    if (now) go(); else C.runT = setTimeout(go, quick ? 110 : 450);
   }
   var FC_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   function fcMn(ym, long) { var p = String(ym || "").split("-"), m = +p[1] - 1; return p.length < 2 ? "" : (long ? MONTHS[m] : FC_MON[m]) + " " + p[0]; }
@@ -3828,14 +3894,14 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return h;
   }
   function fcResultsHtml() {
-    var R = fc.res, S = fcScen(), D = fc.data;
+    var R = fc.res, S = fcScen(), D = fcWhatOn() ? fcWhatData(fc.data, fc.what) : fc.data;
     if (!D.revenue.length && !D.costs.length) return '<div class="panel"><h2>Your forecast shows up here</h2><p class="sub" style="margin:0">Add what comes in and what goes out below, and Monerem works out every month for you.</p></div>';
     if (fc.err) return '<div class="panel fcwarn"><p class="sub" style="margin:0"><b>' + esc(fc.err) + "</b></p></div>";
     if (!R || !S) return '<div class="panel"><p class="sub" style="margin:0">Working out your forecast…</p></div>';
     var n = S.months.length, h = "";
     h += '<div class="panel"><h2>What Monerem sees</h2><div class="fcadv">' + R.advice.map(function (a) { return '<div class="fca ' + a.lv + '"><b>' + esc(a.t) + "</b><span>" + esc(a.d) + "</span></div>"; }).join("") + "</div></div>";
     h += '<div class="seg fcseg" role="group" aria-label="Which view">' + Object.keys(FC_SC).map(function (k) { return '<button type="button" data-fcsc="' + k + '" class="' + (fc.scen === k ? "on" : "") + '" aria-pressed="' + (fc.scen === k) + '">' + FC_SC[k][0] + "</button>"; }).join("") + "</div>";
-    h += '<p class="sub fcsn">' + (fc.scen === "expected" ? FC_SC.expected[1] : fc.scen === "cautious" ? "Sales come in " + fcPct(R.input.low) + " lower than you expect" : "Sales come in " + fcPct(R.input.high) + " higher than you expect") + ". Costs that are a percent of sales follow along.</p>";
+    h += '<p class="sub fcsn">' + (fc.scen === "expected" ? (fcWhatOn() ? "Your numbers with the sliders applied" : FC_SC.expected[1]) : fc.scen === "cautious" ? "Sales come in " + fcPct(R.input.low) + " lower than you expect" : "Sales come in " + fcPct(R.input.high) + " higher than you expect") + ". Costs that are a percent of sales follow along.</p>";
     h += '<div class="cards"><div class="stat"><small>Sales over ' + n + ' months</small><b>' + fcC(S.sales) + "</b>" + (D.revenue.some(function (x) { return x.kind === "members"; }) ? '<small style="font-weight:500">' + S.months[0].people + " → " + S.months[n - 1].people + " paying members</small>" : "") + '</div><div class="stat"><small>Costs over ' + n + ' months</small><b>' + fcC(S.costs) + "</b></div>" +
       '<div class="stat"><small>' + (S.profit < 0 ? "Loss" : "Profit") + '</small><b class="' + (S.profit < 0 ? "fcneg" : "") + '">' + fcC(S.profit) + "</b><small style=\"font-weight:500\">" + (S.margin === null ? "no sales yet" : fcPct(S.margin) + " of sales") + "</small></div>" +
       '<div class="stat"><small>Cash at the end</small><b class="' + (S.end < 0 ? "fcneg" : "") + '">' + fcC(S.end) + '</b><small style="font-weight:500">' + fcMn(S.months[n - 1].m, true) + "</small></div>" +
@@ -3857,6 +3923,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function fcPaint() {   // redraws only the results (the inputs below stay as they are)
     var el = $("fcRes"); if (!el) return;
     el.innerHTML = fcResultsHtml(); fcCharts();
+    if ($("fcWo")) $("fcWo").innerHTML = fcWhatOut();
   }
   function fcCharts() {
     var R = fc.res; if (!R || !R.scenarios || fc.err) return;
@@ -3903,6 +3970,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (!D.costs.length && fc.form !== "cost") todo.push('<button type="button" class="btn ghost" data-fc="add" data-k="cost">Add what it costs to run</button>');
       if (todo.length) h += '<div class="panel"><h2>Finish your forecast</h2><p class="sub">Right now it only knows what Stripe shows. These are yours to fill in, so nothing here is a guess by Monerem.</p><div class="pickbtns">' + todo.join("") + "</div></div>";
     } else h += '<p class="daddrow"><button type="button" class="btn ghost" data-fc="example">Load sample data</button></p>';
+    h += fcWhatHtml();
     h += '<div id="fcRes">' + fcResultsHtml() + "</div>";
     h += '<h2 class="fch2">Your numbers</h2>';
     h += '<div class="panel dform"><div class="dform-head"><h2>The business</h2></div><div class="dfields">' +
@@ -3933,11 +4001,17 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var D = fc.data, a = b.getAttribute("data-fc");
     if (b.hasAttribute("data-fcsc")) { fc.scen = b.getAttribute("data-fcsc"); fcPaint(); return; }
     if (b.hasAttribute("data-fcm")) { var mm = b.getAttribute("data-fcm"); fc.open[mm] = !fc.open[mm]; fcPaint(); return; }
+    if (a === "wback") { fc.what = {}; renderForecast(); fcRun(true); return; }
+    if (a === "wkeep") {
+      var pl = D.revenue.some(function (x) { return x.live && typeof fc.what["price:" + x.id] === "number" && fc.what["price:" + x.id] !== x.price; });
+      fc.data = fcWhatData(D, fc.what, true); fc.what = {}; fcSave(); renderForecast(); fcRun(true);
+      toast("<b>Saved to your forecast</b>" + (pl ? "<br>Except the price: that stays what Stripe really charges." : "")); return;
+    }
     if (a === "start") { D.started = true; fcSave(); renderForecast(); return; }
     if (a === "example") {
       if ((D.name || D.cash || D.season || D.revenue.length || D.costs.length || D.once.length || D.past.length) && !window.confirm("Replace the numbers in this forecast with sample data? This only changes the Testing budget’s forecast.")) return;
-      fc.data = fcExample(); fc.res = null; fc.err = ""; fc.form = fc.edit = ""; fc.open = {}; fc.scen = "expected"; fcSave(); renderForecast(); fcRun(true); return; }
-    if (a === "reset") { if (!window.confirm(fcMon() ? "Clear your costs, one-time items and guesses, and start over with just what Stripe shows? This doesn’t touch Stripe or any member." : "Clear this forecast and start over? This only clears the Testing budget’s forecast.")) return; fc.data = fcBlank(); fc.res = null; fc.err = ""; fc.form = fc.edit = ""; if (fcMon()) monFcFill(); fcSave(); renderForecast(); if (fcMon()) fcRun(true); return; }
+      fc.what = {}; fc.data = fcExample(); fc.res = null; fc.err = ""; fc.form = fc.edit = ""; fc.open = {}; fc.scen = "expected"; fcSave(); renderForecast(); fcRun(true); return; }
+    if (a === "reset") { if (!window.confirm(fcMon() ? "Clear your costs, one-time items and guesses, and start over with just what Stripe shows? This doesn’t touch Stripe or any member." : "Clear this forecast and start over? This only clears the Testing budget’s forecast.")) return; fc.what = {}; fc.data = fcBlank(); fc.res = null; fc.err = ""; fc.form = fc.edit = ""; if (fcMon()) monFcFill(); fcSave(); renderForecast(); if (fcMon()) fcRun(true); return; }
     if (a === "add") { fc.form = b.getAttribute("data-k"); fc.edit = ""; renderForecast(); var f0 = $("fcForm"); if (f0) { f0.scrollIntoView({ block: "center", behavior: "smooth" }); var i0 = f0.querySelector("input,select"); if (i0) i0.focus({ preventScroll: true }); } return; }
     if (a === "edit") { fc.form = b.getAttribute("data-k"); fc.edit = b.getAttribute("data-id"); renderForecast(); var f1 = $("fcForm"); if (f1) f1.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
     if (a === "cancel") { fc.form = fc.edit = ""; renderForecast(); return; }
@@ -3962,8 +4036,16 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     else if (k === "low" || k === "high") { var pv = Math.abs(fcPctIn(t.value)); D[k] = Math.min(k === "low" ? 90 : 200, pv); t.value = D[k]; }
     fcSave(); if (k !== "name") fcRun();
   });
+  $(vid).addEventListener("input", function (e) {
+    var t = e.target, k = t.getAttribute && t.getAttribute("data-w"); if (!k) return;
+    var s = fcWhatList(fc.data).filter(function (x) { return x.k === k; })[0]; if (!s) return;
+    var v = +t.value; if (Math.abs(v - s.v) < s.step / 2) { delete fc.what[k]; v = s.v; } else fc.what[k] = v;
+    t.style.setProperty("--p", (v - s.min) / (s.max - s.min) * 100 + "%");
+    t.parentNode.querySelector("output").textContent = s.f(v); $("fcWb").hidden = !fcWhatOn();
+    fcRun(false, true);
+  });
   $(vid).addEventListener("submit", function (e) {
-    var f = e.target; if (f.id !== "fcForm") return; e.preventDefault();
+    var f = e.target; if (f.id !== "fcForm") return; e.preventDefault(); fc.what = {};   // you typed new numbers: the sliders start from those
     var D = fc.data, kind = f.getAttribute("data-kind"), key = { rev: "revenue", cost: "costs", once: "once", past: "past" }[kind], v = function (id) { var el = $(id); return el ? el.value : ""; };
     var x = { id: fc.edit || fcId() }, was = D[key].filter(function (y) { return y.id === x.id; })[0] || {};
     if (kind !== "past") x.name = v("fcN").trim().slice(0, 60) || (kind === "rev" ? "Sales" : "Cost");
