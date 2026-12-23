@@ -122,7 +122,7 @@ test("a closed month's break is reported to watch, never 'fix'", () => { const m
    real spending, from every 2026 month, which moved the carry-over and hid what had been spent) */
 console.log("\nSyncing never touches real money or closed months");
 {
-  const names = ["nk", "hasName", "addGone", "dropByName", "rowObj", "rowGroups", "rowInputs", "colKey", "inAddrs", "activeEntries", "autoRows", "adoptNames", "applyOrder", "monthlyFromAnnual", "monthActuals", "pushAnnual", "monthToAnnual", "prevYM", "carryFor"];
+  const names = ["nk", "hasName", "addGone", "dropByName", "rowObj", "rowGroups", "rowInputs", "colKey", "inAddrs", "activeEntries", "autoRows", "adoptNames", "orderOf", "applyOrder", "monthlyFromAnnual", "monthActuals", "pushAnnual", "monthToAnnual", "prevYM", "carryFor"];
   const Lm = JSON.parse(fs.readFileSync(root + "monthly-budget.layout.json", "utf8")), La = JSON.parse(fs.readFileSync(root + "yearly-projection.layout.json", "utf8"));
   const cutFn = (n) => { const i = app.indexOf("\n  function " + n + "("); if (i < 0) return ""; const nl = app.indexOf("\n", i + 1), one = app.slice(i + 1, nl); try { new vm.Script(one); return one; } catch { return app.slice(i + 1, app.indexOf("\n  }", i) + 4); } };
   const world = (today, saved) => {
