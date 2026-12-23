@@ -118,6 +118,47 @@ test("an account the member hasn't OK'd for automatic adding waits for review (n
 test("a held stand-in (bank still holds it) is not 'didn't happen'", () => { const m = base(); m.spend.push(line("h1", 229.74, "2026-12-16", { held: 1, pend: true })); m.tx.push(tx("h1", -22974, "void", "2026-12-16")); return !rulesOf(m).includes("real") || "flagged the held stand-in"; });
 test("a closed month's break is reported to watch, never 'fix'", () => { const m = base(); m.spend.push(line("n1", 44.71, "2026-11-15")); m.tx.push(tx("n1", -4471, "void", "2026-11-15")); const r = checkMember(m).filter((x) => x.rule === "real"); return r.length === 1 && r[0].level === "warn" || JSON.stringify(r); });
 
+/* 4b. Closed months and real money survive every sync (Dec 23, 2026: projecting January 2027 deleted categories, with their
+   real spending, from every 2026 month, which moved the carry-over and hid what had been spent) */
+console.log("\nSyncing never touches real money or closed months");
+{
+  const names = ["nk", "hasName", "addGone", "dropByName", "rowObj", "rowGroups", "rowInputs", "colKey", "inAddrs", "activeEntries", "autoRows", "adoptNames", "applyOrder", "monthlyFromAnnual", "monthActuals", "pushAnnual", "monthToAnnual", "prevYM", "carryFor"];
+  const Lm = JSON.parse(fs.readFileSync(root + "monthly-budget.layout.json", "utf8")), La = JSON.parse(fs.readFileSync(root + "yearly-projection.layout.json", "utf8"));
+  const cutFn = (n) => { const i = app.indexOf("\n  function " + n + "("); if (i < 0) return ""; const nl = app.indexOf("\n", i + 1), one = app.slice(i + 1, nl); try { new vm.Script(one); return one; } catch { return app.slice(i + 1, app.indexOf("\n  }", i) + 4); } };
+  const world = (today, saved) => {
+    const saves = [], T = Date.parse(today);
+    class D extends Date { constructor(...a) { if (a.length) super(...a); else super(T); } static now() { return T; } }
+    const ctx = { Date: D, console, Promise, COLS12: "BCDEFGHIJKLM", MONTHS: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "), CFG: {}, setup: null, layout: Lm, carryKnown: {}, grow: { roll: true }, loadGrowth: () => Promise.resolve(),
+      pad: (n) => String(n).padStart(2, "0"), numericOf: (d) => Object.fromEntries(Object.entries(d).filter(([, v]) => typeof v === "number")),
+      fetch: (u) => Promise.resolve({ json: () => Promise.resolve(/monthly/.test(u) ? Lm : La) }), loadSaved: (k) => Promise.resolve(saved[k] ? structuredClone(saved[k]) : null),
+      doSave: (k, v) => { saves.push(k); saved[k] = structuredClone(v); return Promise.resolve(); }, annualSnapshot: () => Promise.resolve(saved.__snap),
+      carryDocs: () => { const docs = {}; for (const k in saved) { const m = /^monthly-budget:(\d{4})-(\d{2})$/.exec(k); if (m) docs[+m[1] * 12 + +m[2] - 1] = saved[k]; } return Promise.resolve({ docs, Lm }); } };
+    vm.createContext(ctx); vm.runInContext(names.map(cutFn).join("\n"), ctx); return { ctx, saves, saved };
+  };
+  const first = (g) => { const w = world("2026-12-23T12:00:00", {}); return vm.runInContext("activeEntries(layout,{labels:{},custom:[],removed:[]})." + g, w.ctx); };
+  const pay = first("income")[0], spent = first("expense")[0], unplanned = first("expense")[1], idle = first("expense")[2];
+  const month = (inc, exp) => ({ ["a:" + pay.addrs[0]]: inc, ["a:" + spent.addrs[0]]: exp, [spent.addrs[0]]: 200, ["a:" + unplanned.addrs[0]]: 30, [idle.addrs[0]]: 50, __meta: { labels: {}, custom: [], hidden: [], removed: [], gone: [] } });
+  const setUp = () => world("2026-12-23T12:00:00", { "monthly-budget:2026-11": month(1000, 171.44), "monthly-budget:2026-12": month(500, 200), "yearly-projection": { __meta: {} },
+    __snap: { rows: [{ name: "Something New", group: "expense", vals: { M: 0 } }], gone: [spent.name, unplanned.name, idle.name] } });
+  const atest = async (name, fn) => { try { const r = await fn(); if (r === true) ok(name); else bad(name, String(r)); } catch (e) { bad(name, e.stack); } };
+  await atest("a synced deletion keeps every category that has real money, and still removes empty ones", async () => {
+    const w = setUp(), was = structuredClone(w.saved["monthly-budget:2026-12"]); await w.ctx.pushAnnual(); const d = w.saved["monthly-budget:2026-12"];
+    for (const k in was) if (k.startsWith("a:") && d[k] !== was[k]) return k + " went from " + was[k] + " to " + d[k];
+    const left = JSON.stringify([d.__meta.removed, d.__meta.labels]);
+    return d.__meta.removed.includes(idle.row) && !d.__meta.removed.includes(spent.row) && !d.__meta.removed.includes(unplanned.row) && !d.__meta.labels[unplanned.row] || left;
+  });
+  await atest("a sync never saves a month that's over", async () => { const w = setUp(); await w.ctx.pushAnnual(); return !w.saves.includes("monthly-budget:2026-11") || "November was changed"; });
+  await atest("next year's plan never reaches this year's budget", async () => { const w = setUp(); const plan = { [spent.addrs[0]]: 321, __meta: { gone: [idle.name] } };
+    await w.ctx.monthToAnnual("monthly-budget:2027-01", plan, Lm, true); if (w.saves.length) return "saved " + w.saves.join(", ");
+    await w.ctx.monthToAnnual("monthly-budget:2026-12", plan, Lm, true); return w.saves.includes("yearly-projection") || "this year's own plan no longer reaches the Annual budget"; });
+  await atest("a carry-over that matched the bank is kept for good", async () => {
+    const w = setUp(); w.saved.recon = { __flags: { lock: { "2026-12": 798.56 }, lockOk: { "2026-12": 1 } } };
+    const a = await w.ctx.carryFor(2026, 11); w.saved["monthly-budget:2026-11"]["a:" + spent.addrs[0]] = 0; const b = await w.ctx.carryFor(2026, 11);
+    return a.amt === 798.56 && b.amt === 798.56 || a.amt + " then " + b.amt;
+  });
+  await atest("a carry-over that never matched the bank isn't locked", async () => { const w = setUp(); w.saved.recon = { __flags: { lock: { "2026-12": 5 }, lockOk: { "2026-12": 1 } } }; await w.ctx.carryFor(2026, 11); return !w.saves.includes("carry") || "locked a wrong figure"; });
+}
+
 /* 5. Privacy: no report ever shows any member's information, the admin's own budget included */
 console.log("\nNobody sees anyone's information");
 const { redact } = await import("../supabase/functions/rules/core.js");

@@ -11491,7 +11491,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var ent = activeEntries(L, st), changed = false;
     ["income", "expense"].forEach(function (g) {
       var E = ent[g], ord = order[g] || [], lo = ord.map(function (x) { return x.replace(/[^a-zA-Z0-9]/g, "").toLowerCase(); }), have = E.map(function (e) { return e.name.replace(/[^a-zA-Z0-9]/g, "").toLowerCase(); });
-      var cand = E.map(function (e, i) { return { e: e, i: i }; }).filter(function (c) { return lo.indexOf(c.e.name.replace(/[^a-zA-Z0-9]/g, "").toLowerCase()) < 0 && c.e.addrs.every(function (a) { return !V[a]; }); });
+      var cand = E.map(function (e, i) { return { e: e, i: i }; }).filter(function (c) { return lo.indexOf(c.e.name.replace(/[^a-zA-Z0-9]/g, "").toLowerCase()) < 0 && c.e.addrs.every(function (a) { return !V[a] && !V["a:" + a]; }); });   // never rename a category that has real money in it
       ord.forEach(function (nm, oi) {
         if (have.indexOf(nm.replace(/[^a-zA-Z0-9]/g, "").toLowerCase()) >= 0 || !cand.length) return;
         var bi = 0; cand.forEach(function (c, k) { if (Math.abs(c.i - oi) < Math.abs(cand[bi].i - oi)) bi = k; });
@@ -11524,6 +11524,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return fetch("monthly-budget.layout.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (L) {
         return annualSnapshot().then(function (snap) {
           return Promise.all(MONTHS.map(function (_, idx) {
+            if (idx < new Date().getMonth()) return;   // a month that's over is closed: syncing never changes it
             var k = "monthly-budget:" + Y + "-" + pad(idx + 1);
             return loadSaved(k).then(function (doc) {
               if (!doc) return;
@@ -11547,6 +11548,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   // Copy one saved month of the Monthly budget into its column of the Annual budget (matching categories by name).
   function monthToAnnual(key, data, Lm, force) {
       var idx = Number(key.slice(-2)) - 1, col = COLS12.charAt(idx);
+      // The Annual budget is this year's. A plan for another year must never reach it (Dec 23, 2026: projecting January 2027
+      // deleted categories, with their real spending, from every 2026 month).
+      if (Number(key.slice(-7, -3)) !== new Date().getFullYear()) return Promise.resolve();
       return fetch("yearly-projection.layout.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (La) {
         return loadSaved("yearly-projection").then(function (doc) {
           if (!doc && !force) return;
@@ -11582,7 +11586,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
             });
           });
           // categories deleted on the Monthly side go away here too
-          var mgone = mm.gone || [], mAct = {}, zz = [];
+          var mgone = idx < new Date().getMonth() ? [] : mm.gone || [], mAct = {}, zz = [];
           var mEnt = activeEntries(Lm, { labels: ml, custom: mc, removed: mr }); ["income", "expense"].forEach(function (g) { mEnt[g].forEach(function (e) { mAct[nk(e.name)] = 1; }); });
           mgone.forEach(function (n) { if (mAct[nk(n)]) return; if (dropByName(La, am, n, zz)) dup = true; addGone(am, n); });
           zz.forEach(function (a) { doc[a] = 0; });
@@ -11665,7 +11669,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (snap.rows.length && adoptNames(Lm, m, cur || {}, order)) changed = true;
     // categories deleted on the Annual side go away here too
     var aHave = {}, zeroed = []; snap.rows.forEach(function (ar) { aHave[nk(ar.name)] = 1; });
-    (snap.gone || []).forEach(function (n) { if (aHave[nk(n)]) return; if (dropByName(Lm, m, n, zeroed)) changed = true; addGone(m, n); });
+    var real = {}, entM = cur ? activeEntries(Lm, m) : { income: [], expense: [] };   // categories with real money in Actual stay, whatever was deleted elsewhere
+    entM.income.concat(entM.expense).forEach(function (e) { if (e.addrs.some(function (a) { return !!cur["a:" + a]; })) real[nk(e.name)] = 1; });
+    (snap.gone || []).forEach(function (n) { if (aHave[nk(n)] || real[nk(n)]) return; if (dropByName(Lm, m, n, zeroed)) changed = true; addGone(m, n); });
     zeroed.forEach(function (a) { if (cur && cur[a]) { out[a] = 0; any = true; } if (cur && cur["a:" + a]) { out["a:" + a] = 0; any = true; } });
     function addrs(cells) { return Object.keys(cells).filter(function (k) { return cells[k].k === "input"; }).map(function (k) { return cells[k].a; }); }
     Lm.rows.forEach(function (r) {
@@ -12754,7 +12760,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (target > cur) return Promise.resolve(none);   // last month isn't over yet
     return loadGrowth().then(function () {
       if (!grow.roll) { none.off = true; return none; }
-      return carryDocs().then(function (D) {
+      return Promise.all([carryDocs(), loadSaved("carry").catch(function () { return null; }), loadSaved("recon").catch(function () { return null; })]).then(function (A) {
+        var D = A[0], cdoc = A[1] || {}, locks = cdoc.__lock || {}, fl = (A[2] || {}).__flags || {};
+        var ymK = function (k) { return Math.floor(k / 12) + "-" + pad(k % 12 + 1); };
         var memo = {};
         var hasAct = function (d) { return d && Object.keys(d).some(function (k) { return k.slice(0, 2) === "a:" && typeof d[k] === "number" && d[k] !== 0; }); };
         function endOf(k) {        // where a month ended: its Net Income, exactly as its Monthly table shows it (null: nothing entered)
@@ -12763,10 +12771,19 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
           if (hasAct(d)) memo[k] = Math.round((startOf(k) + monthActuals(D.Lm, d).net) * 100) / 100;
           return memo[k];
         }
-        function startOf(k) { var e = endOf(k - 1); return e === null ? 0 : Math.max(0, e); }
-        var prevEnd = endOf(target - 1);
+        function startOf(k) { if (typeof locks[ymK(k)] === "number") return locks[ymK(k)]; var e = endOf(k - 1); return e === null ? 0 : Math.max(0, e); }
+        var prevEnd = endOf(target - 1), tk = ymK(target);
+        /* A closed month is final: once what it ended with matched the bank to the cent, that figure is kept for good and
+           nothing that happens to the old month afterwards can move this month's start. */
+        if (typeof locks[tk] === "number") {
+          carryKnown[target] = locks[tk];
+          return { amt: locks[tk], fromY: pv[0], fromMi: pv[1], net: locks[tk] > 0 ? locks[tk] : Math.min(0, prevEnd || 0), locked: true };
+        }
         if (prevEnd === null) { none.nodata = true; return none; }
         var c = Math.max(0, prevEnd); carryKnown[target] = c;
+        if (target === cur && fl.lock && fl.lockOk && fl.lockOk[tk] && typeof fl.lock[tk] === "number" && Math.abs(fl.lock[tk] - c) < 0.005) {
+          locks[tk] = c; cdoc.__lock = locks; doSave("carry", cdoc);
+        }
         return { amt: c, fromY: pv[0], fromMi: pv[1], net: prevEnd };
       });
     });
@@ -13637,7 +13654,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (!layout || !layout.months || view === "actual") return;
     if (!Object.keys(inputs).some(function (k) { return inputs[k] !== 0; })) { setStatus("Fill in this month’s plan first, then project your year.", true); return; }
     var mo = Number($("selMonth").value) - 1, y = $("selYear").value;
-    $("projLead").textContent = "Copies your planned income and expenses for " + MONTHS[mo] + " " + y + " into other months, and fills in your Annual budget.";
+    $("projLead").textContent = "Copies your planned income and expenses for " + MONTHS[mo] + " " + y + " into other months" + (Number(y) === new Date().getFullYear() ? ", and fills in your Annual budget." : ". Only " + y + " changes.");
     $("projRest").textContent = mo < 11 ? "The rest of the year (" + MONTHS[mo + 1] + "–December)" : "The rest of the year (nothing left after December)";
     $("projAll").textContent = "All 12 months of " + y;
     document.querySelector('input[name=projRange][value=' + (mo < 11 ? "rest" : "all") + "]").checked = true;
