@@ -33,6 +33,7 @@ window.RULED_CONFIG = {
   // The ONLY accounts that see the Admin tab: David's email plus the @monerem.test logins he created and authorized.
   // Any other account (beta testers, members, any other @monerem.test address) never sees Admin.
   // To authorize another test login, add its full address here. Business numbers are also protected on the server (ADMIN_EMAILS).
+  owner: "taylordavid0911@gmail.com",   // the only login that sees Monerem’s own forecast (Back office → Forecast)
   admins: ["taylordavid0911@gmail.com", "tester@monerem.test", "tester1@monerem.test", "tester2@monerem.test"]
 };
 
@@ -1850,7 +1851,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 #bootFail b{display:block;font-size:18px;line-height:1.35}
 #bootFail p{margin:10px 0 18px;color:var(--muted,#3F5586);font-size:15px;line-height:1.45}
 :root[data-theme="dark"] #bootFail{background:#0B1220}:root[data-theme="dark"] #bootFail .bfcard{background:#121B2E;color:#E7EEFF;border-color:#26355A}:root[data-theme="dark"] #bootFail p{color:#A9B8D6}
-/* Business forecast (Testing budget), and Monerem's own in the Back office (Testing budget too) */
+/* Business forecast (Testing budget), and Monerem's own in the Back office (the owner only) */
 .fcgrp{display:contents}.fcgrp[hidden]{display:none}
 :is(#forecastView,#monForecast) .fch2{font-size:20px;margin:26px 0 12px}
 :is(#forecastView,#monForecast) .fcopt{font-size:12px;font-weight:600;color:var(--muted);margin-left:6px}
@@ -3556,7 +3557,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return !!em && (CFG.admins || []).some(function (a) { return String(a).toLowerCase() === em; });
   }
   function testWs() { try { return localStorage.getItem("monerem-ws") === "test" && canTestWs(); } catch (e) { return false; } }
-  function wsKey(k) { return testWs() && k !== "prefs" ? "t~" + k : k; }
+  function wsKey(k) { return testWs() && k !== "prefs" && !/monerem-forecast$/.test(k) ? "t~" + k : k; }
   function wsRows(rows) {   // only this budget's saved items, with the prefix removed
     var t = testWs();
     return rows.filter(function (r) { return (String(r.sheet_id).indexOf("t~") === 0) === t; }).map(function (r) { return { sheet_id: String(r.sheet_id).replace(/^t~/, ""), inputs: r.inputs }; });
@@ -3722,7 +3723,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
      never who they are). Everything else is what the owner puts in; nothing is guessed. */
   var monSeq = 0;
   function monFcLoad() {
-    if (!isAdmin() || !fcOn()) return;   // Testing budget only
+    if (!isAdmin() || !isOwner()) return;   // the owner only, in either budget
     var C = FC_OWN, my = ++monSeq; fcUse(C);
     if (!C.loaded) $(C.view).innerHTML = '<p class="sub">Loading Monerem’s numbers…</p>';
     Promise.all([fcLoad(), adminCall("stats").catch(function () { return null; })]).then(function (a) {
@@ -3755,7 +3756,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function fcLoad() {
     var C = fc; if (C.loaded) return Promise.resolve();
-    return loadSaved(C.key).then(function (v) { C.data = Object.assign(fcBlank(), v && typeof v === "object" ? v : {}); C.loaded = true; C.loadErr = false; }).catch(function () { C.data = fcBlank(); C.loadErr = true; C.loaded = C !== FC_OWN; });
+    return loadSaved(C.key).then(function (v) {
+      return v || C !== FC_OWN ? v : loadSaved("t~" + C.key);   // numbers first typed in while this was in the Testing budget
+    }).then(function (v) { C.data = Object.assign(fcBlank(), v && typeof v === "object" ? v : {}); C.loaded = true; C.loadErr = false; }).catch(function () { C.data = fcBlank(); C.loadErr = true; C.loaded = C !== FC_OWN; });
   }
   function fcSave() { var C = fc; clearTimeout(C.saveT); C.saveT = setTimeout(function () { doSave(C.key, C.data); }, 600); }
   function fcRun(now) {
@@ -3887,7 +3890,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function renderForecast() {
     var v = $(fc.view), D = fc.data, mon = fcMon();
-    var h = mon ? '<h4 class="admh4" style="margin-top:0">Monerem’s forecast <span class="betab">Testing</span></h4><p class="sub">Only in your Testing budget for now. Where Monerem is headed: what members bring in, what it costs to run, and the cash left each month. Your paying members come straight from Stripe (totals only). Trials and free access don’t count until someone pays.' + (fc.stats ? " On a free trial right now: <b>" + fc.stats.counts.trial + "</b>." : "") + '</p>' : '<h1>Business forecast <span class="betab">Testing</span></h1><p class="sub">See where a business is headed: what comes in, what goes out, and how much cash is left each month. Only in your Testing budget for now.</p>';
+    var h = mon ? '<h4 class="admh4" style="margin-top:0">Monerem’s forecast</h4><p class="sub">Only your login can see this. Where Monerem is headed: what members bring in, what it costs to run, and the cash left each month. Your paying members come straight from Stripe (totals only). Trials and free access don’t count until someone pays.' + (fc.stats ? " On a free trial right now: <b>" + fc.stats.counts.trial + "</b>." : "") + '</p>' : '<h1>Business forecast <span class="betab">Testing</span></h1><p class="sub">See where a business is headed: what comes in, what goes out, and how much cash is left each month. Only in your Testing budget for now.</p>';
     if (!D.started) {
       v.innerHTML = h + '<div class="panel"><h2>Start a forecast</h2><p class="sub">Put in what the business makes and spends in a normal month. Monerem works out the next 12 months (or 24 or 36), shows when cash gets tight, and warns you before it does.</p><div class="pickbtns"><button type="button" class="btn" data-fc="start">Start from scratch</button><button type="button" class="btn ghost" data-fc="example">Load sample data</button></div></div>';
       return;
@@ -9553,6 +9556,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function displayName(u) { return (u && u.user_metadata && (u.user_metadata.full_name || u.user_metadata.name)) || ""; }
   function shortDate(v) { return v ? new Date(v).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : ""; }
   function currentUser() { return CFG.devMode ? { email: "you@example.com", created_at: new Date().toISOString(), user_metadata: {} } : (session && session.user); }
+  function isOwner() {   // David's own login, not the test logins
+    return !!CFG.devMode || !!(session && session.user && String(session.user.email || "").toLowerCase() === CFG.owner);
+  }
   function isAdmin() {
     var u = currentUser(), em = u && u.email ? String(u.email).toLowerCase() : "";
     return CFG.devMode || (!!em && (CFG.admins || []).some(function (a) { return String(a).toLowerCase() === em; }));   // only the accounts listed in CFG.admins
@@ -10737,7 +10743,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     $("clearMsg").textContent = ""; admMsg("");
     $("wsRow").hidden = !canTestWs(); $("wsMain").classList.toggle("on", !testWs()); $("wsTest").classList.toggle("on", testWs());
     $("boSub").innerHTML = testWs() ? "You’re in your <b>Testing budget</b>. Switch back to Main budget below when you’re done." : "Your business numbers, members and testing tools in one place.";
-    $("monFcTab").hidden = !fcOn();   // Monerem’s own forecast: Testing budget only
+    $("monFcTab").hidden = !isOwner();   // Monerem’s own forecast: the owner only
     $("adminTools").open = true; loadBiz();
     var on = $("adminTools").querySelector("[data-admtab].on"); if (on && on.getAttribute("data-admtab") === "selftest") stPaneInit();
     if (on && on.getAttribute("data-admtab") === "forecast") monFcLoad();
