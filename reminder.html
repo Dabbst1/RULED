@@ -35,10 +35,12 @@ a.btn{display:inline-block;background:var(--blue);color:#fff;text-decoration:non
   var M = {
     paid: ["Marked as paid", "Nice. That bill is checked off in Monerem, and you won’t get another reminder for it until it’s due again.", "app.html#home", "Open Monerem"],
     off: ["Bill emails are off", "You won’t get bill reminder emails anymore. You can turn them back on any time in the Bills tab.", "app.html#bills", "Open Bills"],
+    tips: ["You’re unsubscribed", "You won’t get budgeting tips from Monerem anymore.", "50-30-20-calculator.html", "Back to the calculator"],
+    tipsbad: ["That link didn’t work", "Email monerembudgeting@gmail.com and we’ll take you off the list.", "50-30-20-calculator.html", "Back to the calculator"],
     gone: ["That bill isn’t there anymore", "It may have been deleted or changed. Open Monerem to see your current bills.", "app.html#bills", "Open Bills"],
     bad: ["That link didn’t work", "It may be incomplete or out of date. Open Monerem and mark the bill paid from the Bills tab.", "app.html#bills", "Open Bills"],
     err: ["Something went wrong", "We couldn’t save that just now. Open Monerem and mark the bill paid from the Bills tab.", "app.html#bills", "Open Bills"]
-  }, m = M[r] || M.bad, good = r === "paid" || r === "off";
+  }, m = M[r] || M.bad, good = r === "paid" || r === "off" || r === "tips";
   document.getElementById("title").textContent = m[0];
   document.getElementById("msg").textContent = m[1];
   var go = document.getElementById("go"); go.href = m[2]; go.textContent = m[3];

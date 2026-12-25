@@ -98,6 +98,19 @@ label{display:block;font-weight:600;font-size:15px}
 .bad{color:var(--over);font-weight:600}
 .summary{margin-top:calc(var(--u)/2);padding:12px 16px;background:var(--hl);border-radius:4px;font-size:15px;line-height:24px}
 
+/* email me my plan */
+.mailme{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
+.mailme h3{margin-bottom:4px}
+.mailme .row{display:flex;gap:10px;margin-top:12px}
+.mailme input[type=email]{flex:1;min-width:0;font-size:16px;line-height:1.4;padding:12px 14px;color:var(--ink);background:#fff}
+.mailme .btn{white-space:nowrap}
+.mailme .btn[disabled]{opacity:.6;cursor:default}
+.mailme .tips{display:flex;gap:10px;align-items:flex-start;font-weight:500;font-size:14px;line-height:22px;margin-top:12px;cursor:pointer}
+.mailme .tips input{appearance:none;-webkit-appearance:none;flex:none;width:20px;height:20px;margin-top:1px;border:1px solid var(--rule);border-radius:6px;background:#fff;cursor:pointer}
+.mailme .tips input:checked{border-color:var(--blue);background:var(--blue) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat}
+#mailMsg{font-size:14px;line-height:22px;margin-top:10px}
+@media (max-width:480px){.mailme .row{flex-direction:column}}
+
 /* upsell */
 .upsell{display:grid;grid-template-columns:1.2fr .8fr;gap:32px;align-items:center}
 .upsell ul{list-style:none;margin-top:calc(var(--u)/2)}
@@ -122,7 +135,7 @@ footer{margin-top:calc(var(--u)*4);padding:var(--u) 0 calc(var(--u)*2);border-to
 footer a{margin-left:20px}
 
 @media (max-width:860px){
-  .calc,.upsell{grid-template-columns:1fr}
+  .calc,.upsell{grid-template-columns:minmax(0,1fr)}
   .trio{grid-template-columns:1fr}
   .nav-links .hide-sm{display:none}
   .amt{font-size:24px}
@@ -218,6 +231,18 @@ footer a{margin-left:20px}
       </div>
 
       <div class="summary" id="summary" hidden></div>
+
+      <form class="mailme" id="mailForm" novalidate hidden>
+        <h3>Keep this plan</h3>
+        <p class="hint">We&rsquo;ll email you these numbers and the first step to take on payday.</p>
+        <div class="row">
+          <input id="mailTo" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="you@example.com" aria-label="Your email">
+          <button class="btn" id="mailBtn" type="submit">Email me my plan</button>
+        </div>
+        <label class="tips"><input id="mailTips" type="checkbox"><span>Also send me a few short budgeting tips. Unsubscribe anytime.</span></label>
+        <p id="mailMsg" role="status" hidden></p>
+        <p class="hint" style="margin-top:8px">We save your email, not your income. <a href="privacy.html">Privacy</a></p>
+      </form>
     </div>
   </div>
 
@@ -266,7 +291,7 @@ footer a{margin-left:20px}
     </details>
     <details>
       <summary>Is my information saved?</summary>
-      <p>No. This free calculator runs entirely in your browser and nothing you type is stored or sent anywhere. Members can save and track their numbers inside Monerem.</p>
+      <p>Not unless you ask us to email your plan. The calculator runs in your browser. If you choose &ldquo;Email me my plan,&rdquo; your pay is used to write that one email and isn&rsquo;t stored. We keep only your email address, whether you asked for tips, and how you found us. Members can save and track their numbers inside Monerem.</p>
     </details>
   </section>
 
@@ -280,7 +305,7 @@ footer a{margin-left:20px}
 (function(){
   var freq = 12;
   var $ = function(id){ return document.getElementById(id); };
-  var fmt = function(n){ return '$' + Math.round(n).toLocaleString('en-US'); };
+  var fmt = function(n){ return '$' + (Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
   var num = function(el){ var v = parseFloat(String(el.value).replace(/[^0-9.]/g,'')); return isNaN(v) ? 0 : v; };
 
   function compareLine(el, actual, target, isSave){
@@ -290,7 +315,7 @@ footer a{margin-left:20px}
     var good = isSave ? diff >= 0 : diff <= 0;
     var color = good ? 'var(--save)' : 'var(--over)';
     var msg;
-    if (Math.abs(diff) < 1) msg = '<span class="ok">Right on target</span>';
+    if (Math.abs(diff) < .005) msg = '<span class="ok">Right on target</span>';
     else if (isSave) msg = diff > 0 ? '<span class="ok">' + fmt(diff) + ' above target</span>' : '<span class="bad">' + fmt(-diff) + ' short of target</span>';
     else msg = diff < 0 ? '<span class="ok">' + fmt(-diff) + ' under target</span>' : '<span class="bad">' + fmt(diff) + ' over target</span>';
     el.innerHTML = 'You spend ' + fmt(actual) + ' &middot; ' + msg +
@@ -305,9 +330,10 @@ footer a{margin-left:20px}
     try { localStorage.setItem('monerem-start', JSON.stringify({ src: '503020', per: Math.round(per * 100) / 100, freq: f, save: Math.round(inc * freq / 12 * 0.2 * 100) / 100, at: Date.now() })); } catch (e) {}
   });
   function update(){
-    var monthly = num($('income')) * freq / 12;
+    var monthly = Math.round(Math.round(num($('income')) * 100) * freq / 12) / 100;
     var cta = document.getElementById('startCta'); if (cta) cta.textContent = monthly > 0 ? 'Save my numbers and start 14-day free trial' : 'Start 14 days free';
-    var t = { n: monthly * .5, w: monthly * .3, s: monthly * .2 };
+    $('mailForm').hidden = !(monthly > 0);
+    var c = Math.round(monthly * 100), cn = Math.round(c * .5), cw = Math.round(c * .3), t = { n: cn / 100, w: cw / 100, s: (c - cn - cw) / 100 };   // exact cents, same as the emailed plan
     $('monthlyLine').textContent = 'Based on ' + fmt(monthly) + ' per month';
     $('tNeeds').firstChild.nodeValue = fmt(t.n); $('yNeeds').textContent = fmt(t.n * 12) + ' / year';
     $('tWants').firstChild.nodeValue = fmt(t.w); $('yWants').textContent = fmt(t.w * 12) + ' / year';
@@ -328,8 +354,8 @@ footer a{margin-left:20px}
     var p = function(x){ return Math.round(x / monthly * 100); };
     var left = monthly - total;
     var text = 'Your actual split: <b>' + p(a.n) + ' / ' + p(a.w) + ' / ' + p(a.s) + '</b>. ';
-    if (left > 1) text += fmt(left) + ' a month isn&rsquo;t assigned to anything yet. Moving it into savings would get you closer to 20%.';
-    else if (left < -1) text += 'You&rsquo;re spending ' + fmt(-left) + ' more than you bring home each month.';
+    if (left > .005) text += fmt(left) + ' a month isn&rsquo;t assigned to anything yet. Moving it into savings would get you closer to 20%.';
+    else if (left < -.005) text += 'You&rsquo;re spending ' + fmt(-left) + ' more than you bring home each month.';
     else text += 'Every dollar has a job. Nice work.';
     $('summary').innerHTML = text;
     $('summary').hidden = false;
@@ -350,6 +376,21 @@ footer a{margin-left:20px}
     update();
   });
   ['income','aNeeds','aWants','aSave'].forEach(function(id){ $(id).addEventListener('input', update); });
+  $('mailForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    var btn = $('mailBtn'), msg = $('mailMsg'), to = $('mailTo').value.trim();
+    var say = function(t, good){ msg.textContent = t; msg.className = good ? 'ok' : 'bad'; msg.hidden = false; };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) { say('Check your email address and try again.'); $('mailTo').focus(); return; }
+    var src = null; try { src = JSON.parse(localStorage.getItem('mon_src') || 'null'); } catch (x) {}
+    btn.disabled = true; btn.textContent = 'Sending…'; msg.hidden = true;
+    fetch('https://qytsgfjyiybxucxtbcne.supabase.co/functions/v1/calc-plan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: to, pay: num($('income')), freq: freq, tips: $('mailTips').checked, source: src && src.s }) })
+      .then(function(r){ return r.json(); }).then(function(d){
+        var M = { bad_email: 'Check your email address and try again.', bad_income: 'Check your take-home pay and try again.', wait: 'We just sent your plan. Check your inbox and spam folder.', busy: 'We can’t send more plans today. Please try again tomorrow.' };
+        if (d.ok) say('Sent. Check your inbox, and your spam folder just in case.', true); else say(M[d.error] || 'That didn’t send. Please try again.');
+      }).catch(function(){ say('That didn’t send. Check your connection and try again.'); })
+      .then(function(){ btn.disabled = false; btn.textContent = 'Email me my plan'; });
+  });
   $('yr').textContent = new Date().getFullYear();
   update();
 })();
