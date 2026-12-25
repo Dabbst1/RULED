@@ -42,6 +42,11 @@ test("sw.js version changes with the site", () => {
 console.log("\nRefer friends");
 const day = (d) => new Date(d).toISOString().slice(0, 10), refNow = Date.parse("2026-12-22T12:00:00Z");
 test("2 months go on the end of the paid period", () => day(rewardEnd("2027-01-10T12:00:00Z", 2, null, refNow).end) === "2027-03-10");
+test("3 friends = 1 free month, and the app, terms and database all say so", () => {
+  const R = (f) => fs.readFileSync(root + f, "utf8"), ap = R("app.html"), te = R("terms.html"), sq = R("referrals.sql");
+  return /REF_NEED = 3;/.test(ap) && /count\(\*\) \/ 3 into k/.test(sq) && /months int not null default 1,/.test(sq) && /every 3 friends who create/.test(te) && /1 free month to your plan/.test(te) && !/10 friends|2 free months/.test(ap + te);
+});
+test("1 month goes on the end of the paid period", () => day(rewardEnd("2027-01-10T12:00:00Z", 1, null, refNow).end) === "2027-02-10");
 test("short months use their last day", () => day(rewardEnd("2026-12-31T12:00:00Z", 2, null, refNow).end) === "2027-02-28");
 test("a retry after it went through adds nothing", () => rewardEnd("2027-03-10T12:00:00Z", 2, "2027-03-10T12:00:00Z", refNow).done === true);
 test("a retry after it failed still adds the months", () => { const r = rewardEnd("2027-01-10T12:00:00Z", 2, "2027-03-10T12:00:00Z", refNow); return !r.done && day(r.end) === "2027-03-10"; });

@@ -1,8 +1,8 @@
 -- Applied to the MONEREM Supabase project on 2026-12-22 (migration "referrals").
--- Refer friends: every 10 friends who join with a member's link and make their FIRST PAYMENT earn that member 2 months free,
--- on whatever plan they're on. Repeats every 10. Members only ever see counts, never who joined.
+-- Refer friends: every 3 friends who join with a member's link and make their FIRST PAYMENT earn that member 1 month free,
+-- on whatever plan they're on. Repeats every 3 (was 10 friends for 2 months until Dec 25, 2026). Members only ever see counts, never who joined.
 -- Flow: monerem.com/?ref=CODE -> visit.js keeps the code -> sign-up sends it -> the trigger below saves who referred them
---       -> Stripe "invoice.paid" (stripe-webhook) marks the friend paid, creates a reward at 10, 20, 30... and applies it.
+--       -> Stripe "invoice.paid" (stripe-webhook) marks the friend paid, creates a reward at 3, 6, 9... and applies it.
 create table if not exists public.referral_codes (
   user_id uuid primary key references auth.users(id) on delete cascade,
   code text not null unique,
@@ -18,8 +18,8 @@ create index if not exists referrals_referrer on public.referrals (referrer_user
 create table if not exists public.referral_rewards (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  n int not null,                       -- 1 = first 10 friends, 2 = 20 friends...
-  months int not null default 2,
+  n int not null,                       -- 1 = first 3 friends, 2 = 6 friends...
+  months int not null default 1,
   status text not null default 'pending' check (status in ('pending','applying','applied')),
   target_end timestamptz,               -- free until this date (saved before Stripe is asked, so a retry never adds it twice)
   claimed_at timestamptz,
@@ -83,7 +83,7 @@ begin
   if r is null then return null; end if;
   perform 1 from public.referral_codes where user_id = r for update;   -- two friends paying at once are counted one after the other
   update public.referrals set paid_at = now() where referred_user_id = p_user and paid_at is null;
-  select count(*) / 10 into k from public.referrals where referrer_user_id = r and paid_at is not null;
+  select count(*) / 3 into k from public.referrals where referrer_user_id = r and paid_at is not null;
   insert into public.referral_rewards (user_id, n) select r, g from generate_series(1, k) g on conflict (user_id, n) do nothing;
   return r;
 end $$;

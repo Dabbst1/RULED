@@ -2009,8 +2009,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 .refmsg{min-height:1.4em;margin:8px 0 0;font-size:14px;color:var(--muted)}
 </style>
 <dialog id="refDlg" aria-labelledby="refTitle"><button type="button" class="refx" id="refX" aria-label="Close">&times;</button>
-  <h2 id="refTitle" tabindex="-1" autofocus>Refer 10 friends, get 2 months free</h2>
-  <p class="sub">Share your link. When 10 friends join with it and make their first payment, we add 2 free months to your plan. You can earn it again with every 10.</p>
+  <h2 id="refTitle" tabindex="-1" autofocus>Refer 3 friends, get a month free</h2>
+  <p class="sub">Share your link. When 3 friends join with it and make their first payment, we add a free month to your plan. Keep going: every 3 friends is another free month, with no limit.</p>
   <div data-refbox></div>
   <label class="refno"><input type="checkbox" id="refNo"> Don&rsquo;t show this again</label>
   <p class="sub" style="margin:4px 0 0;font-size:14px">Your link is always on your account page. Tap your name at the top.</p></dialog>
@@ -2192,7 +2192,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         <p class="pickmsg" id="acMsg" role="status"></p>
       </form></div>
     <div class="panel"><h2>Membership</h2><div id="acMember" class="sub">Loading…</div><p class="sub" style="margin-top:10px;font-size:13px"><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a> · <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> · <a href="mailto:monerembudgeting@gmail.com">Contact</a></p></div>
-    <div class="panel"><h2>Refer friends, get 2 months free</h2><p class="sub">When 10 friends join with your link and make their first payment, we add 2 free months to your plan. You can earn it again with every 10. <a href="terms.html#refer" target="_blank" rel="noopener">See the terms</a>.</p><div id="acRefBox" data-refbox><p class="sub">Loading…</p></div></div>
+    <div class="panel"><h2>Refer 3 friends, get a month free</h2><p class="sub">When 3 friends join with your link and make their first payment, we add a free month to your plan. Every 3 friends is another free month, with no limit. <a href="terms.html#refer" target="_blank" rel="noopener">See the terms</a>.</p><div id="acRefBox" data-refbox><p class="sub">Loading…</p></div></div>
     <div class="panel" id="acBank" hidden><h2>Bank connection</h2><p class="sub">Link your bank, sign in to it again, or unlink it. Optional: Monerem works fully without a bank.</p><p style="margin-top:10px"><button type="button" class="btn ghost" data-gotool="bank">Manage bank connection</button></p></div>
     <div id="themeBox"></div>
     <div class="panel acform"><h2>Password</h2>
@@ -10860,8 +10860,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   $("acAdminGo").addEventListener("click", function () {
     tool = TOOLS.filter(function (t) { return t.id === "admin"; })[0]; navPush("admin"); makeTabs(); openTool(); window.scrollTo(0, 0);
   });
-  /* ---------- refer friends: 10 friends who make their first payment = 2 months free (referrals.sql, stripe-webhook) ---------- */
-  var refInfo = null, REF_NEED = 10;
+  /* ---------- refer friends: every 3 friends who make their first payment = 1 month free (referrals.sql, stripe-webhook) ---------- */
+  var refInfo = null, REF_NEED = 3;
   function refLoad() {
     if (CFG.devMode) return Promise.resolve({ code: "TESTING", joined: 0, paid: 0, months_added: 0, months_waiting: 0 });
     return supa.rpc("my_referral").then(function (r) { if (r.error || !r.data || !r.data.code) throw r.error || new Error("no code"); refInfo = r.data; return refInfo; });
@@ -10869,12 +10869,12 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function refUrl(d) { return "https://monerem.com/?ref=" + encodeURIComponent(d.code); }
   function refHtml(d) {   // counts only: a member never sees who joined
     var at = d.paid % REF_NEED, wait = Math.max(0, d.joined - d.paid);
-    return '<div class="refprog"><p><span>Friends who count so far</span><span>' + at + " of " + REF_NEED + '</span></p><div class="refbar" role="progressbar" aria-label="Friends who count so far" aria-valuemin="0" aria-valuemax="' + REF_NEED + '" aria-valuenow="' + at + '"><i style="width:' + (at / REF_NEED * 100) + '%"></i></div>' +
+    return '<div class="refprog"><p><span>' + (REF_NEED - at) + (REF_NEED - at === 1 ? " more friend" : " more friends") + " to a free month</span><span>" + at + " of " + REF_NEED + '</span></p><div class="refbar" role="progressbar" aria-label="Friends who count so far" aria-valuemin="0" aria-valuemax="' + REF_NEED + '" aria-valuenow="' + at + '"><i style="width:' + (at / REF_NEED * 100) + '%"></i></div>' +
       (wait ? '<p class="refmsg">' + wait + (wait === 1 ? " friend has" : " friends have") + " signed up and will count after their first payment.</p>" : "") +
       (d.months_added ? '<p class="refmsg">Free months added to your plan so far: ' + d.months_added + ".</p>" : "") +
-      (d.months_waiting ? '<p class="refmsg">You’ve earned ' + d.months_waiting + " more free months. They’ll be added to your plan.</p>" : "") + "</div>" +
+      (d.months_waiting ? '<p class="refmsg">You’ve earned ' + d.months_waiting + " more free " + (d.months_waiting === 1 ? "month. It’ll" : "months. They’ll") + " be added to your plan.</p>" : "") + "</div>" +
       '<input class="reflink" readonly value="' + esc(refUrl(d)) + '" aria-label="Your link to share">' +
-      '<div class="refbtns"><button type="button" class="btn" data-ref="copy">Copy link</button>' + (navigator.share ? '<button type="button" class="btn ghost" data-ref="share">Share</button>' : "") + '</div><p class="refmsg" data-refmsg role="status"></p>';
+      '<div class="refbtns">' + (navigator.share ? '<button type="button" class="btn" data-ref="share">Send to a friend</button>' : "") + '<button type="button" class="btn' + (navigator.share ? " ghost" : "") + '" data-ref="copy">Copy link</button>' + "" + '</div><p class="refmsg" data-refmsg role="status"></p>';
   }
   function renderReferral() {
     var b = $("acRefBox");
@@ -10883,7 +10883,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-ref]"); if (!b) return;
     var box = b.closest("[data-refbox]"), inp = box.querySelector(".reflink"), msg = box.querySelector("[data-refmsg]"), url = inp.value;
-    if (b.getAttribute("data-ref") === "share") { navigator.share({ title: "Monerem", text: "I use Monerem to plan my money. You can try it free for 14 days:", url: url }).catch(function () {}); return; }
+    if (b.getAttribute("data-ref") === "share") { navigator.share({ title: "Monerem", text: "I use Monerem to plan my money. It shows what’s safe to spend and warns me before I fall behind. You pay nothing for two weeks:", url: url }).catch(function () {}); return; }
     var picked = function () { inp.focus(); inp.select(); inp.setSelectionRange(0, url.length); msg.textContent = "Your link is selected. Copy it from the box."; };
     if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { msg.textContent = "Link copied."; }, picked); else picked();
   });

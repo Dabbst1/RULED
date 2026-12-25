@@ -25,11 +25,11 @@
 //   customer.subscription.created
 //   customer.subscription.updated
 //   customer.subscription.deleted
-//   invoice.paid                   (refer friends: a friend's first payment counts toward 10)
+//   invoice.paid                   (refer friends: a friend's first payment counts toward a free month)
 //
-// Refer friends (tables and functions in referrals.sql): every 10 friends who make their first payment earn the member
-// who referred them 2 months free on whatever plan they're on. The free months go on the end of what they've already
-// paid for, by moving the subscription's next bill 2 months later (Stripe calls that time "trialing").
+// Refer friends (tables and functions in referrals.sql): every 3 friends who make their first payment earn the member
+// who referred them 1 month free on whatever plan they're on. The free months go on the end of what they've already
+// paid for, by moving the subscription's next bill that much later (Stripe calls that time "trialing").
 
 import Stripe from "npm:stripe@17";
 import { createClient } from "npm:@supabase/supabase-js@2";
