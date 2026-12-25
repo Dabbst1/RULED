@@ -196,6 +196,30 @@ test("the nightly function only sends, saves and returns redacted results", () =
   return !bad.length || bad.join("; ");
 });
 
+/* 6. Weekly updates save themselves, never lose old ones, and missed weeks come from the record only (Dec 25, 2026) */
+console.log("\nWeekly updates");
+{
+  const mk = (saved, over = {}) => {
+    const T = Date.parse("2026-12-25T21:00:00Z"); class D extends Date { constructor(...a) { if (a.length) super(...a); else super(T); } static now() { return T; } }
+    const st = { saves: [] }, P = () => Promise.resolve();
+    const c = vm.createContext({ Date: D, Promise, console, setTimeout, CFG: {}, session: { user: { id: "u", created_at: "2026-10-23T00:00:00Z" } }, quietBusy: false, bankQ: P(), wsKey: (k) => k, weekly: [], weeklyLoaded: true,
+      wkAutoAt: 0, wkAutoDay: "", wkAutoBusy: false, pad: (n) => String(n).padStart(2, "0"), iso: (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"),
+      money: new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }), nk: (x) => x.toLowerCase(), detailOf: (x) => x.toLowerCase(), SECTION_OF: { rent: "bills" }, BUCKET: { savings: "save" }, goneByBank: (e) => e.why === "canceled by the bank",
+      loadBills: P, loadGoals: P, loadDebts: P, loadGrowth: P, loadPlaced: P, spendLoad: P, carryFor: () => Promise.resolve({ amt: 0 }), monthDoc: () => Promise.resolve({ Lm: {}, doc: {} }), monthActuals: () => ({ inc: 500, planInc: 1000, net: 300 }), safeData: () => ({ mBillsDue: 0, mSaveDue: 0 }), addCarry: () => {},
+      weeklySnap: () => ({ wk: "2026-12-21", inc: 1000, incGot: 500, repTot: 5, wkSpend: { n: 1, to: "2026-12-25" } }),
+      supa: { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve(over.fail ? { error: new Error("offline") } : { data: { inputs: { __w: structuredClone(saved) } } }) }) }) }) }) },
+      doSave: (k, v) => { st.saves.push(structuredClone(v.__w)); return P(); },
+      spend: [{ d: "2026-12-14", a: 20.25, kind: "ex", cat: "Groceries" }, { d: "2026-12-20", a: 30.5, kind: "ex", cat: "Gasoline" }, { d: "2026-12-16", a: 400, kind: "ex", cat: "Rent" }, { d: "2026-12-17", a: 99, kind: "ex", cat: "Groceries", why: "canceled by the bank" }, { d: "2026-12-18", a: 635.63, kind: "in", dir: "in", cat: "Paycheck" }, { d: "2026-12-10", a: 12, kind: "ex", cat: "Groceries" }] });
+    vm.runInContext(["parseD", "weekStart", "wkM", "inBankQ", "weeklyFresh", "makeWeekly", "autoWeekly", "weekSpending", "weekWarns", "weeklyMissed"].map(grab).join("\n"), c); return { c, st };
+  };
+  const old = [{ wk: "2026-11-30", safe: 1, wkSpend: { n: 1, to: "2026-12-06" } }, { wk: "2026-12-07", safe: 534, wkSpend: { n: 1, spent: 3, to: "2026-12-07" } }];
+  const at = async (name, fn) => { try { const r = await fn(); if (r === true) ok(name); else bad(name, String(r)); } catch (e) { bad(name, e.stack); } };
+  await at("opening the app saves this week and the missed week, and keeps every old update", async () => { const { c, st } = mk(old); await c.autoWeekly(); const w = st.saves[0]; return w && w.map((x) => x.wk).join() === "2026-11-30,2026-12-07,2026-12-14,2026-12-21" && w[1].safe === 534 && w[1].wkSpend.spent === 3 && w[1].all.spent === 12 || JSON.stringify(st.saves); });
+  await at("a missed week shows only what the record has, to the cent, with no Safe to spend", async () => { const { c, st } = mk(old); await c.autoWeekly(); const w = st.saves[0].find((x) => x.wk === "2026-12-14"); return w.wkSpend.spent === 50.75 && w.wkSpend.bills === 400 && w.incWeek === 635.63 && !("safe" in w) || JSON.stringify(w); });
+  await at("a missed week is added once and never changes after", async () => { const { c, st } = mk(old); await c.autoWeekly(); const { c: c2, st: s2 } = mk(st.saves[0]); c2.spend.push({ d: "2026-12-15", a: 5, kind: "ex", cat: "Groceries" }); await c2.autoWeekly(); return JSON.stringify(s2.saves[0].slice(0, 3)) === JSON.stringify(st.saves[0].slice(0, 3)) || JSON.stringify(s2.saves); });
+  await at("past updates that couldn't be read are never saved over", async () => { const { c, st } = mk(old, { fail: true }); await c.autoWeekly(); return !st.saves.length || "saved " + JSON.stringify(st.saves); });
+}
+
 console.log("\n" + passes + " passed, " + fails + " failed");
 if (fails) { console.log("\nNot going live: fix what failed above."); process.exit(1); }
 console.log("All rules hold. OK to go live.");

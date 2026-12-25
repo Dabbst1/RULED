@@ -12529,8 +12529,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     });
   }
   /* ---------- Weekly financial update ----------
-     Finishing the weekly check-in saves a snapshot of the week: the numbers exactly as they were that day, so an old
-     update never changes later (we record what IS). Snapshots are saved under "weekly" (in the Testing budget that's
+     Opening the app saves a snapshot of the week on its own (Dec 25, 2026: it used to need the check-in, so weeks went
+     missing) and refreshes it until the week ends on Sunday; finishing the check-in refreshes it too. A saved
+     week's own numbers never change once it's over (we record what IS); weeks with no update are filled in by weeklyMissed. Snapshots are saved under "weekly" (in the Testing budget that's
      "t~weekly") and listed in Tools → Weekly updates. Safe to spend is the same number Home shows. */
   var weekly = [], weeklyLoaded = false, weeklyOpen = null;
   function weeklyOn() { return true; }   // live for every member
@@ -12538,16 +12539,37 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (weeklyLoaded) return Promise.resolve();
     return loadSaved("weekly").then(function (s) { weekly = s && Array.isArray(s.__w) ? s.__w : []; weeklyLoaded = true; }).catch(function () { weeklyLoaded = true; });
   }
-  function wkM(x) { return money.format(x).replace(/\.\d\d$/, ""); }
+  /* The saved list, read fresh right before adding to it. A failed read must stop the save: treating it as "no updates
+     yet" would write a list with one week in it over every past update. */
+  function weeklyFresh() {
+    if (CFG.devMode) return loadSaved("weekly").then(function (s) { weekly = s && Array.isArray(s.__w) ? s.__w : []; weeklyLoaded = true; });
+    return supa.from("member_inputs").select("inputs").eq("user_id", session.user.id).eq("sheet_id", wsKey("weekly")).maybeSingle().then(function (r) {
+      if (r.error) throw r.error;
+      var v = r.data ? r.data.inputs : null; weekly = v && Array.isArray(v.__w) ? v.__w : []; weeklyLoaded = true;
+    });
+  }
+  var wkAutoAt = 0, wkAutoDay = "", wkAutoBusy = false;
+  function autoWeekly() {   // resolves true when this week's update was just saved
+    var day = iso(new Date());
+    if (!session && !CFG.devMode) return Promise.resolve(false);
+    if (wkAutoBusy || (wkAutoDay === day && Date.now() - wkAutoAt < 15 * 60 * 1000)) return Promise.resolve(false);
+    wkAutoBusy = true;
+    var tries = 0, quiet = function () { return !quietBusy || ++tries > 30 ? Promise.resolve() : new Promise(function (r) { setTimeout(r, 2000); }).then(quiet); };   // let new bank transactions land first
+    return quiet().then(function () { return inBankQ(function () { return makeWeekly(true); }); }).then(function (snap) {
+      wkAutoBusy = false; wkAutoAt = Date.now(); wkAutoDay = day; return !!snap;
+    }).catch(function () { wkAutoBusy = false; return false; });   // nothing saved; the next open tries again
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && weeklyLoaded) setTimeout(autoWeekly, 4000); });
+  function wkM(x) { return money.format(x); }   // exact cents, like everywhere else
   function wkLabel(wk) {   // "Nov 16 – 22" or "Oct 26 – Nov 1"
     var a = parseD(wk), b = new Date(a); b.setDate(b.getDate() + 6);
     var mo = function (d) { return d.toLocaleDateString("en-US", { month: "short" }); };
     return mo(a) + " " + a.getDate() + " – " + (a.getMonth() === b.getMonth() ? "" : mo(b) + " ") + b.getDate();
   }
-  function makeWeekly() {
+  function makeWeekly(auto) {
     var n = new Date(), y = n.getFullYear(), mi = n.getMonth();
     var cW = 0;
-    return Promise.all([loadWeekly(), loadBills(), loadGoals(), loadDebts(), loadGrowth(), loadPlaced(), spendLoad()]).then(function () { return carryFor(y, mi).then(function (c) { cW = c.amt; }).catch(function () {}); }).then(function () { return monthDoc(y, mi); }).then(function (s) {
+    return Promise.all([loadBills(), loadGoals(), loadDebts(), loadGrowth(), loadPlaced(), spendLoad()]).then(weeklyFresh).then(function () { return carryFor(y, mi).then(function (c) { cW = c.amt; }).catch(function () {}); }).then(function () { return monthDoc(y, mi); }).then(function (s) {
       if (!s) return null;
       var MA = monthActuals(s.Lm, s.doc), pm = MA.inc > 0.5 && MA.planInc > 0 ? Math.min(1, MA.inc / MA.planInc) : null;
       var SD = safeData(s.Lm, s.doc, pm === null ? undefined : pm); addCarry(MA, cW);
@@ -12556,12 +12578,60 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         : calcMonthly(stripA(numericOf(s.doc))).then(function (v) { return Math.round(((+v.D35 || 0) + SD.spend - (SD.spentReal || 0) + (SD.earlyBills || 0) + cW) * 100) / 100; }).catch(function (e) { if (e && e.message === "stop") throw e; return null; });
       return safeP.then(function (safe) { return weeklySnap(s, MA, SD, pm, safe); });
     }).then(function (snap) {
-      if (!snap) return null;
-      weekly = weekly.filter(function (w) { return w.wk !== snap.wk; }); weekly.push(snap);
+      if (auto && snap) {
+        var was = weekly.filter(function (w) { return w.wk === snap.wk; })[0];
+        if (!snap.inc && !snap.incGot && !snap.repTot && !snap.wkSpend.n) snap = null;               // nothing in the budget yet
+        else if (!spend.length && was && was.wkSpend && was.wkSpend.n) snap = null;                   // the spending record didn't load
+      }
+      var missed = weeklyMissed();
+      if (!snap && !missed) return null;
+      if (snap) { weekly = weekly.filter(function (w) { return w.wk !== snap.wk; }); weekly.push(snap); }
       weekly.sort(function (a, b) { return a.wk < b.wk ? -1 : a.wk > b.wk ? 1 : 0; });
       if (weekly.length > 104) weekly.splice(0, weekly.length - 104);   // two years of weeks
-      return doSave("weekly", { __w: weekly }).then(function () { return snap; });
+      return doSave("weekly", { __w: weekly }).then(function () { return snap || (auto ? { missed: missed } : null); });
     });
+  }
+  /* One week's spending, from the spending record (bank, receipts and what you logged): wk is its Monday, to its last day counted */
+  function weekSpending(wk, to, kindOf) {
+    var EAT = /restaurant|fast food|takeout|delivery|dining|coffee|bakery|nightlife|eating out|food out/i, r2 = function (x) { return Math.round(x * 100) / 100; };
+    var ls = parseD(wk); ls.setDate(ls.getDate() - 7); var le = parseD(wk); le.setDate(le.getDate() - 1);
+    var kind = function (e) { var d = detailOf(e.cat); return (kindOf && kindOf[nk(e.cat)]) || (SECTION_OF[d] === "bills" ? "bill" : (BUCKET[d] || "want") === "save" ? "save" : d === "giving" ? "give" : "flex"); };
+    var outs = spend.filter(function (e) { return e.kind === "ex" && (e.dir || "out") === "out" && !goneByBank(e) && e.d && e.cat; });
+    var is = function (k) { return function (e) { return kind(e) === k; }; }, sum = function (L) { return r2(L.reduce(function (a, e) { return a + (+e.a || 0); }, 0)); };
+    var thisW = outs.filter(function (e) { return e.d >= wk && e.d <= to; }), lastW = outs.filter(function (e) { return e.d >= iso(ls) && e.d <= iso(le); });
+    var flexW = thisW.filter(is("flex")), byCat = {}; flexW.forEach(function (e) { byCat[e.cat] = (byCat[e.cat] || 0) + (+e.a || 0); });
+    var top = Object.keys(byCat).map(function (c) { return { c: c, a: r2(byCat[c]) }; }).sort(function (a, b) { return b.a - a.a; }).slice(0, 4);
+    var big = flexW.slice().sort(function (a, b) { return b.a - a.a; })[0], small = flexW.filter(function (e) { return e.a < 15; }), eat = flexW.filter(function (e) { return EAT.test(e.cat); });
+    return { spent: sum(flexW), n: flexW.length, bills: sum(thisW.filter(is("bill"))), last: lastW.length ? sum(lastW.filter(is("flex"))) : null,
+      top: top, big: big ? { s: big.s || "", a: r2(big.a), c: big.cat } : null, small: { n: small.length, a: sum(small) }, eat: { n: eat.length, a: sum(eat) }, from: wk, to: to };
+  }
+  function weekWarns(W) {
+    var warns = [];
+    if (W.eat.n >= 4) warns.push({ h: W.eat.n + " meals out this week (" + wkM(W.eat.a) + ")", t: "At this pace that’s about " + wkM(W.eat.a / 7 * 30) + " a month. Eating out is the easiest category to drift in. Pick the 2 that matter most next week and cook the rest." });
+    if (W.small.n >= 6) warns.push({ h: W.small.n + " small purchases added up to " + wkM(W.small.a), t: "Each one under $15 feels like nothing, which is why they’re easy to miss. Check whether any are repeats you don’t need, like snacks, delivery fees or app charges." });
+    if (W.last !== null && W.last > 25 && W.spent > W.last * 1.25 && W.spent - W.last > 25) warns.push({ h: "Everyday spending up " + wkM(W.spent - W.last) + " from last week", t: wkM(W.spent) + " this week vs. " + wkM(W.last) + " last week" + (W.top[0] ? ", mostly " + (W.top[0].c) : "") + ". One expensive week is fine. Two in a row is a pattern worth stopping." });
+    return warns;
+  }
+  /* Weeks that ended without an update (Dec 25, 2026: "make sure the missed weeks are available too"). Money moves have
+     dates, so a finished week's spending, bills paid and money in can be put together exactly. Safe to spend, plans and
+     debt weren't saved that week, so they're left out, never estimated. An update saved mid-week keeps its numbers and
+     gets the whole week's spending added beside them (all). Weekly updates began the week of Nov 30, 2026. */
+  function weeklyMissed() {
+    if (!spend.length) return 0;
+    var cur = weekStart(new Date()), made = session && session.user && session.user.created_at ? weekStart(new Date(session.user.created_at)) : "", x = parseD(made > "2026-11-30" ? made : "2026-11-30"), added = 0;
+    for (var wk = iso(x); wk < cur; x.setDate(x.getDate() + 7), wk = iso(x)) {
+      var end = parseD(wk); end.setDate(end.getDate() + 6); var to = iso(end), w = weekly.filter(function (y) { return y.wk === wk; })[0];
+      if (w && (w.back || w.all || !w.wkSpend || w.wkSpend.to >= to)) continue;
+      var mine = spend.filter(function (e) { return e.d && e.d >= wk && e.d <= to && (e.kind === "ex" || e.kind === "in") && !goneByBank(e); });
+      if (!mine.length) continue;
+      var W = weekSpending(wk, to), inn = mine.filter(function (e) { return e.kind === "in"; });
+      if (w) { w.all = W; added++; continue; }
+      var H = weekWarns(W);
+      weekly.push({ v: 2, back: 1, wk: wk, made: iso(new Date()), wkSpend: W, incWeek: Math.round(inn.reduce(function (a, e) { return a + (+e.a || 0); }, 0) * 100) / 100, incN: inn.length, heads: H, status: H.length ? "heads" : "back" });
+      added++;
+    }
+    if (added) weekly.sort(function (a, b) { return a.wk < b.wk ? -1 : a.wk > b.wk ? 1 : 0; });
+    return added;
   }
   function weeklySnap(s, MA, SD, pm, safe) {
     var doc = s.doc, dm = doc.__meta || {}, st = { labels: dm.labels || {}, custom: dm.custom || [], removed: dm.removed || [] };
@@ -12579,20 +12649,10 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var pace = pm === null ? null : Math.round(pm * 1000) / 1000, r2 = function (x) { return Math.round(x * 100) / 100; };
     var daysLeft = Math.max(1, dim(s.y, s.m) - t.getDate() + 1), weeksLeft = Math.max(1, Math.ceil(daysLeft / 7));
     var nextPay = parseD(iso(SD.next)).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-    var EAT = /restaurant|fast food|takeout|delivery|dining|coffee|bakery|nightlife|eating out|food out/i;
+
 
     // ---- this week's spending, from the spending record (bank, receipts and what you logged) ----
-    var ls = parseD(wk); ls.setDate(ls.getDate() - 7); var le = parseD(wk); le.setDate(le.getDate() - 1);
-    var outs = spend.filter(function (e) { return e.kind === "ex" && (e.dir || "out") === "out" && !goneByBank(e) && e.d && e.cat; });
-    var flexOf = function (e) { var k = kindOf[nk(e.cat)]; return k ? k === "flex" : SECTION_OF[detailOf(e.cat)] !== "bills" && (BUCKET[detailOf(e.cat)] || "want") !== "save" && detailOf(e.cat) !== "giving"; };
-    var thisW = outs.filter(function (e) { return e.d >= wk && e.d <= today; }), lastW = outs.filter(function (e) { return e.d >= iso(ls) && e.d <= iso(le); });
-    var flexW = thisW.filter(flexOf), flexL = lastW.filter(flexOf), sum = function (L) { return r2(L.reduce(function (a, e) { return a + (+e.a || 0); }, 0)); };
-    var byCat = {}; flexW.forEach(function (e) { byCat[e.cat] = (byCat[e.cat] || 0) + (+e.a || 0); });
-    var top = Object.keys(byCat).map(function (c) { return { c: c, a: r2(byCat[c]) }; }).sort(function (a, b) { return b.a - a.a; }).slice(0, 4);
-    var big = flexW.slice().sort(function (a, b) { return b.a - a.a; })[0];
-    var small = flexW.filter(function (e) { return e.a < 15; }), eat = flexW.filter(function (e) { return EAT.test(e.cat); });
-    var W = { spent: sum(flexW), n: flexW.length, bills: sum(thisW.filter(function (e) { return kindOf[nk(e.cat)] === "bill"; })), last: lastW.length ? sum(flexL) : null,
-      top: top, big: big ? { s: big.s || "", a: r2(big.a), c: big.cat } : null, small: { n: small.length, a: sum(small) }, eat: { n: eat.length, a: sum(eat) }, from: wk, to: today };
+    var W = weekSpending(wk, today, kindOf), top = W.top;
     var waiting = spend.filter(function (e) { return e.src === "bank" && e.kind === "none"; }).length, pendN = spend.filter(function (e) { return e.src === "bank" && e.pend && e.kind !== "skip"; }).length;
 
     // ---- bills in the next 7 days ----
@@ -12618,9 +12678,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         if (left > 0.5) warns.push({ h: c.n + " is at " + Math.round(c.act / c.plan * 100) + "% with " + daysLeft + " days left", t: "You’ve used " + money0(c.act) + " of " + money0(c.plan) + (pace !== null ? ", but only " + Math.round(pace * 100) + "% of the month’s pay is in" : "") + ". Keep it to about " + money0(left / weeksLeft) + (weeksLeft > 1 ? " a week" : "") + " for the rest of " + MONTHS[s.m] + " and it lands right on plan." });
         else warns.push({ h: c.n + " is " + money0(-left) + " over plan", t: "Don’t try to win it back all at once. Pull " + money0(-left) + " from another Wants category this month, or raise " + c.n + "’s plan if this is just what it really costs. A plan that matches real life is easier to keep." });
       });
-    if (W.eat.n >= 4) warns.push({ h: W.eat.n + " meals out this week (" + money0(W.eat.a) + ")", t: "At this pace that’s about " + money0(W.eat.a / 7 * 30) + " a month. Eating out is the easiest category to drift in. Pick the 2 that matter most next week and cook the rest." });
-    if (W.small.n >= 6) warns.push({ h: W.small.n + " small purchases added up to " + money0(W.small.a), t: "Each one under $15 feels like nothing, which is why they’re easy to miss. Check whether any are repeats you don’t need, like snacks, delivery fees or app charges." });
-    if (W.last !== null && W.last > 25 && W.spent > W.last * 1.25 && W.spent - W.last > 25) warns.push({ h: "Everyday spending up " + money0(W.spent - W.last) + " from last week", t: money0(W.spent) + " this week vs. " + money0(W.last) + " last week" + (top[0] ? ", mostly " + (top[0].c) : "") + ". One expensive week is fine. Two in a row is a pattern worth stopping." });
+    warns = warns.concat(weekWarns(W));
     if (SD.inc > 0 && SD.inc - SD.bills - SD.spend - SD.save < -0.5) warns.push({ h: "Your plan spends more than you make", t: "This month’s plan is " + money0(-(SD.inc - SD.bills - SD.spend - SD.save)) + " over your pay, so something will come up short. Lower a Wants category or the savings amount until the plan fits; a smaller plan you can keep beats a big one you can’t." });
     if (interest >= 15) warns.push({ h: "Debt is costing you about " + money0(interest) + " a month", t: "That’s interest alone, money that buys nothing. " + (hiApr ? (hiApr.name || "Your highest-rate debt") + " at " + (+hiApr.apr) + "% costs the most." : "") });
     if (waiting) warns.push({ h: waiting + (waiting === 1 ? " transaction is" : " transactions are") + " waiting for a category", t: "Until you sort " + (waiting === 1 ? "it" : "them") + " in Bank, " + (waiting === 1 ? "it isn’t" : "they aren’t") + " in your numbers, so Safe to spend may look better than it really is." });
@@ -12647,7 +12705,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (W.last !== null && W.last > 25 && W.spent < W.last * 0.85) wins.push({ h: "You spent " + money0(W.last - W.spent) + " less than last week", t: "That’s the habit that makes a budget work." });
     if (!warns.length && pace !== null && cats.length) wins.push({ h: "Everything’s in step", t: "No category is running ahead of the pay that’s come in." });
 
-    var prev = weekly.filter(function (w) { return w.ym === s.y + "-" + pad(s.m + 1) && w.wk < wk; }).pop();
+    var prev = weekly.filter(function (w) { return !w.back && w.ym === s.y + "-" + pad(s.m + 1) && w.wk < wk; }).pop();
     var incWeek = prev ? r2(MA.inc - prev.incGot) : null;
     var gl = (goals || []).filter(function (g) { return g.kind === "save" && +g.target > 0; }).slice(0, 3).map(function (g) { return { n: g.name, c: +g.current || 0, t: +g.target }; });
     var status = typeof safe === "number" && safe < 0 ? "tight" : warns.length ? "heads" : "pace";
@@ -12663,19 +12721,40 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       rep: REP.filter(function (x) { return x.a > 0.004; }).sort(function (a, b) { return b.a - a.a; }).slice(0, 14), repTot: r2(REP.reduce(function (a, x) { return a + x.a; }, 0)), repN: REP.filter(function (x) { return x.a > 0.004; }).length
     };
   }
-  function wkPill(w) { return w.status === "tight" ? '<span class="wkpill tight">Tight week</span>' : w.status === "heads" ? '<span class="wkpill heads">' + w.heads.length + (w.heads.length === 1 ? " heads-up" : " heads-ups") + "</span>" : '<span class="wkpill">On pace</span>'; }
+  function wkPill(w) { return w.status === "back" ? "" : w.status === "tight" ? '<span class="wkpill tight">Tight week</span>' : w.status === "heads" ? '<span class="wkpill heads">' + w.heads.length + (w.heads.length === 1 ? " heads-up" : " heads-ups") + "</span>" : '<span class="wkpill">On pace</span>'; }
   function weeklyList() {
     var cur = weekStart(new Date()), L = weekly.slice().reverse();
-    var h = '<div class="panel"><h2>Weekly updates</h2><p class="sub">Finishing your weekly check-in on Home saves an update here, with your numbers as they were that week.</p>';
+    var h = '<div class="panel"><h2>Weekly updates</h2><p class="sub">Monerem saves an update here every week on its own and keeps it current until the week ends on Sunday. Miss a week, and its spending is added from your record next time you open the app.</p>';
     h += L.length ? L.map(function (w) {
       return '<button type="button" class="wkrow" data-wk="' + esc(w.wk) + '"><span class="wkt"><b>' + wkLabel(w.wk) + (w.wk === cur ? ' <span class="wkpill new">This week</span>' : "") + "</b><span>" +
-        (typeof w.safe === "number" ? "Safe to spend " + (w.safe < 0 ? "−" : "") + wkM(Math.abs(w.safe)) : "Saved " + parseD(w.made).toLocaleDateString("en-US", { month: "short", day: "numeric" })) + "</span></span>" + wkPill(w) + '<span aria-hidden="true" class="wkchev">›</span></button>';
-    }).join("") : '<p class="sub" style="margin:0">No updates yet. Do your weekly check-in on Home and your first one shows up here.</p>';
+        (w.back ? "Everyday spending " + wkM(w.wkSpend.spent) : typeof w.safe === "number" ? "Safe to spend " + (w.safe < 0 ? "−" : "") + wkM(Math.abs(w.safe)) + " as of " + parseD(w.made).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "Saved " + parseD(w.made).toLocaleDateString("en-US", { month: "short", day: "numeric" })) + "</span></span>" + wkPill(w) + '<span aria-hidden="true" class="wkchev">›</span></button>';
+    }).join("") : '<p class="sub" style="margin:0">No updates yet. Your first one shows up here on its own once your budget has numbers in it.</p>';
     h += "</div>";
     if (testWs()) h += '<div class="panel"><p class="sub"><b>Testing budget:</b> make this week’s update now, without checking in again. It replaces this week’s update if there is one.</p><p id="wkMsg" class="sub" aria-live="polite"></p><button type="button" class="linkbtn" data-wkmake="1">Make this week’s update now</button></div>';
     return h;
   }
+  function wkSpendHtml(w, S, day) {
+    if (!S) return "";
+    return '<div class="panel"><h2>Your spending this week</h2><p class="sub">' + day(S.from) + " to " + day(S.to) + ", everyday spending (bills and savings not included).</p>" +
+        '<div class="kv"><span>Everyday spending</span><b>' + wkM(S.spent) + "</b></div>" +
+        (S.last !== null ? '<div class="kv"><span>Last week</span><b>' + wkM(S.last) + (S.spent !== S.last ? ' <small class="' + (S.spent > S.last ? "cmpbad" : "cmpgood") + '">' + (S.spent > S.last ? "+" : "−") + wkM(Math.abs(S.spent - S.last)) + "</small>" : "") + "</b></div>" : "") +
+        (S.bills ? '<div class="kv"><span>Bills paid this week</span><b>' + wkM(S.bills) + "</b></div>" : "") +
+        (S.top.length ? '<h3 class="wkh3">Where it went</h3>' + S.top.map(function (c) { var pc = S.spent > 0 ? c.a / S.spent * 100 : 0; return '<div class="wkb"><div class="wkbh"><b>' + esc(c.c) + "</b><span>" + wkM(c.a) + '</span></div><div class="wkbar"><i class="wk-want" style="width:' + pc.toFixed(1) + '%"></i></div></div>'; }).join("") : '<p class="sub" style="margin:8px 0 0">No everyday spending recorded this week yet.</p>') +
+        (S.big ? '<div class="kv"><span>Biggest purchase</span><b>' + esc(S.big.s || S.big.c) + " · " + wkM(S.big.a) + "</b></div>" : "") +
+        (S.eat.n ? '<div class="kv"><span>Eating out</span><b>' + S.eat.n + (S.eat.n === 1 ? " time · " : " times · ") + wkM(S.eat.a) + "</b></div>" : "") +
+        (S.small.n ? '<div class="kv"><span>Purchases under $15</span><b>' + S.small.n + " · " + wkM(S.small.a) + "</b></div>" : "") +
+        (w.pend ? '<p class="sub" style="margin:8px 0 0">' + w.pend + (w.pend === 1 ? " charge is" : " charges are") + " still pending at your bank and already counted. If an amount changes when it posts, Monerem updates it.</p>" : "") + "</div>";
+  }
+  function wkBackHtml(w) {   // a week put together afterwards, from its dated transactions
+    var day = function (d) { return parseD(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); };
+    return '<p style="margin:0 0 12px"><button type="button" class="backpill" data-wkall="1">‹ All weekly updates</button></p>' +
+      '<div class="safe"><small>Week of ' + wkLabel(w.wk) + " · Everyday spending</small><b>" + wkM(w.wkSpend.spent) + '</b><p class="safepace" style="font-size:14px">Added ' + day(w.made) + " from your spending record. Safe to spend, your plan and your debts weren’t saved that week, so they’re left out instead of guessed.</p></div>" +
+      (w.heads.length ? '<div class="panel"><h2>Heads up</h2>' + w.heads.map(function (x) { return '<div class="wknote"><span aria-hidden="true">⚠</span><div><b>' + esc(x.h) + "</b>" + esc(x.t) + "</div></div>"; }).join("") + "</div>" : "") +
+      wkSpendHtml(w, w.wkSpend, day) +
+      '<div class="panel"><h2>Money in</h2><div class="kv"><span>Came in this week</span><b>' + wkM(w.incWeek) + "</b></div></div>";
+  }
   function weeklyHtml(w) {
+    if (w.back) return wkBackHtml(w);
     var nd = parseD(w.next).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }), neg = typeof w.safe === "number" && w.safe < 0;
     var note = function (x, k, ico) { return '<div class="wknote' + (k ? " " + k : "") + '"><span aria-hidden="true">' + ico + "</span><div><b>" + esc(x.h) + "</b>" + esc(x.t) + "</div></div>"; };
     var day = function (d) { return parseD(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); };
@@ -12691,18 +12770,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (w.advice && w.advice.length) h += '<div class="panel"><h2>Be advised</h2>' + w.advice.map(function (x) { return note(x, "tip", "➜"); }).join("") + "</div>";
     if (w.wins && w.wins.length) h += '<div class="panel"><h2>Check this out</h2>' + w.wins.map(function (x) { return note(x, "win", "✓"); }).join("") + "</div>";
     // this week's spending
-    var S = w.wkSpend;
-    if (S) {
-      h += '<div class="panel"><h2>Your spending this week</h2><p class="sub">' + day(S.from) + " to " + day(S.to) + ", everyday spending (bills and savings not included).</p>" +
-        '<div class="kv"><span>Everyday spending</span><b>' + wkM(S.spent) + "</b></div>" +
-        (S.last !== null ? '<div class="kv"><span>Last week</span><b>' + wkM(S.last) + (S.spent !== S.last ? ' <small class="' + (S.spent > S.last ? "cmpbad" : "cmpgood") + '">' + (S.spent > S.last ? "+" : "−") + wkM(Math.abs(S.spent - S.last)) + "</small>" : "") + "</b></div>" : "") +
-        (S.bills ? '<div class="kv"><span>Bills paid this week</span><b>' + wkM(S.bills) + "</b></div>" : "") +
-        (S.top.length ? '<h3 class="wkh3">Where it went</h3>' + S.top.map(function (c) { var pc = S.spent > 0 ? c.a / S.spent * 100 : 0; return '<div class="wkb"><div class="wkbh"><b>' + esc(c.c) + "</b><span>" + wkM(c.a) + '</span></div><div class="wkbar"><i class="wk-want" style="width:' + pc.toFixed(1) + '%"></i></div></div>'; }).join("") : '<p class="sub" style="margin:8px 0 0">No everyday spending recorded this week yet.</p>') +
-        (S.big ? '<div class="kv"><span>Biggest purchase</span><b>' + esc(S.big.s || S.big.c) + " · " + wkM(S.big.a) + "</b></div>" : "") +
-        (S.eat.n ? '<div class="kv"><span>Eating out</span><b>' + S.eat.n + (S.eat.n === 1 ? " time · " : " times · ") + wkM(S.eat.a) + "</b></div>" : "") +
-        (S.small.n ? '<div class="kv"><span>Purchases under $15</span><b>' + S.small.n + " · " + wkM(S.small.a) + "</b></div>" : "") +
-        (w.pend ? '<p class="sub" style="margin:8px 0 0">' + w.pend + (w.pend === 1 ? " charge is" : " charges are") + " still pending at your bank and already counted. If an amount changes when it posts, Monerem updates it.</p>" : "") + "</div>";
-    }
+    h += wkSpendHtml(w, w.all || w.wkSpend, day);
     // next week's plan
     if (w.plan && w.plan.length) {
       h += '<div class="panel"><h2>Your plan for next week</h2><p class="sub">What’s left in each everyday category, spread over the rest of ' + esc(w.month) + ".</p>" + w.plan.map(function (p) {
@@ -12749,7 +12817,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         (w.debt.interest ? '<div class="kv"><span>Interest it costs each month</span><b class="cmpbad">about ' + wkM(w.debt.interest) + "</b></div>" : "") : "") +
         w.goals.map(function (g) { var pc = Math.min(100, Math.round(g.c / g.t * 100)); return '<div class="kv"><span>' + esc(g.n) + "<br><small>" + pc + "% of " + wkM(g.t) + "</small></span><b>" + wkM(g.c) + "</b></div>"; }).join("") + "</div>";
     }
-    h += '<p class="sub">Saved ' + parseD(w.made).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }) + ". This update keeps the numbers from that day.</p>";
+    h += '<p class="sub">Saved ' + parseD(w.made).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }) + ". This update keeps the numbers from that day" + (w.all ? "; the spending section covers the whole week" : "") + ".</p>";
     return h;
   }
   function drawWeekly(mine) {
@@ -12758,6 +12826,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (mine !== loadSeq) return;
       var w = weeklyOpen && weekly.filter(function (x) { return x.wk === weeklyOpen; })[0];
       mBody(w ? weeklyHtml(w) : weeklyList());
+      autoWeekly().then(function (ok) { if (ok && moneySub === "weekly" && !$("moneyView").hidden && mine === loadSeq) drawWeekly(mine); });   // just saved: show it
     });
   }
   $("moneyView").addEventListener("click", function (e) {   // Tools → Weekly updates
@@ -13190,7 +13259,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }).then(function (v) {
       try { if (Lref && srcDoc) homeCmp = buildCompare(Lref, srcDoc, monthKeyOf(new Date())); } catch (e) { homeCmp = null; }
       homeRef = Lref; homeDoc = srcDoc;
-      if (mine === loadSeq) drawHome(v || {});
+      if (mine === loadSeq) { drawHome(v || {}); setTimeout(autoWeekly, 3000); }   // this week's update saves itself
     }).catch(function (err) { if (err.message !== "stop" && mine === loadSeq) drawHome(null); });
   }
   // Plan vs actual, category by category
