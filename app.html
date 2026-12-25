@@ -10046,7 +10046,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   });
   /* ---------- admin: visitors (visits to the public pages, and where sign-ups came from) ---------- */
   var TR_DAYS = 30;
-  var TR_PAGE = { home: "Home page", "50-30-20-calculator": "50/30/20 calculator", "paycheck-calculator": "Paycheck calculator", "yearly-projection": "Yearly projection", app: "App (log in / sign up)", privacy: "Privacy", terms: "Terms" };
+  var TR_PAGE = { home: "Home page", index: "Home page", inside: "Everything inside", "50-30-20-calculator": "50/30/20 calculator", "paycheck-calculator": "Paycheck calculator", "yearly-projection": "Yearly projection", app: "App (log in / sign up)", privacy: "Privacy", terms: "Terms" };
   function trName(n) { return n === "direct" ? "Direct (typed in or saved link)" : n === "not tracked" ? "Not tracked (joined before Dec 9 or from another link)" : n.charAt(0).toUpperCase() + n.slice(1); }
   function trafLoad() {
     var box = $("trafficPanel"), days = TR_DAYS; box.textContent = "Loading…";
@@ -10626,7 +10626,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       throw new Error(bad.length + " hard-to-read text (fixed on screen, style still needs a fix): " + bad.slice(0, 6).map(function (b) { return b.theme + " " + b.where + " “" + b.text + "”"; }).join(" · "));
     }],
     ["Screens", "Public pages load", function () {
-      var pages = ["index.html", "paycheck-calculator.html", "50-30-20-calculator.html", "privacy.html", "terms.html", "reminder.html"];
+      var pages = ["index.html", "inside.html", "paycheck-calculator.html", "50-30-20-calculator.html", "privacy.html", "terms.html", "reminder.html"];
       return Promise.all(pages.map(function (p) { return fetch(p, { cache: "no-cache" }).then(function (r) { return r.ok ? null : p + " (" + r.status + ")"; }, function () { return p + " (offline)"; }); })).then(function (bad) {
         bad = bad.filter(Boolean); stIs(!bad.length, "didn’t load: " + bad.join(", "));
         return stPass(pages.length + " pages, including both calculators");
