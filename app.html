@@ -10067,7 +10067,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (!cr) h += '<p class="sub">Couldn’t load the calculator results. Tap a number of days to try again.</p>';
       else {
         var STEP = { calculator: "calculator button", "plan-email": "emailed plan" }, res = function (r) { return r.signups + (r.signups === 1 ? " sign-up" : " sign-ups") + " · " + r.trial + " on trial · " + r.paying + " paying"; };
-        h += '<ul class="blist"><li><span>Used the calculator page</span><span>' + cr.people + (cr.people === 1 ? " person" : " people") + "</span></li><li><span>Got their plan by email</span><span>" + cr.emailed + (cr.emailed === 1 ? " person" : " people") +
+        h += '<ul class="blist"><li><span>Visited the calculator page</span><span>' + cr.people + (cr.people === 1 ? " person" : " people") + "</span></li><li><span>Got their plan by email</span><span>" + cr.emailed + (cr.emailed === 1 ? " person" : " people") +
           "</span></li><li><span>Calculator button</span><span>" + res(cr.button) + "</span></li><li><span>Emailed plan</span><span>" + res(cr.email) + "</span></li></ul>";
         if (cr.paths.length) h += '<h4 class="admh4">Path to sign-up</h4>' + list(cr.paths.map(function (p) { return Object.assign({ name: (p.first === "direct" ? "Direct" : trName(p.first)) + " → " + (STEP[p.last] || p.last) }, p); }), function (n) { return n; }, res);
         h += '<p class="sub">Totals only. Sign-ups from the button and the email are counted from December 25, 2026.</p>';
