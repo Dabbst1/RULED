@@ -6606,7 +6606,8 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (fi && fi.f >= 0) { var ff = el.querySelectorAll(".lostform")[fi.f], fe = ff && fi.n && ff.elements[fi.n]; if (fe) fe.focus({ preventScroll: true }); }
   }
   function bankPaint(v, h) { var y = window.scrollY; paintKeep(v, h, ["recon", "niBox", "niDrift"]); window.scrollTo(0, y); }
-  function bankLink() {
+  function bankLink(after) {   // after: called once when linking ends, linked or not (setup uses it)
+    after = typeof after === "function" ? after : function () {};
     if (bankBusy) return; bankBusy = true; bankMsg = ""; renderBank();
     var sid = null, sid0 = null;
     // a dropped connection on the phone (iPhone says "Load failed", others "Failed to fetch") — not a bank or Monerem refusal
@@ -6617,7 +6618,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       if (r && !r.linked && r.dropped) { bankData = r; bankMsg = "You can link " + mxT + ", so nothing new was added. Unlink one first to add a different one."; return; }
       if (r) { bankData = r; bankMsg = "Linked " + r.linked + (r.linked === 1 ? " account." : " accounts.") + (r.dropped ? " You can link " + mxT + ", so the other " + (r.dropped === 1 ? "one wasn’t" : r.dropped + " weren’t") + " added." : "") + (r.loading ? " Your transactions are on their way." : " Review what it brought below before anything is added to your budget."); return Promise.resolve(syncCardsToDebt(r.accounts)).then(function () { return autoImport(r.review || [], true).catch(function () {}); }); }
     };
-    if (testWs()) { bankCall("save").then(function (r) { done(r); bankMsg = "Linked 2 <b>fake</b> accounts (Testing budget). No real bank is touched. Their transactions are filling in your Testing budget’s Actual."; }).then(renderBank); return; }
+    if (testWs()) { bankCall("save").then(function (r) { done(r); bankMsg = "Linked 2 <b>fake</b> accounts (Testing budget). No real bank is touched. Their transactions are filling in your Testing budget’s Actual."; }).then(renderBank).then(after); return; }
     bankCall("session").then(function (r) {
       sid0 = r.session || null;
       return loadStripeJs().then(function (S) { return S(CFG.stripePk).collectFinancialConnectionsAccounts({ clientSecret: r.clientSecret }); });
@@ -6626,18 +6627,18 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var fs = res.financialConnectionsSession || {}; sid = fs.id;
       if (!fs.accounts || !fs.accounts.length) { bankMsg = "No accounts were linked."; return null; }
       return bankCall("save", { session: sid });
-    }).then(done).then(renderBank).catch(function (e) {
+    }).then(function (r) { if (!r) bankBusy = false; return done(r); }).then(renderBank).then(after, function (e) {
       // the connection dropped: if the bank sign-in actually finished on Stripe's side, save those accounts anyway
       var rescue = netErr(e) && (sid || sid0) ? bankCall("save", { session: sid || sid0 }).catch(function () { return null; }) : Promise.resolve(null);
       return rescue.then(function (r) {
-        if (r && r.linked) return Promise.resolve(done(r)).then(renderBank);
+        if (r && r.linked) return Promise.resolve(done(r)).then(renderBank).then(after);
         bankBusy = false;
         bankMsg = e.message === "bank_addon_needed" ? "Bank linking comes with Monerem + Bank Linking ($14/month). See below." :
                   e.message === "too_many_accounts" ? (EXTRAS_ON && bankData && bankData.canAddExtra ? "You’ve linked all " + (bankData.maxAccts || 2) + " accounts your plan includes. Tap <b>+ Add an account ($2/month)</b> to link another." : "You’ve linked as many accounts as your plan allows. Unlink one first to add a different one.") :
                   e.message === "bank_month_limit" ? "You’ve linked as many different banks as your plan allows this month, so a new bank can be added from the 1st. Reconnecting a bank you already have still works." :
                   netErr(e) ? "The connection dropped before your bank finished linking, so nothing was linked. Check your signal (Wi-Fi helps), then tap <b>Link a bank</b> to try again." :
                   "Couldn’t link your bank (" + esc(e.message) + "). Please try again.";
-        renderBank();
+        renderBank(); after();
       });
     });
   }
@@ -11036,7 +11037,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         (wiz.from ? '<p class="wiznote">✓ Your numbers from the ' + (wiz.from === "paycheck" ? "paycheck" : "50/30/20") + " calculator are already filled in.</p>" : "") +
         '<p class="sub" style="margin-top:6px">About 90 seconds. Rough numbers are fine: you can change anything later.</p>' +
         '<ol style="margin:10px 0 0 20px;line-height:1.8"><li>How you get paid</li><li>Pick your categories</li><li>Add amounts and a savings goal</li><li>Check it, and your budget is ready</li></ol>' +
-        '<div class="wizbtns"><button class="btn" data-w="next">Start</button>' + (testWs() ? '<button class="btn ghost" data-w="history">Build it from my spending history</button>' : "") + '<button class="btn ghost" data-w="standard">Skip the numbers, just give me the standard categories</button>' + (setup ? "" : '<button class="btn ghost" data-w="skip">Skip for now</button>') + "</div>";
+        '<div class="wizbtns"><button class="btn" data-w="next">Start</button>' + '<button class="btn ghost" data-w="history">Build it from my spending history</button>' + '<button class="btn ghost" data-w="standard">Skip the numbers, just give me the standard categories</button>' + (setup ? "" : '<button class="btn ghost" data-w="skip">Skip for now</button>') + "</div>";
     } else if (st === 1) {
       h = head(1, "How do you get paid?", "Use your take-home pay: what lands in your bank account.") +
         '<div class="wizseg" role="group" aria-label="How often you are paid">' + Object.keys(PAY_TXT).map(function (k) { return '<button type="button" data-freq="' + k + '" class="' + (wiz.freq === k ? "on" : "") + '">' + PAY_TXT[k] + "</button>"; }).join("") + "</div>" +
@@ -11239,8 +11240,23 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
      skew a number. Everything is added up in whole cents. Unknown stores wait for the member to pick a category,
      and the member chooses every category that goes in: nothing is added on its own. Money in counts as income;
      card payments are left out when the card itself is here (its purchases already count). */
-  var hist = null;
-  function histOpen() { hist = { tx: [], first: {}, last: {}, files: [], pick: {}, off: {}, msg: "", busy: false, src: "" }; wiz.step = "h"; drawWizard(); window.scrollTo(0, 0); }
+  var wh = null;   // not "hist": that name is the Undo list
+  function histOpen() {
+    wh = { tx: [], first: {}, last: {}, files: [], pick: {}, off: {}, msg: "", busy: false, src: "", bank: testWs() ? "linked" : "checking" }; wiz.step = "h"; drawWizard(); window.scrollTo(0, 0);
+    if (testWs()) return;
+    var me = wh;   // is a bank linked already, or can this plan link one?
+    bankCall("list").then(function (d) { bankData = d; me.bank = (d.accounts || []).some(function (a) { return a.status !== "disconnected"; }) ? "linked" : d.addon === false ? "plan" : "none"; })
+      .catch(function () { me.bank = "linked"; }).then(function () { if (wh === me && wiz.step === "h") drawWizard(); });
+  }
+  function hLink() {   // link a bank without leaving setup, then read what it sends. Nothing is added to a budget by linking.
+    if (wh.busy || bankBusy) return;
+    var me = wh; me.busy = true; me.msg = "Opening your bank’s sign-in…"; drawWizard();
+    bankLink(function () {
+      if (wh !== me) return; me.busy = false;
+      if (!((bankData && bankData.accounts) || []).length) { me.msg = bankMsg || "No accounts were linked."; if (wiz.step === "h") drawWizard(); return; }
+      me.bank = "linked"; hFromBank(10);
+    });
+  }
   function hDay(v) {   // any date a bank uses -> "YYYY-MM-DD"
     var s = String(v || "").trim(), m;
     if ((m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(s))) return m[1] + "-" + m[2] + "-" + m[3];
@@ -11319,61 +11335,75 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       return new Promise(function (res) { var rd = new FileReader(); rd.onload = function () { res({ name: f.name, text: String(rd.result || "") }); }; rd.onerror = function () { res(null); }; rd.readAsText(f); });
     });
     return Promise.all(jobs).then(function (L) {
-      hist.msg = "";
+      wh.msg = "";
       L.forEach(function (f) {
         if (!f) return;
         var tx = hParse(f.text);
-        if (!tx.length) { hist.msg = "Couldn’t find transactions in “" + esc(f.name) + "”. Download it as CSV, OFX or QFX from your bank’s website and try again."; return; }
-        hist.files.push({ name: f.name, tx: tx, card: hLooksCard(f.name, tx, f.text) });
+        if (!tx.length) { wh.msg = "Couldn’t find transactions in “" + esc(f.name) + "”. Download it as CSV, OFX or QFX from your bank’s website and try again."; return; }
+        wh.files.push({ name: f.name, tx: tx, card: hLooksCard(f.name, tx, f.text) });
       });
       drawWizard();
     });
   }
   function hFromFiles() {
-    hist.tx = []; hist.first = {}; hist.last = {}; hist.src = "file";
-    hist.files.forEach(function (f, i) {
+    wh.tx = []; wh.first = {}; wh.last = {}; wh.src = "file";
+    wh.files.forEach(function (f, i) {
       var tx = f.tx.slice();
       if (f.card) {   // on a card, purchases are money out; files differ on the sign, so the side most rows are on is purchases
         var pos = tx.filter(function (t) { return t.c > 0; }).length; if (pos > tx.length - pos) tx = tx.map(function (t) { return { d: t.d, desc: t.desc, c: -t.c }; });
       }
       var src = "f" + i;
-      tx.forEach(function (t) { hist.tx.push({ d: t.d, desc: t.desc, c: t.c, card: f.card, src: src }); if (!hist.first[src] || t.d < hist.first[src]) hist.first[src] = t.d; if (!hist.last[src] || t.d > hist.last[src]) hist.last[src] = t.d; });
+      tx.forEach(function (t) { wh.tx.push({ d: t.d, desc: t.desc, c: t.c, card: f.card, src: src }); if (!wh.first[src] || t.d < wh.first[src]) wh.first[src] = t.d; if (!wh.last[src] || t.d > wh.last[src]) wh.last[src] = t.d; });
     });
     // files are usually downloaded through the same day: a quiet last few days on one card shouldn't cost a whole month
-    var end = ""; Object.keys(hist.last).forEach(function (k) { if (hist.last[k] > end) end = hist.last[k]; });
-    Object.keys(hist.last).forEach(function (k) { hist.last[k] = end; });
+    var end = ""; Object.keys(wh.last).forEach(function (k) { if (wh.last[k] > end) end = wh.last[k]; });
+    Object.keys(wh.last).forEach(function (k) { wh.last[k] = end; });
     hReview();
   }
-  function hFromBank() {
-    if (hist.busy) return; hist.busy = true; hist.msg = "Reading what your bank sent…"; drawWizard();
-    bankCall("history").then(function (r) {
+  function hFromBank(tries) {   // tries: just linked, so the bank may still be sending. Look again every 6 seconds.
+    if (wh.busy) return; wh.busy = true; wh.msg = "Reading what your bank sent…"; drawWizard();
+    var me = wh, left = tries || 0;
+    var read = function () {
+      return bankCall("history").then(function (r) {
+        if (wh !== me || (r.tx || []).length || !(r.accounts || []).length || left-- <= 0) return r;
+        me.msg = "Your bank is sending your transactions. This can take a minute…"; if (wiz.step === "h") drawWizard();
+        return new Promise(function (ok) { setTimeout(ok, 6000); }).then(function () { return bankCall("sync").catch(function () {}); }).then(read);
+      });
+    };
+    read().then(function (r) {
+      if (wh !== me || wiz.step !== "h") { me.busy = false; return; }   // they left this screen while it was reading
       var SVh = savAcctIds(); if (r && Array.isArray(r.tx)) r.tx = r.tx.filter(function (t) { return !SVh[t.account]; });   // moving money to and from savings isn't spending or income
-      hist.busy = false; hist.tx = []; hist.first = {}; hist.last = {}; hist.src = "bank";
+      wh.busy = false; wh.tx = []; wh.first = {}; wh.last = {}; wh.src = "bank";
       var acc = {}, today = iso(new Date());
       (r.accounts || []).forEach(function (a) { acc[a.id] = a; });
-      if (!(r.accounts || []).length) { hist.msg = "You don’t have a bank linked yet. Link one on the <b>Bank</b> tab, or use a file from your bank’s website below."; drawWizard(); return; }
+      if (!(r.accounts || []).length) { wh.bank = "none"; wh.msg = "You don’t have a bank linked yet. Link one, or use a file from your bank’s website below."; drawWizard(); return; }
+      if (!(r.tx || []).length) { wh.msg = "Your bank hasn’t sent any transactions yet. This can take a few minutes after you link. Tap <b>Use my linked bank</b> to look again."; drawWizard(); return; }
       (r.tx || []).forEach(function (t) {
         var a = acc[t.account]; if (!a || typeof t.cents !== "number") return;
         var d = iso(txDay({ date: t.date }));
-        hist.tx.push({ d: d, desc: t.description, c: t.cents, card: !!a.card, src: t.account });
-        if (!hist.first[t.account] || d < hist.first[t.account]) hist.first[t.account] = d;
+        wh.tx.push({ d: d, desc: t.description, c: t.cents, card: !!a.card, src: t.account });
+        if (!wh.first[t.account] || d < wh.first[t.account]) wh.first[t.account] = d;
       });
-      Object.keys(hist.first).forEach(function (k) { hist.last[k] = today; });   // a linked bank is up to date through today
+      /* A bank sends the same stretch of days for each account linked together, so an account with a late first purchase
+         (a card rarely used) was quiet before it, not missing. Each account counts from its bank's earliest day. */
+      var start = {}, bankOf = function (k) { return (acc[k].institution || k) + "|" + String(acc[k].linked || "").slice(0, 10); };
+      Object.keys(wh.first).forEach(function (k) { var b = bankOf(k); if (!start[b] || wh.first[k] < start[b]) start[b] = wh.first[k]; });
+      Object.keys(wh.first).forEach(function (k) { wh.first[k] = start[bankOf(k)]; wh.last[k] = today; });   // a linked bank is up to date through today
       hReview();
     }).catch(function (e) {
-      hist.busy = false;
-      hist.msg = e.message === "membership_inactive" ? "Your membership isn’t active, so Monerem can’t read your bank." : "Couldn’t read your bank right now (" + esc(e.message) + "). Try again, or use a file from your bank’s website.";
+      wh.busy = false;
+      wh.msg = e.message === "membership_inactive" ? "Your membership isn’t active, so Monerem can’t read your bank." : "Couldn’t read your bank right now (" + esc(e.message) + "). Try again, or use a file from your bank’s website.";
       drawWizard();
     });
   }
   /* the months to use: the most recent 3 that every account (or file) covers from the 1st to the last day */
   function hMonths() {
-    var srcs = Object.keys(hist.first), out = [], now = new Date();
+    var srcs = Object.keys(wh.first), out = [], now = new Date();
     if (!srcs.length) return out;
     for (var i = 1; i <= 12 && out.length < 3; i++) {
       var m0 = new Date(now.getFullYear(), now.getMonth() - i, 1), m1 = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
       var a = iso(m0), b = iso(m1);
-      if (srcs.every(function (s) { return hist.first[s] <= a && hist.last[s] >= b; })) out.unshift(a.slice(0, 7));
+      if (srcs.every(function (s) { return wh.first[s] <= a && wh.last[s] >= b; })) out.unshift(a.slice(0, 7));
     }
     return out;
   }
@@ -11408,21 +11438,21 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return hGuess(d, cats);
   }
   function hCrunch() {
-    var months = hMonths(), n = months.length, cats = hCats(), anyCard = hist.tx.some(function (t) { return t.card; });
+    var months = hMonths(), n = months.length, cats = hCats(), anyCard = wh.tx.some(function (t) { return t.card; });
     var zero = function () { return months.map(function () { return 0; }); };
-    var by = {}, inc = zero(), unk = {}, left = 0, isrc = {}; hist.ioff = hist.ioff || {};
-    hist.tx.forEach(function (t) {
+    var by = {}, inc = zero(), unk = {}, left = 0, isrc = {}; wh.ioff = wh.ioff || {};
+    wh.tx.forEach(function (t) {
       var i = months.indexOf(t.d.slice(0, 7)); if (i < 0) return;
       var c = hSort(t, cats, anyCard);
       if (c === "-") return;
       if (c === "+") {
         var nm0 = hName(t.desc), pk = payerKey(t.desc) || nm0.toLowerCase(), src = isrc[pk] || (isrc[pk] = { key: pk, name: nm0, m: zero() });
-        src.m[i] += t.c; if (!hist.ioff[pk]) inc[i] += t.c; return;
+        src.m[i] += t.c; if (!wh.ioff[pk]) inc[i] += t.c; return;
       }
       if (!c) {
         var k = merchantKey(t.desc) || cleanStore(t.desc).toLowerCase() || "unknown", u = unk[k] || (unk[k] = { key: k, name: hName(t.desc), tot: 0, n: 0 });
         u.tot += -t.c; u.n++;
-        c = hist.pick[k]; if (!c) { left += -t.c; return; } if (c === "-") return;
+        c = wh.pick[k]; if (!c) { left += -t.c; return; } if (c === "-") return;
       }
       (by[c] = by[c] || zero())[i] += -t.c;
     });
@@ -11433,37 +11463,44 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     return { months: months, rows: rows, inc: inc, incAvg: avg(inc), isrc: I, unk: U, left: n ? Math.round(left / n) : 0, cats: cats };
   }
   function hReview() {
-    if (!hist.tx.length) { hist.msg = "There weren’t any transactions to read."; drawWizard(); return; }
+    if (!wh.tx.length) { wh.msg = "There weren’t any transactions to read."; drawWizard(); return; }
     if (!hMonths().length) {
-      hist.msg = hist.src === "bank" ? "Your bank hasn’t sent a whole month yet (it shares about the last 90 days, and Monerem only uses months from the 1st to the last day). Try again after this month ends, or use a file from your bank’s website." : "Those files don’t cover a whole month from the 1st to the last day. Download at least the last 4 months and try again.";
+      wh.msg = wh.src === "bank" ? "Your bank hasn’t sent a whole month yet (it shares about the last 90 days, and Monerem only uses months from the 1st to the last day). Try again after this month ends, or use a file from your bank’s website." : "Those files don’t cover a whole month from the 1st to the last day. Download at least the last 4 months and try again.";
       drawWizard(); return;
     }
-    hist.msg = ""; wiz.step = "hr"; drawWizard(); window.scrollTo(0, 0);
+    wh.msg = ""; wiz.step = "hr"; drawWizard(); window.scrollTo(0, 0);
   }
   function hMonthName(k) { var p = k.split("-"); return new Date(+p[0], +p[1] - 1, 1).toLocaleString("en-US", { month: "short" }); }
   function hMonthsLabel(M) { var y = M[M.length - 1].slice(0, 4); return M.map(hMonthName).join(", ").replace(/, ([^,]*)$/, " and $1") + " " + y; }
   function m$(c) { return money.format(c / 100); }
+  function hBankBox() {
+    var box = function (t, p, act, lab, busy) { return '<div class="wizsum hsrc"><h3 class="wizh3">' + t + '</h3><p class="sub">' + p + "</p>" + (act ? '<div class="wizbtns"><button type="button" class="btn' + (act === "plans" ? " ghost" : "") + '" data-h="' + act + '"' + (wh.busy ? " disabled" : "") + ">" + (wh.busy ? busy : lab) + "</button></div>" : "") + "</div>"; };
+    if (testWs()) return box("Fake bank data (Testing budget)", "Made-up transactions from the last 4 months, so you can try this without a real bank.", "bank", "Use fake bank data", "Reading…");
+    if (wh.bank === "checking") return box("Your bank", "Checking for a linked bank…");
+    if (wh.bank === "none") return box("Your bank", "Link your bank and Monerem reads about your last 90 days. It’s read-only: it can never move your money. Nothing is added to your budget unless you say so.", "link", "Link my bank", "One moment…");
+    if (wh.bank === "plan") return box("Your bank", "Reading your bank for you comes with Monerem + Bank Linking ($14/month). On your plan, use a file from your bank below. It works the same way.", "plans", "See bank linking", "One moment…");
+    return box("Your linked bank", "Uses what your bank already sent Monerem (about the last 90 days).", "bank", "Use my linked bank", "Reading…");
+  }
   function histSrcHtml() {
-    var f = hist.files;
+    var f = wh.files;
     return '<div class="wizsteps">From your history</div><h2>Build it from your spending</h2>' +
       '<p class="sub" style="margin-top:6px">Monerem adds up what came in and what you spent in each category over your last few months, then suggests a plan. You choose what stays. Nothing changes until you tap <b>Build my budget</b> at the end.</p>' +
-      '<div class="wizsum hsrc"><h3 class="wizh3">' + (testWs() ? "Fake bank data (Testing budget)" : "Your linked bank") + '</h3><p class="sub">' + (testWs() ? "Made-up transactions from the last 4 months, so you can try this without a real bank." : "Uses what your bank already sent Monerem (about the last 90 days). Free: nothing new is asked of your bank.") + "</p>" +
-      '<div class="wizbtns"><button type="button" class="btn" data-h="bank"' + (hist.busy ? " disabled" : "") + ">" + (hist.busy ? "Reading…" : testWs() ? "Use fake bank data" : "Use my linked bank") + "</button></div></div>" +
-      '<div class="wizsum hsrc"><h3 class="wizh3">A file from your bank</h3><p class="sub">On your bank’s website, download your transactions as a <b>CSV</b>, <b>OFX</b> or <b>QFX</b> file. Choose at least the last 4 months so 3 whole months are in it. Add one file for each account, like checking and each credit card.</p>' +
+      hBankBox() +
+      '<div class="wizsum hsrc"><h3 class="wizh3">A file from your bank</h3><p class="sub">On your bank’s website, download your transactions as a <b>CSV</b>, <b>OFX</b> or <b>QFX</b> file. Choose at least the last 4 months so 3 whole months are in it. Add one file for each account, like checking and each credit card. Your files are read on this device and never uploaded.</p>' +
       (f.length ? '<ul class="hfiles">' + f.map(function (x, i) { return '<li><span class="hfn">' + esc(x.name) + " <small>" + x.tx.length + ' transactions</small></span><select data-hf="' + i + '" aria-label="What kind of account is ' + esc(x.name) + '"><option value="bank"' + (x.card ? "" : " selected") + '>Bank account</option><option value="card"' + (x.card ? " selected" : "") + '>Credit card</option></select><button type="button" class="hx" data-hx="' + i + '" aria-label="Remove ' + esc(x.name) + '">×</button></li>'; }).join("") + "</ul>" : "") +
       '<input type="file" id="hFile" accept=".csv,.ofx,.qfx,.qbo,.txt,text/csv" multiple hidden><div class="wizbtns"><button type="button" class="btn ghost" data-h="pick">' + (f.length ? "Add another file" : "Choose files") + "</button>" +
       (f.length ? '<button type="button" class="btn" data-h="files">Read ' + (f.length === 1 ? "my file" : "my " + f.length + " files") + "</button>" : "") + "</div></div>" +
-      (hist.msg ? '<p class="hmsg" role="status">' + hist.msg + "</p>" : "") +
+      (wh.msg ? '<p class="hmsg" role="status">' + wh.msg + "</p>" : "") +
       '<div class="wizbtns"><button type="button" class="btn ghost" data-h="back0">Back</button></div>';
   }
   function histReviewHtml() {
     var R = hCrunch(), M = R.months, lab = hMonthsLabel(M), picked = 0;
-    var spent = R.rows.reduce(function (s, r) { if (!hist.off[r.name] && !(r.name === XFER_CAT && hist.off[r.name] !== false)) { s += r.avg; picked++; } return s; }, 0);
+    var spent = R.rows.reduce(function (s, r) { if (!wh.off[r.name] && !(r.name === XFER_CAT && wh.off[r.name] !== false)) { s += r.avg; picked++; } return s; }, 0);
     var h = '<div class="wizsteps">From your history</div><h2>Here’s what your money did</h2>' +
-      '<p class="sub" style="margin-top:6px">Based on <b>' + lab + "</b>: " + (M.length === 1 ? "the whole month" : "the whole months") + " " + (hist.src === "bank" ? "your bank sent" : "in your files") + ". Each suggestion is the monthly average, to the cent.</p>";
+      '<p class="sub" style="margin-top:6px">Based on <b>' + lab + "</b>: " + (M.length === 1 ? "the whole month" : "the whole months") + " " + (wh.src === "bank" ? "your bank sent" : "in your files") + ". Each suggestion is the monthly average, to the cent.</p>";
     h += '<h3 class="wizh3">What came in <small>' + m$(R.incAvg) + ' a month on average</small></h3><p class="sub">All money coming in counts as income. Leave out anything that was only moved from your own account.</p><ul class="hcats">' +
       R.isrc.map(function (x) {
-        return '<li><label><input type="checkbox" data-hi="' + esc(x.key) + '"' + (hist.ioff[x.key] ? "" : " checked") + '><span class="hfn">' + esc(x.name) +
+        return '<li><label><input type="checkbox" data-hi="' + esc(x.key) + '"' + (wh.ioff[x.key] ? "" : " checked") + '><span class="hfn">' + esc(x.name) +
           (M.length > 1 ? " <small>" + M.map(function (k, i) { return hMonthName(k) + " " + m$(x.m[i]); }).join(" · ") + "</small>" : "") + "</span><b>" + m$(x.avg) + "</b></label></li>";
       }).join("") + "</ul>";
     if (R.unk.length) {
@@ -11471,7 +11508,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       h += '<h3 class="wizh3">Which category? <small>' + R.unk.length + (R.unk.length === 1 ? " store" : " stores") + " Monerem doesn’t know yet</small></h3>" +
         '<p class="sub">Pick one and Monerem remembers it next time. Anything left unpicked isn’t in your plan.</p><ul class="hunk">' +
         R.unk.slice(0, 40).map(function (u) {
-          var cur = hist.pick[u.key] || "";
+          var cur = wh.pick[u.key] || "";
           return '<li><span class="hfn">' + esc(u.name) + " <small>" + m$(Math.round(u.tot / M.length)) + "/month · " + u.n + (u.n === 1 ? " charge" : " charges") + '</small></span><select data-hu="' + esc(u.key) + '" aria-label="Category for ' + esc(u.name) + '"><option value="">Pick a category…</option><option value="-"' + (cur === "-" ? " selected" : "") + ">Don’t count this</option>" +
             opts.map(function (o) { return '<option value="' + esc(o) + '"' + (cur === o ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select></li>";
         }).join("") + "</ul>" + (R.unk.length > 40 ? '<p class="sub">Plus ' + (R.unk.length - 40) + " smaller ones.</p>" : "") +
@@ -11479,7 +11516,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }
     h += '<h3 class="wizh3">Your spending by category <small>tap to include or leave out</small></h3><ul class="hcats">' +
       R.rows.map(function (r) {
-        var on = r.name === XFER_CAT ? hist.off[r.name] === false : !hist.off[r.name];
+        var on = r.name === XFER_CAT ? wh.off[r.name] === false : !wh.off[r.name];
         return '<li><label><input type="checkbox" data-hc="' + esc(r.name) + '"' + (on ? " checked" : "") + '><span class="hfn">' + esc(r.name) +
           (M.length > 1 ? " <small>" + M.map(function (k, i) { return hMonthName(k) + " " + m$(r.m[i]); }).join(" · ") + "</small>" : "") +
           (r.name === XFER_CAT ? " <small>Money moved out (Zelle and the like). Leave it out if it went to your own savings.</small>" : "") + "</span><b>" + m$(r.avg) + "</b></label></li>";
@@ -11493,22 +11530,24 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function hUse() {
     var R = hCrunch(), names = [];
-    R.rows.forEach(function (r) { var on = r.name === XFER_CAT ? hist.off[r.name] === false : !hist.off[r.name]; if (on && names.length < WIZ_EXPENSE_MAX) names.push(r); });
+    R.rows.forEach(function (r) { var on = r.name === XFER_CAT ? wh.off[r.name] === false : !wh.off[r.name]; if (on && names.length < WIZ_EXPENSE_MAX) names.push(r); });
     wiz.expense = names.map(function (r) { return r.name; }); wiz.amt = {};
     names.forEach(function (r) { wiz.amt[r.name] = r.avg / 100; });
     if (R.incAvg > 0) { wiz.freq = "monthly"; wiz.per = R.incAvg / 100; wiz.has2 = false; wiz.per2 = ""; }
-    if (wiz.v2) { var srcs = R.isrc.filter(function (x) { return !hist.ioff[x.key] && x.avg > 0; }).slice(0, WIZ_INCOME_MAX); if (srcs.length) wiz.inc = srcs.map(function (x) { return { name: x.name, freq: "monthly", per: x.avg / 100 }; }); }
+    if (wiz.v2) { var srcs = R.isrc.filter(function (x) { return !wh.ioff[x.key] && x.avg > 0; }).slice(0, WIZ_INCOME_MAX); if (srcs.length) wiz.inc = srcs.map(function (x) { return { name: x.name, freq: "monthly", per: x.avg / 100 }; }); }
     wiz.fromHist = hMonthsLabel(R.months);
     // learn the stores the member sorted, so bank transactions from them land in the same category later
-    var learned = 0; Object.keys(hist.pick).forEach(function (k) { var p = hist.pick[k]; if (p && p !== "-") { rcRules[nk(k)] = p; learned++; } });
+    var learned = 0; Object.keys(wh.pick).forEach(function (k) { var p = wh.pick[k]; if (p && p !== "-") { rcRules[nk(k)] = p; learned++; } });
     if (learned) rcSave();
     wiz.step = 1; drawWizard(); window.scrollTo(0, 0);
   }
   $("wizard").addEventListener("click", function (e) {
-    var b = e.target.closest ? e.target.closest("[data-h],[data-hx]") : null; if (!b || !hist) return;
+    var b = e.target.closest ? e.target.closest("[data-h],[data-hx]") : null; if (!b || !wh) return;
     var a = b.getAttribute("data-h"), x = b.getAttribute("data-hx");
-    if (x !== null) { hist.files.splice(+x, 1); hist.msg = ""; drawWizard(); return; }
-    if (a === "pick") { var fi = $("hFile"); if (fi) { fi.value = ""; fi.click(); } }
+    if (x !== null) { wh.files.splice(+x, 1); wh.msg = ""; drawWizard(); return; }
+    if (a === "link") hLink();
+    else if (a === "plans") goTool("bank");
+    else if (a === "pick") { var fi = $("hFile"); if (fi) { fi.value = ""; fi.click(); } }
     else if (a === "bank") hFromBank();
     else if (a === "files") hFromFiles();
     else if (a === "back0") { wiz.step = 0; drawWizard(); }
@@ -11516,13 +11555,13 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     else if (a === "use") hUse();
   });
   $("wizard").addEventListener("change", function (e) {
-    var t = e.target; if (!hist) return;
+    var t = e.target; if (!wh) return;
     if (t.id === "hFile") { hFileAdd(t.files); return; }
-    if (t.hasAttribute("data-hf")) { hist.files[+t.getAttribute("data-hf")].card = t.value === "card"; return; }
+    if (t.hasAttribute("data-hf")) { wh.files[+t.getAttribute("data-hf")].card = t.value === "card"; return; }
     var y = window.scrollY;
-    if (t.hasAttribute("data-hu")) { var k = t.getAttribute("data-hu"); if (t.value) hist.pick[k] = t.value; else delete hist.pick[k]; drawWizard(); window.scrollTo(0, y); return; }
-    if (t.hasAttribute("data-hi")) { hist.ioff[t.getAttribute("data-hi")] = !t.checked; drawWizard(); window.scrollTo(0, y); return; }
-    if (t.hasAttribute("data-hc")) { var c = t.getAttribute("data-hc"); hist.off[c] = !t.checked; drawWizard(); window.scrollTo(0, y); }
+    if (t.hasAttribute("data-hu")) { var k = t.getAttribute("data-hu"); if (t.value) wh.pick[k] = t.value; else delete wh.pick[k]; drawWizard(); window.scrollTo(0, y); return; }
+    if (t.hasAttribute("data-hi")) { wh.ioff[t.getAttribute("data-hi")] = !t.checked; drawWizard(); window.scrollTo(0, y); return; }
+    if (t.hasAttribute("data-hc")) { var c = t.getAttribute("data-hc"); wh.off[c] = !t.checked; drawWizard(); window.scrollTo(0, y); }
   });
   function goHome() { tool = TOOLS[0]; navPush("home"); makeTabs(); openTool(); }
 
@@ -11834,19 +11873,43 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var incNames = standard ? wiz.income.slice() : C.income.map(function (x) { return x.n; });
     var incAmt = {}; if (!standard) C.income.forEach(function (x) { incAmt[x.n] = x.v; });
     var monthlyPay = !standard && (wiz.v2 ? wizIncList().filter(function (s) { return s.per > 0; }).every(function (s) { return s.freq === "monthly"; }) : wiz.freq === "monthly");
-    setup = { done: true, income: incNames, expense: C.names.slice() };
+    var was = setup; setup = { done: true, income: incNames, expense: C.names.slice() };
     if (!standard) setup.pay = wiz.v2 ? { sources: wizIncList().filter(function (s) { return s.per > 0; }).map(function (s) { return { name: s.name, freq: s.freq, per: s.per }; }), target: wiz.target }
       : { freq: wiz.freq, per: +wiz.per || 0, per2: wiz.has2 ? +wiz.per2 || 0 : 0, target: wiz.target };
-    var now = new Date(), mm = pad(now.getMonth() + 1), jobs = [doSave("setup", { __setup: setup })];
+    var now = new Date(), mm = pad(now.getMonth() + 1), jobs = [], had = { income: [], expense: [], calc: {} };
     var split2 = function (v) { if (monthlyPay) return [v, 0]; var a = Math.round(v / 2 * 100) / 100; return [a, Math.round((v - a) * 100) / 100]; };
+    $("wizard").innerHTML = '<h2>Building your budget…</h2>';
+    /* What was really spent or received this month (logged, or from the bank before setup) is never lost: it stays with its
+       category, and a category that already has real money in it keeps its row even if it wasn't picked. */
+    fetch("monthly-budget.layout.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (L) {
+      return loadSaved(L.id + ":" + now.getFullYear() + "-" + mm).then(function (d) {
+        if (!d) return; var m = d.__meta || {}, ent = activeEntries(L, { labels: m.labels || {}, custom: m.custom || [], removed: m.removed || [] });
+        ["income", "expense"].forEach(function (g) { ent[g].forEach(function (e) {
+          var v = e.addrs.map(function (a) { return typeof d["a:" + a] === "number" ? d["a:" + a] : 0; }); if (!v.some(function (x) { return x; })) return;
+          had[g].push({ n: e.name, v: v }); if (!hasName(setup[g], e.name)) setup[g].push(e.name);
+        }); });
+        // rows Monerem works out (like Tithe) hold real money too: only what was actually given
+        var seen = {}; ["income", "expense"].forEach(function (g) { ent[g].forEach(function (e) { e.addrs.forEach(function (a) { seen["a:" + a] = 1; }); }); });
+        L.rows.forEach(function (row) {
+          if (row.type !== "data" || !row.toggle) return;
+          Object.keys(d).forEach(function (k) {
+            if (k.indexOf("a:") !== 0 || seen[k] || typeof d[k] !== "number" || !d[k] || +k.replace(/^a:[A-Z]+/, "") !== row.row) return;
+            had.calc[k] = d[k]; if (!hasName(setup.expense, row.label)) setup.expense.push(row.label);
+          });
+        });
+      });
+    }).then(function () {
+    jobs.push(doSave("setup", { __setup: setup }));
     ["yearly-projection", "monthly-budget"].forEach(function (id) {
       jobs.push(fetch(id + ".layout.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (L) {
         var r = metaFromSetup(L, setup), doc = { __meta: r.meta };
         Object.keys(r.toggles).forEach(function (a) { doc[a] = r.toggles[a]; });
+        if (L.months) Object.keys(had.calc).forEach(function (k) { doc[k] = had.calc[k]; });
         // fill in the amounts from the answers
         var ent = activeEntries(L, { labels: r.meta.labels, custom: r.meta.custom, removed: r.meta.removed });
         ["income", "expense"].forEach(function (g) {
           ent[g].forEach(function (e) {
+            if (L.months) had[g].forEach(function (x) { if (nk(x.n) === nk(e.name)) x.v.forEach(function (y, i) { if (y && e.addrs.length) { var k = "a:" + e.addrs[Math.min(i, e.addrs.length - 1)]; doc[k] = Math.round(((doc[k] || 0) + y) * 100) / 100; } }); });
             var v = g === "income" ? incAmt[e.name] : C.amt[e.name]; if (!(v > 0) || !e.addrs.length) return;
             if (L.months) { var s2 = split2(v); doc[e.addrs[0]] = s2[0]; if (e.addrs[1]) doc[e.addrs[1]] = s2[1]; }
             else e.addrs.forEach(function (a) { doc[a] = v; });          // Annual: the same amount every month
@@ -11855,12 +11918,12 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         return doSave(L.months ? L.id + ":" + now.getFullYear() + "-" + mm : L.id, doc);
       }));
     });
-    $("wizard").innerHTML = '<h2>Building your budget…</h2>';
-    Promise.all(jobs).then(function () {
+    return Promise.all(jobs);
+    }).then(function () {
       clearHandoff();
       if (!standard) { var n = wizNumbers(); setTimeout(function () { toast("<b>Your budget is ready.</b><br>" + money.format(n.inc) + " coming in, " + money.format(n.bills + n.every) + " planned for bills and spending, " + money.format(n.save) + " to savings" + (n.left > 0.5 ? ", " + money.format(n.left) + " left to plan." : "."), "logged"); }, 600); }
       tool = TOOLS.filter(function (t) { return t.id === "monthly-budget"; })[0]; navPush("monthly-budget"); makeTabs(); openTool();
-    });
+    }).catch(function () { setup = was; wiz.step = standard ? 0 : 4; drawWizard(); toast("<b>Your budget didn’t save.</b><br>Check your connection and tap <b>Build my budget</b> again."); });
   }
 
   /* =====================================================================

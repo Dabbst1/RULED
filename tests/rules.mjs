@@ -54,6 +54,17 @@ test("the app recognizes Stripe's after-checkout link", () => {
   return new RegExp(re[1]).test(back[1]) || "app.html doesn't recognize " + back[1];
 });
 
+/* 2c. Build it from my spending history: kept apart from Undo, months counted right, recorded money never lost */
+console.log("\nBuild it from my spending history");
+{
+  const src = fs.readFileSync(root + "app.html", "utf8");
+  const part = src.slice(src.indexOf("function histOpen()"), src.indexOf("function goHome()"));
+  test("it never touches the Undo list", () => part.length > 5000 && !/(?<![\w."-])hist(?![\w-])/.test(part.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/"[^"\n]*"/g, '""')));
+  test("an account rarely used doesn't cost a month its bank did send", () => /wh\.first\[k\] = start\[bankOf\(k\)\]/.test(part));
+  const b = src.slice(src.indexOf("function buildFromWizard("), src.indexOf("function buildFromWizard(") + 6500);
+  test("money already recorded this month comes along, Tithe included", () => /had\[g\]\.push/.test(b) && /had\.calc\[k\] = d\[k\]/.test(b) && /doc\[k\] = had\.calc\[k\]/.test(b));
+}
+
 /* 3. Pending → posted / canceled is decided only by the bank (the app's own pendAct, run as is) */
 console.log("\nOnly the bank decides");
 const app = fs.readFileSync(root + "app.html", "utf8");
