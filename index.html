@@ -143,6 +143,13 @@ footer a{margin-left:20px}
 .ph{padding-bottom:14px}
 .plans{grid-template-columns:repeat(2,minmax(0,340px))}.plan{padding:24px !important}.plan p{color:var(--muted);line-height:1.5}
 .plan.main{border:2px solid var(--blue) !important}
+.vid{position:relative;max-width:440px;margin:0 auto;border-radius:24px;overflow:hidden;background:#060C1C;border:1px solid var(--line);box-shadow:var(--shadow-lg);aspect-ratio:4/5}
+.vid video{display:block;width:100%;height:100%;object-fit:cover}
+.vid button{position:absolute;inset:0;width:100%;border:0;background:transparent;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;padding-bottom:9%;font:600 15px/1 var(--font);color:#fff}
+.vid button svg{width:72px;height:72px;padding:18px 16px 18px 20px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 8px rgba(75,120,255,.22);transition:transform .15s}
+.vid button:hover svg{transform:scale(1.06)}.vid button:focus-visible{box-shadow:inset 0 0 0 4px #7F9DFF !important;border-radius:24px}
+.vid.on button{display:none}
+#start h2{text-align:center}
 .ben{display:flex;gap:14px;align-items:flex-start}.ben svg{flex:none;width:26px;height:26px;margin-top:1px}.ben b{margin-bottom:4px}
 @media (max-width:860px){.promise,.plans{grid-template-columns:minmax(0,1fr);gap:12px}.promise{margin-top:0}.hero{gap:28px;padding-top:20px}.hero .btn{width:100%;text-align:center}.ph{margin-top:0}}
 </style>
@@ -182,6 +189,16 @@ footer a{margin-left:20px}
     </div>
   </header>
 
+  <section id="start">
+    <h2>See how to start</h2>
+    <div class="vid" id="vid">
+      <video id="startVid" src="how-to-start.mp4?v=1" poster="how-to-start.jpg?v=1" preload="none" playsinline width="1080" height="1350" aria-label="How to start with Monerem, 41 seconds">
+        <track kind="captions" src="how-to-start.vtt?v=1" srclang="en" label="English">
+      </video>
+      <button type="button" id="vidPlay" aria-label="Play the 41-second video: how to start with Monerem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="#fff"/></svg><span>Watch &middot; 41 sec</span></button>
+    </div>
+  </section>
+
   <section>
     <h2>Plan it. Follow it. Get ahead.</h2>
     <div class="promise">
@@ -219,6 +236,14 @@ footer a{margin-left:20px}
 (function () {
   var to = { fc: "50-30-20-calculator.html", pc: "paycheck-calculator.html", calculators: "50-30-20-calculator.html", tour: "inside.html#tour", inside: "inside.html" }[location.hash.slice(1)];
   if (to) { var p = to.split("#"); location.replace(p[0] + location.search + (p[1] ? "#" + p[1] : "")); }
+})();
+</script>
+<script>
+/* How-to-start video: the play button starts it with sound and shows the controls; it returns to the cover at the end. */
+(function () {
+  var box = document.getElementById("vid"), v = document.getElementById("startVid"), b = document.getElementById("vidPlay"); if (!v) return;
+  b.addEventListener("click", function () { box.classList.add("on"); v.controls = true; var p = v.play(); if (p && p.catch) p.catch(function () { box.classList.remove("on"); v.controls = false; }); v.focus(); });
+  v.addEventListener("ended", function () { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); v.controls = false; v.load(); box.classList.remove("on"); });
 })();
 </script>
 <script src="account-nav.js"></script>
