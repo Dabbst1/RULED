@@ -7738,7 +7738,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         var balMoved = acctSig(bankData) !== acctSig(d);
         bankData = d; orphanSweep();
         if (deadAccts(d.accounts).length !== deadWas && tool && tool.type === "home") openTool();   // show (or clear) the "sign in again" warning
-        var sg = sig(d), go = inBankQ(function () { return (sg !== last ? autoImport(d.review, true).catch(function () {}) : Promise.resolve()).then(holdRelease).then(countWaiting).then(keepInSync); }); last = sg;
+        /* Dec 25, 2026 (a pending paycheck never came in): decide "is this new?" NOW, before the job waits its turn. Deciding
+           inside the queued job compared against `last` after it was already set to this same answer, so the background
+           import never ran and new transactions waited until the Bank page was opened. */
+        var sg = sig(d), isNew = sg !== last; last = sg;
+        var go = inBankQ(function () { return (isNew ? autoImport(d.review, true).catch(function () {}) : Promise.resolve()).then(holdRelease).then(countWaiting).then(keepInSync); });
         return go.then(function () {
           if (balMoved && tool && tool.id === "bank" && !$("bankView").hidden) renderBank();
           if (d.refreshing && ++tries < 10) setTimeout(function () { pull("sync"); }, 6000);   // the bank is still sending; check again shortly

@@ -110,6 +110,16 @@ expect("tithe counted automatically", (m) => { m.spend.push(line("k1", 50, "2026
 test("a hand-logged line stands for its bank transaction (not 'missing')", () => { const m = base(); m.spend.push(line("hand1", 33.68, "2026-12-08", { src: "hand" })); m.tx.push(tx("hb", -3368, "posted", "2026-12-07")); return !rulesOf(m).includes("missing") || "flagged a hand-logged charge as missing"; });
 expect("Dec 18 rule: a pending paycheck held back from Actual", (m) => { m.spend.push(line("pay", 635.63, "2026-12-18", { dir: "in", kind: "none", cat: "", pend: true })); m.tx.push(tx("pay", 63563, "pending", "2026-12-18")); }, "pending");
 expect("Dec 18 rule: a pending charge waiting to post before it counts", (m) => { m.spend.push(line("p2", 12, "2026-12-18", { kind: "skip", cat: "", why: "waiting until it posts", pend: true })); m.tx.push(tx("p2", -1200, "pending", "2026-12-18")); }, "pending");
+expect("Dec 24: a pending paycheck the background check never brought in", (m) => { m.tx.push(tx("pay3", 120000, "pending", "2026-12-16")); }, "missing");
+await (async (name) => { try { const r = await (async () => {
+  const runs = [], c = vm.createContext({ session: {}, CFG: {}, quietBusy: false, noBank: false, quietAt: 0, bankData: null, bankQ: Promise.resolve(), tool: null, Date, JSON, Promise, setTimeout,
+    bankCall: () => Promise.resolve({ accounts: [{ id: "a" }], review: [{ id: "pay", status: "pending", amount: 1200 }], settled: [] }),
+    autoImport: (list) => { runs.push(list.length); return Promise.resolve(); }, deadAccts: () => [], orphanSweep: () => {}, renderBank: () => {}, $: () => ({ hidden: true }), openTool: () => {} });
+  ["guessUndo", "holdUndo", "fixBadIncome", "depositRescue", "xferRescue", "unZelle", "rentRescue", "countWaiting", "keepInSync", "holdRelease"].forEach((f) => { c[f] = () => new Promise((r) => setTimeout(r, 5)); });
+  vm.runInContext(grab("inBankQ") + "\n" + grab("quietBankImport"), c);
+  c.quietBankImport(true); await new Promise((r) => setTimeout(r, 200));
+  return runs.length === 1 || "the new transactions were never imported (autoImport ran " + runs.length + " times)";
+})(); if (r === true) ok(name); else bad(name, String(r)); } catch (e) { bad(name, e.message); } })("Dec 24: opening the app brings new transactions in (the background check never skips them)");
 test("pending in and out, both counted: passes", () => { const m = base(); m.spend.push(line("pay", 635.63, "2026-12-18", { dir: "in", kind: "in", cat: "Paycheck", pend: true })); m.tx.push(tx("pay", 63563, "pending", "2026-12-18")); return !rulesOf(m).length || rulesOf(m).join(","); });
 expect("linked card: a payment onto the card counted as income", (m) => { m.accounts.push({ id: "card1", status: "active", category: "credit" }); m.spend.push(line("cp", 300, "2026-12-14", { acct: "card1", dir: "in", kind: "in", cat: "Paycheck" })); m.tx.push(tx("cp", 30000, "posted", "2026-12-14", { account_id: "card1" })); }, "card");
 expect("linked card: a card purchase counted in Actual (counted again when paid)", (m) => { m.accounts.push({ id: "card1", status: "active", category: "credit" }); m.spend.push(line("cb", 54.1, "2026-12-14", { acct: "card1", cat: "Groceries" })); m.tx.push(tx("cb", -5410, "posted", "2026-12-14", { account_id: "card1" })); }, "card");
