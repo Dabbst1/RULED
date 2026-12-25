@@ -325,6 +325,7 @@ footer a{margin-left:20px}
 
   // take these numbers into the app, so setup starts already filled in
   document.getElementById('startCta').addEventListener('click', function(){
+    if (window.MoneremStep) window.MoneremStep('calculator');   // so the back office can count sign-ups from this button
     var inc = num($('income')); if (!(inc > 0)) return;
     var F = { 52: 'weekly', 26: 'biweekly', 24: 'semimonthly', 12: 'monthly' }, f = F[freq] || 'monthly', per = F[freq] ? inc : inc * freq / 12;
     try { localStorage.setItem('monerem-start', JSON.stringify({ src: '503020', per: Math.round(per * 100) / 100, freq: f, save: Math.round(inc * freq / 12 * 0.2 * 100) / 100, at: Date.now() })); } catch (e) {}

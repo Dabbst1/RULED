@@ -25,6 +25,11 @@
   if (!saved && (tag.s || ref)) { saved = { s: tag.s || ref, m: tag.m || (tag.s ? null : "referral"), c: tag.c, t: Date.now() }; set("mon_src", JSON.stringify(saved)); }
   window.MoneremSource = function () { try { var x = JSON.parse(get("mon_src") || "null"); return x && Date.now() - (x.t || 0) <= SRC_DAYS * 864e5 ? x : null; } catch (e) { return null; } };
 
+  // last step before a sign-up, kept 30 days next to the first source: the calculator's button or the link in the emailed plan
+  window.MoneremStep = function (s) { set("mon_last", JSON.stringify({ s: s, t: Date.now() })); };
+  if (tag.m === "email" && tag.c === "my-plan") window.MoneremStep("plan-email");
+  window.MoneremLast = function () { try { var x = JSON.parse(get("mon_last") || "null"); return x && Date.now() - (x.t || 0) <= SRC_DAYS * 864e5 ? x.s : null; } catch (e) { return null; } };
+
   if (get("mon_noTrack") === "1" || navigator.doNotTrack === "1" || window.doNotTrack === "1") return;
   if (!/^(monerem\.com|www\.monerem\.com|dabbst1\.github\.io)$/.test(location.hostname)) return;   // never count local testing
 
