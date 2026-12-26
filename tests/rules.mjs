@@ -236,6 +236,30 @@ console.log("\nWeekly updates");
   await at("past updates that couldn't be read are never saved over", async () => { const { c, st } = mk(old, { fail: true }); await c.autoWeekly(); return !st.saves.length || "saved " + JSON.stringify(st.saves); });
 }
 
+/* 7. Best time to pay: paydays learned from deposits, every bill on a payday before it's due, never on money that isn't there */
+console.log("\nBest time to pay");
+{
+  const c = vm.createContext({}); vm.runInContext(["ppDay", "ppIso", "ppR", "ppLearn", "ppPlan"].map(grab).join("\n"), c);
+  const L = (ds, a) => ds.map((d, i) => ({ d, a: Array.isArray(a) ? a[i] : a })), days = (r) => r && r.pays.map((p) => p.d).join();
+  const plan = (o) => c.ppPlan(Object.assign({ today: "2026-12-26", to: "2027-01-30", everyday: () => 0 }, o)), it = (k, due, a) => ({ k, due, a });
+  const wk = ["2027-01-01", "2027-01-08", "2027-01-15"].map((d) => ({ d, a: 600 }));
+  test("weekly pay is learned, at the smallest of the last 3", () => { const r = c.ppLearn(L(["2026-12-04", "2026-12-11", "2026-12-18", "2026-12-24"], [700, 640, 612.5, 630]), "2026-12-26", "2027-01-10"); return days(r) === "2027-01-01,2027-01-08" && r.pays[0].a === 612.5 || JSON.stringify(r); });
+  test("every-2-weeks pay is learned", () => days(c.ppLearn(L(["2026-11-20", "2026-12-04", "2026-12-18"], 900), "2026-12-26", "2027-01-20")) === "2027-01-01,2027-01-15");
+  test("1st and 15th pay is learned", () => { const r = c.ppLearn(L(["2026-11-01", "2026-11-15", "2026-12-01", "2026-12-15"], 900), "2026-12-26", "2027-01-20"); return days(r) === "2027-01-01,2027-01-15" || JSON.stringify(r); });
+  test("once-a-month pay is learned", () => { const r = c.ppLearn(L(["2026-10-31", "2026-11-30", "2026-12-31"], 900), "2027-01-05", "2027-02-10"); return days(r) === "2027-01-31" || JSON.stringify(r); });
+  test("uneven or stopped pay is never guessed", () => c.ppLearn(L(["2026-12-01", "2026-12-04", "2026-12-20"], 50), "2026-12-26", "2027-01-20") === null && c.ppLearn(L(["2026-10-02", "2026-10-09", "2026-10-16"], 50), "2026-12-26", "2027-01-20") === null);
+  test("a late paycheck isn't counted as money you have", () => { const r = c.ppLearn(L(["2026-12-04", "2026-12-11", "2026-12-18"], 600), "2026-12-26", "2026-12-31"); return r.pays[0].d === "2026-12-27" && r.pays[0].late || JSON.stringify(r); });
+  test("a bill is paid from the last payday at least a day before it's due", () => { const r = plan({ cash: 500, pays: wk, items: [it("a", "2027-01-08", 100), it("b", "2027-01-12", 100), it("c", "2026-12-27", 50)] }); return r.on.a.d === "2027-01-01" && r.on.b.d === "2027-01-08" && r.on.c.today && !r.short || JSON.stringify(r.on); });
+  test("a crowded paycheck hands a bill to the one before, only if the money is there", () => {
+    const items = [it("rent", "2027-01-12", 550), it("ins", "2027-01-13", 120)], a = plan({ cash: 200, pays: wk, items }), b = plan({ cash: 0, pays: [{ d: "2027-01-01", a: 50 }, wk[1]], items });
+    return a.on.ins.d === "2027-01-01" && a.on.ins.why === "early" && a.on.rent.d === "2027-01-08" && !a.short && b.on.ins.d === "2027-01-08" && b.short === 20 || JSON.stringify([a.on, b]);
+  });
+  test("money for everything else is kept back, and the totals hold to the cent", () => { const r = plan({ cash: 300.1, pays: wk, items: [it("a", "2026-12-28", 100.35)], everyday: () => 10 }); return r.groups[0].keep === 60 && r.groups[0].left === 139.75 || JSON.stringify(r.groups[0]); });
+  test("short on bills vs. short only on everyday spending are told apart", () => { const x = [it("a", "2026-12-28", 100)]; const a = plan({ cash: 120, pays: wk, items: x, everyday: () => 10 }), b = plan({ cash: 80, pays: wk, items: x }); return a.billsFit && a.canSpend === 20 && a.short === 40 && !b.billsFit && b.short === 20 || JSON.stringify([a, b]); });
+  test("short, with a bill due on payday itself: it's paid that day, never called a shortfall", () => { const r = plan({ cash: 100, pays: wk, items: [it("a", "2027-01-01", 300), it("b", "2026-12-28", 80)] }); return r.on.a.d === "2027-01-01" && r.on.a.why === "sameday" && r.on.b.today && !r.short || JSON.stringify(r); });
+  test("it only looks ahead: nothing in it writes to the budget or the spending record", () => { const p = app.slice(app.indexOf("function ppDay("), app.indexOf("function renderBills()")); return !/doSave\(|spendPut|rcApply|spendSave/.test(p); });
+}
+
 console.log("\n" + passes + " passed, " + fails + " failed");
 if (fails) { console.log("\nNot going live: fix what failed above."); process.exit(1); }
 console.log("All rules hold. OK to go live.");

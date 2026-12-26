@@ -299,6 +299,9 @@ h1{font-size:clamp(28px,4vw,38px);margin:14px 0 6px}
 .bplan li.pedit{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:8px;align-items:center;padding:5px 0;color:inherit}.bplan input{height:40px;min-width:0;padding:0 10px;font:inherit;border:1px solid var(--line);border-radius:10px;background:inherit;color:inherit}.bplan input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(43,87,214,.18)}.bplan .btn{height:40px;margin:0;padding:0 14px}.bplan .pchk{margin:8px 0;font-weight:600}.bplan .pchk.ok{color:#1E7B46}:root[data-theme="dark"] .bplan .pchk.ok{color:#5BD08A}.bplan .pchk.bad{color:var(--bad)}.bplan .pbtn{display:flex;flex-wrap:wrap;gap:8px}.bsplit .linkbtn.sm{margin:0 0 0 6px;font-size:13px}
 @media (max-width:520px){.bplan li.pedit{grid-template-columns:1.25fr 1fr auto;gap:6px}.bplan li.pedit span{grid-column:1/-1;margin-top:4px}.bplan li.pedit input{padding:0 8px}.bplan li.pedit .btn{padding:0 12px}}
 .bsplit{flex:1 1 100%;margin-top:4px;font-size:14px}.bsplit .bsh{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:600}.bsplit .bbar{height:8px;border-radius:99px;background:rgba(120,140,180,.22);margin:6px 0 8px;overflow:hidden}.bsplit .bbar i{display:block;height:100%;border-radius:99px;background:var(--blue)}.bsplit ul{list-style:none;margin:0;padding:0}.bsplit li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;color:var(--muted)}.bsplit li.ok{color:inherit}.bsplit small{display:block;margin-top:6px;color:var(--muted)}
+.paybest{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:9px 12px;border-radius:12px;background:rgba(43,87,214,.08);font-size:14px;color:var(--ink)}.paybest small{flex:1 1 100%;font-size:13px;color:var(--muted)}
+.ppg{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:10px;font-size:14px}.pph,.ppl,.ppg li{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.pph b{font-size:16px}.pph span,.ppl,.ppn,.ppg li small{color:var(--muted)}.ppl b{color:var(--ink)}.ppl b.cmpbad{color:var(--bad)}.ppg ul{list-style:none;margin:8px 0;padding:0}.ppg li{padding:6px 0;border-top:1px solid var(--line)}.ppg li small{display:block;font-size:13px}.ppg p{margin:4px 0 0}.ppg b{white-space:nowrap}
+.ppmore summary{margin-top:12px;font-weight:600;color:var(--blue);cursor:pointer}.ppf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.ppf>div{flex:1 1 180px}.ppf span{display:block;font-size:13px;color:var(--muted)}
 .bill{border-left:4px solid var(--blue)}.bill.soon{border-left-color:#E0A100}.bill.late{border-left-color:var(--bad)}
 .btn{border-radius:10px;border:0;background:linear-gradient(135deg,#1D4ED8,#3B6FF0);box-shadow:0 4px 12px rgba(29,78,216,.28);transition:transform .12s,box-shadow .12s,filter .12s}
 .btn:hover{background:linear-gradient(135deg,#1A45C2,#3463E0);transform:translateY(-1px);box-shadow:0 8px 18px rgba(29,78,216,.34)}
@@ -2260,6 +2263,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       <div><button class="btn" type="submit" id="bSave">Add bill</button> <button type="button" class="btn ghost" id="bCancel">Cancel</button></div>
     </form>
     <div id="billList"></div>
+    <div class="panel" id="payPlan" hidden></div>
     <div class="panel" id="calPanel" hidden></div>
   </section>
 </main>
@@ -4199,6 +4203,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function billHit(b, desc, cat, fee) {
     if (/\bfees?\b/i.test(desc) !== !!fee) return false;   // fees (like Livable's $30 set-up fee) are tracked on their own, never as the bill
     if (cat && nk(cat) === nk(b.name)) return true;
+    if (b.payee && payeeKey(desc) === b.payee) return true;   // added from "Regular payments": the same company, however the bank writes it
     if (billIsRent(b)) return typeof RENT_PAY !== "undefined" && RENT_PAY.test(desc);
     var n = String(b.name || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").trim();
     return n.length >= 4 && desc.toLowerCase().indexOf(n) >= 0;
@@ -5063,8 +5068,238 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   if (CFG.devMode) window.__rc = { parse: rcParse, date: rcDate };
   if (CFG.devMode) window.__bp = function (t, s) { return bankPlace(t, s); };
 
-  function renderBills() { var r = renderBills0.apply(this, arguments); drawCalPanel(); if (!splitReady) splitRun().then(function () { if (!$("billsView").hidden) renderBills0(); }); return r; }
+  /* ---------- Best time to pay (Dec 26, 2026): income, bills and due dates put together ----------
+     Paydays are learned from the deposits on record (same payer, evenly spaced); with too few to go by, the plan's pay on
+     the 1st and 16th stands in, and the page says so. Each unpaid bill gets the best payday to pay it: the last one that
+     lands at least a day before it's due. When one paycheck has more bills than it can hold, a bill moves up to the
+     paycheck before it, but only if that money really is there. Nothing here is ever written to the budget or Actual. */
+  function ppDay(s) { var p = String(s).split("-"); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5); }
+  function ppIso(n) { return new Date(n * 864e5).toISOString().slice(0, 10); }
+  function ppR(x) { return Math.round(x * 100) / 100; }
+  // one payer's deposits [{d, a}] → its coming paydays up to `to` (both "YYYY-MM-DD"), or null when there's no steady pattern
+  function ppLearn(list, today, to) {
+    var by = {}; list.forEach(function (x) { if (x.a > 0) by[x.d] = ppR((by[x.d] || 0) + x.a); });
+    var D = Object.keys(by).sort().slice(-5); if (D.length < 3) return null;
+    var N = D.map(ppDay), gaps = N.slice(1).map(function (n, i) { return n - N[i]; }), all = function (a, b) { return gaps.every(function (g) { return g >= a && g <= b; }); };
+    var dow = {}, top = 0; N.forEach(function (n) { var w = ((n % 7) + 7) % 7; dow[w] = (dow[w] || 0) + 1; if (!dow[top] || dow[w] >= dow[top]) top = w; });
+    var steady = dow[top] >= N.length - 1, kind = all(5, 9) ? "week" : all(12, 16) && steady ? "2weeks" : all(12, 18) ? "twice" : all(26, 35) ? "month" : null;
+    var last = N[N.length - 1], t = ppDay(today), end = ppDay(to); if (!kind) return null;
+    if (t - last > { week: 12, "2weeks": 21, twice: 23, month: 42 }[kind]) return null;   // that pay has stopped
+    var amt = Math.min.apply(null, D.slice(-3).map(function (d) { return by[d]; })), out = [], n, k;   // the smallest of the last 3: never counts on more than has been coming in
+    if (kind === "week" || kind === "2weeks") {
+      var st = kind === "week" ? 7 : 14, off = ((top - last) % 7 + 7) % 7; if (off > 3) off -= 7;
+      for (n = last + (steady ? off : 0) + st; n <= end; n += st) out.push(n);
+    } else {
+      var doms = []; D.slice(kind === "twice" ? -2 : -1).forEach(function (d) { doms.push(+d.slice(8)); });
+      var y = +today.slice(0, 4), m = +today.slice(5, 7) - 2;
+      for (k = 0; k < 5; k++) doms.forEach(function (dm) { var dd = new Date(Date.UTC(y, m + k + 1, 0)).getUTCDate(), q = Math.round(Date.UTC(y, m + k, Math.min(dm, dd)) / 864e5); if (q > last + 6 && q <= end) out.push(q); });
+      out.sort(function (a, b) { return a - b; });
+    }
+    out = out.filter(function (x) { return x > t - 5; }).map(function (x) { return { d: ppIso(Math.max(x, t + 1)), a: amt, late: x < t }; });   // expected but not in yet: counted from tomorrow, never as money you have
+    return { kind: kind, pays: out };
+  }
+  /* today, cash (in hand now), pays [{d, a}], items [{k, due, a}] and everyday(day) = what to keep for everything else that day.
+     Gives each item its pay day (`on`) and, per payday, what's left. short = the most the bills go past the money, 0 if they fit. */
+  function ppPlan(o) {
+    var t = ppDay(o.today), end = ppDay(o.to), M = [{ n: t, inc: ppR(o.cash), items: [] }], byD = {};
+    o.pays.forEach(function (p) { var n = ppDay(p.d); if (n > t && n <= end) { byD[n] = byD[n] || { n: n, inc: 0, items: [] }; byD[n].inc = ppR(byD[n].inc + p.a); } });
+    Object.keys(byD).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) { M.push(byD[n]); });
+    M.forEach(function (m, i) { var to = i + 1 < M.length ? M[i + 1].n : end + 1, e = 0; for (var d = m.n; d < to; d++) e += o.everyday(ppIso(d)); m.keep = ppR(e); m.to = to; });
+    o.items.slice().sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : b.a - a.a; }).forEach(function (x) {
+      var due = ppDay(x.due), at = 0; M.forEach(function (m, i) { if (m.n <= due - 1) at = i; });
+      M[at].items.push({ k: x.k, due: due, a: x.a, src: x, why: at === 0 && due <= t + 1 ? "now" : "fit" });
+    });
+    var sum = function (m) { return ppR(m.items.reduce(function (s, x) { return s + x.a; }, 0)); };
+    var tally = function () { var c = 0; M.forEach(function (m) { m.bills = sum(m); c = ppR(c + m.inc - m.bills - m.keep); m.left = c; }); };
+    tally();
+    for (var i = M.length - 1; i > 0; i--) {   // a paycheck with more bills than it can hold: pay one from the check before
+      for (var g = 0; g < 20; g++) {
+        var need = ppR(M[i].bills + M[i].keep - M[i].inc); if (need < 0.005) break;
+        var ok = M[i].items.filter(function (x) { return x.a > 0 && x.a <= M[i - 1].left && x.due - M[i - 1].n <= 16; }); if (!ok.length) break;
+        var cover = ok.filter(function (x) { return x.a >= need; }).sort(function (a, b) { return a.a - b.a; })[0] || ok.sort(function (a, b) { return b.a - a.a; })[0];
+        M[i].items.splice(M[i].items.indexOf(cover), 1); cover.why = "early"; cover.from = M[i].n; M[i - 1].items.push(cover); tally();
+      }
+    }
+    for (i = 0; i < M.length - 1; i++) {   // short, and a bill is due on the next payday itself: pay it that day, from that paycheck
+      for (g = 0; g < 20 && M[i].left < -0.005; g++) {
+        var sd = M[i].items.filter(function (x) { return x.a > 0 && x.due === M[i + 1].n; }); if (!sd.length) break;
+        var mv = sd.filter(function (x) { return x.a >= -M[i].left; }).sort(function (a, b) { return a.a - b.a; })[0] || sd.sort(function (a, b) { return b.a - a.a; })[0];
+        M[i].items.splice(M[i].items.indexOf(mv), 1); mv.why = "sameday"; M[i + 1].items.push(mv); tally();
+      }
+    }
+    var R = { on: {}, groups: [], short: 0 };
+    M.forEach(function (m, i) {
+      if (m.left < -0.005 && !R.short) {   // the first time the money doesn't reach
+        R.short = ppR(-m.left); R.shortAt = i;
+        var c = 0; for (var q = 0; q <= i; q++) c += M[q].inc - M[q].bills;
+        R.shortBy = m.to <= end ? ppIso(m.to) : null; R.billsFit = c >= -0.005; R.canSpend = Math.max(0, ppR(c)); R.shortTo = ppIso(Math.min(m.to, end + 1) - 1);
+      }
+      m.items.forEach(function (x) { R.on[x.k] = { d: ppIso(m.n), today: i === 0, before: x.due - m.n, why: x.why, from: x.from ? ppIso(x.from) : null }; });
+      R.groups.push({ d: ppIso(m.n), today: i === 0, inc: m.inc, bills: m.bills, keep: m.keep, left: m.left, items: m.items.map(function (x) { return x.src; }) });
+    });
+    return R;
+  }
+  // every unpaid bill payment from now through `to`, using what the record shows is already paid
+  function ppItems(to) {
+    var out = [], today = todayD(), end = parseD(to), noAmt = 0;
+    bills.forEach(function (b) {
+      if (!(b.amount > 0)) { if (nextDue(b)) noAmt++; return; }
+      var pays = billPays(b), paid = b.paidThrough ? parseD(b.paidThrough) : null, cur = iso(today).slice(0, 7), n, d, first = true;
+      var add = function (dd, a, part) { if (a > 0.004 && parseD(dd) <= end) { out.push({ k: b.id + "|" + dd + "|" + part, id: b.id, name: b.name, due: dd, a: ppR(a), part: part, first: first }); first = false; } };
+      if ((b.split || 1) > 1 && b.freq === "monthly") {
+        var fees = billPays(b, true);
+        for (n = 0; n < 1200; n++) {
+          d = occ(b, n); if (iso(d).slice(0, 7) < cur) continue; if (d > new Date(end.getFullYear(), end.getMonth() + 1, 0)) break; if (paid && d <= paid) continue;
+          var ym = iso(d).slice(0, 7), mm = billMonth(b, ym, pays, fees); if (mm.full) continue;
+          planSlots(b, ym, mm, d).forEach(function (x, i) { var no = mm.list.length + i + 1; add(x.d || iso(d), x.a + (no === 1 && b.fee > 0 && !mm.fees.length ? b.fee : 0), no); });
+        }
+        return;
+      }
+      var nx = nextDue(b); if (!nx) return;
+      for (n = 0; n < (b.freq === "once" ? 1 : 1200); n++) {
+        d = occ(b, n); if (d < nx) continue; if (d > end) break;
+        var a = b.amount, near = function (x, y) { return pays.some(function (p) { var g = (parseD(p.d) - d) / 864e5; return g >= -x && g <= y && p.a >= b.amount * 0.5; }); };
+        if (b.freq === "monthly") {
+          var y2 = iso(d).slice(0, 7), m2 = billMonth(b, y2, pays); if (m2.full) continue; a = m2.left;
+          var pm = iso(new Date(d.getFullYear(), d.getMonth() - 1, 1)).slice(0, 7), early = pays.filter(function (p) { return p.mon === pm; });
+          if (early.length > 1 && early.some(function (p) { var g = (d - parseD(p.d)) / 864e5; return g >= 0 && g <= 10 && p.a >= a - 0.005; })) continue;   // paid a few days ahead, at the end of last month
+        } else if (b.freq === "weekly" ? near(3, 3) : b.freq === "biweekly" ? near(6, 6) : near(30, 30)) continue;
+        add(iso(d), a, 0);
+      }
+    });
+    return { items: out, noAmt: noAmt };
+  }
+  var ppCtx = null, ppNow = null;   // ppCtx: this month's budget + what carried over
+  function ppIncome(today, to) {   // paydays learned from the deposits on record, payer by payer
+    var G = {}, key = function (s) { return String(s || "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim().slice(0, 22); }, cut = ppIso(ppDay(today) - 130), pays = [], kinds = {};
+    spend.forEach(function (e) { if (e.kind !== "in" || !(e.a > 0) || !e.d || e.d < cut || e.d > today || goneByBank(e) || isUns(e.cat) || /refund|reversal|transfer/i.test(String(e.raw || "") + " " + e.cat)) return; var k = key(e.raw || e.s) || nk(e.cat); (G[k] = G[k] || []).push({ d: e.d, a: +e.a }); });
+    (txhLoaded ? txh : []).forEach(function (t) {   // older bank history fills in the payers above
+      if (!(t.a > 0) || t.d < cut || t.d > today) return; var L = G[key(t.s)]; if (!L) return;
+      if (!L.some(function (x) { return Math.abs(ppDay(x.d) - ppDay(t.d)) <= 3; })) L.push({ d: t.d, a: t.a });
+    });
+    Object.keys(G).forEach(function (k) { var r = ppLearn(G[k], today, to); if (r) { kinds[r.kind] = 1; pays = pays.concat(r.pays); } });
+    return { pays: pays, kinds: Object.keys(kinds) };
+  }
+  function ppCompute() {
+    if (!ppCtx || !bills.length) return null;
+    var t = todayD(), today = iso(t), e = new Date(t); e.setDate(e.getDate() + 35); var to = iso(e), doc = ppCtx.doc, Lm = ppCtx.Lm;
+    var I = ppItems(to), MA = monthActuals(Lm, doc), logged = MA.inc > 0.5 || ppCtx.carry > 0.004; addCarry(MA, ppCtx.carry);
+    var dm = doc.__meta || {}, st = { labels: dm.labels || {}, custom: dm.custom || [], removed: dm.removed || [] }, ent = activeEntries(Lm, st), hid = (dm.hidden || []).map(Number);
+    var shown = function (x) { return hid.indexOf(x.row) < 0; }, col = function (i) { return ppR(ent.income.filter(shown).reduce(function (s, x) { var v = doc[x.addrs[Math.min(i, x.addrs.length - 1)]]; return s + (x.addrs.length > i && typeof v === "number" ? v : 0); }, 0)); };
+    var inc = ppIncome(today, to), fromPlan = false, half = t.getDate() <= 15 ? 0 : 1;
+    if (!inc.pays.length) {   // not enough deposits to learn from yet: the plan's pay, on the days Monerem plans it
+      fromPlan = true;
+      [0, 1, 2].forEach(function (k) { [[1, 0], [16, 1]].forEach(function (x) { var d = iso(new Date(t.getFullYear(), t.getMonth() + k, x[0])), a = payPref === "full" ? (x[1] ? 0 : ppR(col(0) + col(1))) : col(x[1]); if (d > today && d <= to && a > 0) inc.pays.push({ d: d, a: a }); }); });
+    }
+    if (!inc.pays.length && !logged && !(MA.planInc > 0)) return { none: true, noAmt: I.noAmt };
+    var cash = logged ? MA.net : ppR((payPref === "full" ? col(0) + col(1) : col(half)) - MA.exp);
+    // everything in the budget that isn't on the Bills list (groceries, gas, debt payments...) keeps its money, spread over the days
+    var thisM = 0, nextM = 0, dLeft = dim(t.getFullYear(), t.getMonth()) - t.getDate() + 1, moEnd = iso(new Date(t.getFullYear(), t.getMonth() + 1, 0));
+    var catOf = {}; bills.forEach(function (b) {
+      var c = ent.expense.filter(function (x) { return nk(x.name) === nk(b.name); })[0];
+      if (!c) { var hit = spend.filter(function (s) { return s.kind === "ex" && s.cat && billHit(b, String(s.raw || s.s || ""), "", false); }).pop(); if (hit) c = ent.expense.filter(function (x) { return nk(x.name) === nk(hit.cat); })[0]; }
+      if (!c) { var dt = detailOf(b.name), same = ent.expense.filter(function (x) { return SECTION_OF[dt] === "bills" && detailOf(x.name) === dt; }); if (same.length === 1) c = same[0]; }
+      if (c) catOf[b.id] = c.row;
+    });
+    ent.expense.filter(shown).forEach(function (x) {
+      if (detailOf(x.name) === "savings" || isUns(x.name)) return;
+      var p = catSum(doc, x, ""), a = catSum(doc, x, "a:") + earlyFor(monthKeyOf(t), x.name), listed = 0, mo = 0;
+      I.items.forEach(function (i) { if (catOf[i.id] === x.row && i.due <= moEnd) listed += i.a; });
+      bills.forEach(function (b) { if (catOf[b.id] === x.row) mo += (+b.amount || 0) * ({ weekly: 52 / 12, biweekly: 26 / 12, yearly: 1 / 12, once: 0 }[b.freq] || (b.freq === "monthly" ? 1 : 0)); });
+      thisM += Math.max(0, p - a - listed); nextM += Math.max(0, p - mo);
+    });
+    var day = function (d) { return d <= moEnd ? thisM / dLeft : nextM / dim(+d.slice(0, 4), +d.slice(5, 7) - 1); };
+    var P = ppPlan({ today: today, to: to, cash: cash, pays: inc.pays, items: I.items, everyday: day });
+    P.fromPlan = fromPlan; P.est = !logged; P.kinds = inc.kinds; P.items = I.items; P.noAmt = I.noAmt; P.late = inc.pays.some(function (x) { return x.late; }); P.n = I.items.length;
+    return P;
+  }
+  function ppFmt(d) { return dateFmt.format(parseD(d)); }
+  function ppBest(b) {   // the line on a bill's own card
+    if (!ppNow || !ppNow.on) return "";
+    var x = ppNow.items.filter(function (i) { return i.id === b.id; })[0], r = x && ppNow.on[x.k]; if (!r) return "";
+    var dd = r.before, bef = dd > 1 ? dd + " days before it’s due" : dd === 1 ? "the day before it’s due" : dd === 0 ? "it’s due today" : "it’s past due";
+    var why = r.today ? (r.why === "early" ? "the money is here now, and it takes a load off your " + ppFmt(r.from) + " paycheck" : dd <= 1 ? bef : "it’s due before your next paycheck has time to land")
+      : r.why === "sameday" ? "it’s due the day that paycheck lands, so pay it as soon as the money is in"
+      : r.why === "early" ? "from that paycheck, because " + ppFmt(r.from) + "’s has too many bills on it" : "from that day’s paycheck, " + bef;
+    return '<div class="paybest"><span>Best time to pay' + (x.part ? " payment " + x.part : "") + "</span><b>" + (r.today ? "Today" : ppFmt(r.d)) + "</b><small>" + why.charAt(0).toUpperCase() + why.slice(1) + ".</small></div>";
+  }
+  function ppShortTxt(P) {   // calm and specific: what's short, and what fixes it
+    var g = P.groups[P.shortAt], when = P.shortBy ? "before your " + ppFmt(P.shortBy) + " paycheck" : "by " + ppFmt(P.shortTo);
+    if (P.billsFit) return { h: "Your bills fit if everyday spending stays small", t: "Every bill " + when + " is covered. Keep everything else to " + money.format(P.canSpend) + " through " + ppFmt(P.shortTo) + " (your plan has " + money.format(P.short) + " more than that)." };
+    var over = ppR(P.short - P.groups.slice(0, P.shortAt + 1).reduce(function (s, x) { return s + x.keep; }, 0)), rank = function (x) { return /rent|mortgage|housing/i.test(x.name) ? 0 : /electric|power|water|gas|energy|util|insur|car|auto/i.test(x.name) ? 1 : 2; };
+    var L = g.items.slice().sort(function (a, b) { return rank(b) - rank(a) || a.a - b.a; }), can = P.shortBy ? L.filter(function (x) { return rank(x) > 0 && x.a >= over; })[0] : null;
+    return { h: "Bills " + when + " are " + money.format(over) + " more than you’ll have", t: "You’re seeing it early, while there’s time to move things. " + (can ? "Ask " + can.name + " (" + money.format(can.a) + ") to move its due date to after " + ppFmt(P.shortBy) + ". That one change makes the bills fit; everyday spending would still be tight." : "Cover housing and utilities first, then ask the others whether a later due date or a smaller payment is possible.") };
+  }
+  function ppHtml(P) {
+    var h = "<h2>Best time to pay</h2>";
+    if (P.none) return h + '<p class="sub">Add your pay in Monthly budget and Monerem will match each bill to the best paycheck to pay it from.</p><button type="button" class="linkbtn" data-ppgo="monthly-budget">Open Monthly budget</button>';
+    if (!P.n) return h + '<p class="sub" style="margin:0">Nothing left to pay in the next 5 weeks.' + (P.noAmt ? " Bills with no amount aren’t counted." : "") + "</p>";
+    var K = { week: "every week", "2weeks": "every 2 weeks", twice: "twice a month", month: "once a month" };
+    h += '<p class="sub">Your bills matched to your paychecks for the next 5 weeks. ' + (P.fromPlan ? "Paydays come from your plan (the 1st and 16th) until Monerem has seen 3 regular deposits." : "Paydays learned from your deposits (" + P.kinds.map(function (k) { return K[k]; }).join(" and ") + "), using the smallest of the last 3 so it never counts on extra.") + "</p>";
+    if (P.short) { var s = ppShortTxt(P); h += '<div class="wknote"><span aria-hidden="true">⚠</span><div><b>' + esc(s.h) + "</b>" + esc(s.t) + "</div></div>"; }
+    else h += '<div class="wknote win"><span aria-hidden="true">✓</span><div><b>Every bill is covered</b>Pay them on these days and you stay ahead the whole way through.</div></div>';
+    var row = function (g) {
+      return '<div class="ppg"><div class="pph"><b>' + (g.today ? "Pay today" : ppFmt(g.d)) + "</b><span>" + (g.today ? money.format(g.inc) + (P.est ? " planned pay" : " in hand") : "+ " + money.format(g.inc) + " expected") + "</span></div>" +
+        (g.items.length ? "<ul>" + g.items.map(function (x) { return "<li><span>" + esc(x.name) + (x.part ? " · payment " + x.part : "") + "<small>Due " + ppFmt(x.due) + "</small></span><b>" + money.format(x.a) + "</b></li>"; }).join("") + "</ul>" : '<p class="ppn">No bills to pay ' + (g.today ? "yet" : "from this one") + ".</p>") +
+        '<p class="ppl"><span>Kept for everything else in your plan</span><b>' + money.format(g.keep) + '</b></p><p class="ppl"><span>Left ' + (g.left < 0 ? "short" : "over") + "</span><b" + (g.left < 0 ? ' class="cmpbad"' : "") + ">" + money.format(Math.abs(g.left)) + "</b></p></div>";
+    };
+    h += P.groups.slice(0, 3).map(row).join("");
+    if (P.groups.length > 3) h += '<details class="ppmore"><summary>Later paychecks</summary>' + P.groups.slice(3).map(row).join("") + "</details>";
+    return h + '<p class="sub fine" style="margin:10px 0 0">A look ahead, not a record: nothing here counts in Actual. “Left over” carries to the next paycheck and is before savings.' + (P.late ? " A paycheck that was expected hasn’t come in yet." : "") + (P.noAmt ? " Bills with no amount aren’t counted." : "") + "</p>";
+  }
+  /* Bills Monerem has seen leave on a schedule that aren't on the list yet. Only ever offered: nothing is added until you tap Add. */
+  function ppFound() {
+    var no = []; try { no = JSON.parse(localStorage.getItem("monerem-ppno") || "[]"); } catch (e) {}
+    var G = {}, today = iso(todayD());
+    spend.forEach(function (e) {
+      if (e.kind !== "ex" || !(e.a > 0) || !e.d || goneByBank(e) || !e.raw || dpIsDebtCat(e.cat) || SECTION_OF[detailOf(e.cat)] !== "bills" && !/insurance|phone|internet/i.test(e.cat)) return;
+      if (bills.some(function (b) { return billHit(b, String(e.raw), e.cat, false) || billHit(b, String(e.raw), e.cat, true); })) return;
+      var k = payeeKey(e.raw); if (k && no.indexOf(k) < 0) (G[k] = G[k] || []).push(e);
+    });
+    return Object.keys(G).map(function (k) {
+      var L = G[k].sort(function (a, b) { return a.d < b.d ? -1 : 1; }), M = {}; L.forEach(function (e) { M[e.d.slice(0, 7)] = (M[e.d.slice(0, 7)] || 0) + 1; });
+      if (Object.keys(M).length < 2 || Object.keys(M).some(function (m) { return M[m] > 1; })) return null;
+      var a = L[L.length - 2], z = L[L.length - 1], g = ppDay(z.d) - ppDay(a.d); if (g < 26 || g > 35 || ppDay(today) - ppDay(z.d) > 40) return null;
+      var q = parseD(z.d), nx = new Date(q.getFullYear(), q.getMonth() + 1, Math.min(q.getDate(), dim(q.getFullYear(), q.getMonth() + 1)));
+      return { k: k, name: String(z.s || z.cat).slice(0, 40), a: z.a, d: iso(nx) };
+    }).filter(Boolean).slice(0, 5);
+  }
+  function ppFoundHtml(F) {
+    return F.length ? '<h3 class="wizh3" style="margin-top:16px">Regular payments not on your Bills list</h3><p class="sub">They’ve left your account about a month apart. Add one and Monerem plans for it too.</p>' + F.map(function (f) {
+      return '<div class="ppf"><div><b>' + esc(f.name) + "</b><span>" + money.format(f.a) + " last time · next around " + ppFmt(f.d) + '</span></div><button type="button" class="linkbtn" data-ppadd="' + esc(f.k) + '">Add</button><button type="button" class="linkbtn" data-ppno="' + esc(f.k) + '">Not a bill</button></div>';
+    }).join("") : "";
+  }
+  function ppDraw() {
+    var el = $("payPlan"), P = ppNow, F = []; try { F = ppFound(); } catch (e) {}
+    el.hidden = !P && !F.length; if (el.hidden) { el.innerHTML = ""; return; }
+    var open = el.querySelector(".ppmore"), was = open && open.open;
+    el.innerHTML = (P ? ppHtml(P) : "") + ppFoundHtml(F); if (was && (open = el.querySelector(".ppmore"))) open.open = true;
+  }
+  function ppCalc() { try { ppNow = ppCompute(); } catch (e) { ppNow = null; } return ppNow; }
+  function ppRefresh() {
+    var n = new Date(), carry = 0;
+    return Promise.all([splitRun(), loadGrowth(), loadPlaced()].map(function (p) { return Promise.resolve(p).catch(function () {}); }))
+      .then(function () { return carryFor(n.getFullYear(), n.getMonth()).then(function (c) { carry = c.amt; }).catch(function () {}); })
+      .then(function () { return monthDoc(n.getFullYear(), n.getMonth()); })
+      .then(function (s) { ppCtx = s ? { Lm: s.Lm, doc: s.doc, carry: carry } : null; if (!$("billsView").hidden && !inlineEdit && !inlinePlan && !inlineMon) renderBills0(); })
+      .catch(function () {});
+  }
+  $("payPlan").addEventListener("click", function (e) {
+    var t = e.target, k, go = t.getAttribute("data-ppgo");
+    if (go) { goTool(go); return; }
+    if ((k = t.getAttribute("data-ppadd"))) {
+      var f = ppFound().filter(function (x) { return x.k === k; })[0]; if (!f || bills.length >= 100) return;
+      bills.push({ id: newId(), name: f.name, amount: f.a, date: f.d, freq: "monthly", remind: 3, split: 1, payFreq: null, parts: null, fee: 0, paidThrough: null, payee: k });
+      saveBills(); renderBills(); toast("<b>" + esc(f.name) + "</b> added to Bills.");
+    } else if ((k = t.getAttribute("data-ppno"))) {
+      try { var no = JSON.parse(localStorage.getItem("monerem-ppno") || "[]"); no.push(k); localStorage.setItem("monerem-ppno", JSON.stringify(no.slice(-200))); } catch (x) {}
+      ppDraw();
+    }
+  });
+
+  function renderBills() { var r = renderBills0.apply(this, arguments); drawCalPanel(); ppRefresh(); return r; }
   function renderBills0() {
+    ppCalc();
     var items = bills.map(function (b) { return { b: b, d: nextDue(b) }; });
     var active = items.filter(function (x) { return x.d; }).sort(function (x, y) { return x.d - y.d; });
     var done = items.filter(function (x) { return !x.d; });
@@ -5113,11 +5348,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       return '<div class="' + cls + '"><div class="bn"><strong>' + esc(b.name) + "</strong><span>" + (b.amount ? money.format(b.amount) : "No amount") + ((b.split || 1) > 1 ? " a month · " + b.split + " payments" + (b.payFreq ? ", " + REPEAT_TXT[b.payFreq].toLowerCase() : "") : " · " + rep) + "</span></div>" +
         '<div class="bd">' + (isDone ? "Paid" : dueText(n) + "<span>" + dateFmt.format(x.d) + "</span>") + "</div>" +
         '<div class="ba">' + (isDone ? "" : '<button class="go" data-paid="' + b.id + '">Paid</button>') +
-        '<button data-edit="' + b.id + '">Edit</button><button data-del="' + b.id + '">Delete</button></div>' + sp + "</div>";
+        '<button data-edit="' + b.id + '">Edit</button><button data-del="' + b.id + '">Delete</button></div>' + (isDone ? "" : ppBest(b)) + sp + "</div>";
     }
     var html = active.map(function (x) { return card(x, false); }).join("") + done.map(function (x) { return card(x, true); }).join("");
     $("billList").innerHTML = html || '<p class="sub">No bills yet. Add your first one above.</p>';
-    renderBanner();
+    ppDraw(); renderBanner();
   }
   $("billForm").addEventListener("submit", function (e) {
     e.preventDefault();
@@ -13512,9 +13747,12 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     Object.keys(bankHeld).filter(function (id) { return (bankHeld[id] || []).length; }).forEach(function (id) {
       L.push(nyItem("warn", esc(heldSummary(id).name.trim()) + " is linked", "Choose whether to add its transactions to your budget.", '<button type="button" class="linkbtn" data-gotool="bank">Review</button>'));
     });
+    ppCtx = homeRef && homeDoc && !isBlank(homeDoc) ? { Lm: homeRef, doc: homeDoc, carry: carryKnownFor(new Date().getFullYear(), new Date().getMonth()) } : null;
+    var PP = navOk("bills") ? ppCalc() : null, ppOn = function (b) { var x = PP && PP.on && PP.items.filter(function (i) { return i.id === b.id; })[0], r = x && PP.on[x.k]; return r ? " · Best paid " + (r.today ? "today" : ppFmt(r.d)) : ""; };
+    if (PP && PP.short && PP.shortAt < 3) { var ps = ppShortTxt(PP); L.push(nyItem("warn", esc(ps.h), esc(ps.t), '<button type="button" class="linkbtn" data-gotool="bills">See plan</button>')); }
     var soon = dueSoon(), show = soon.length > 4 ? soon.slice(0, 3) : soon;
     show.forEach(function (x) {
-      L.push(nyItem(x.n < 0 ? "bad" : "warn", esc(x.b.name) + (x.b.amount ? " · " + money.format(x.b.amount) : ""), dueText(x.n), '<button type="button" class="linkbtn" data-gotool="bills">Bills</button>'));
+      L.push(nyItem(x.n < 0 ? "bad" : "warn", esc(x.b.name) + (x.b.amount ? " · " + money.format(x.b.amount) : ""), dueText(x.n) + ppOn(x.b), '<button type="button" class="linkbtn" data-gotool="bills">Bills</button>'));
     });
     if (soon.length > show.length) L.push(nyItem("warn", (soon.length - show.length) + " more bills due soon", "", '<button type="button" class="linkbtn" data-gotool="bills">See all</button>'));
     if (debtLoaded && Object.keys(debtState.linkWait || {}).length) L.push(nyItem("warn", "A linked card needs matching", "Tell Monerem which of your debts it is, so it isn’t counted twice.", '<button type="button" class="linkbtn" data-gotool="debt">Match</button>'));
