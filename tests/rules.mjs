@@ -289,6 +289,24 @@ console.log("\nBills marked paid from transactions");
   test("split rent: once a month is paid in full, the next one's first payment counts ahead", () => { const e = ["2026-12-01", "2026-12-08", "2026-12-15", "2026-12-22", "2026-12-29"].map((d, i) => E("" + i, d, 300, "LIVABLE RENT", "Rent")), c = mk([rent({ date: "2026-12-01" })], e, "2026-12-30"); return c.billMonth(c.bills[0], "2026-12").paid === 1200 && c.billMonth(c.bills[0], "2027-01").paid === 300; });
 }
 
+/* Dark mode: a light background marked !important needs a dark version that is also !important, or the box stays light with light text (Dec 28, 2026) */
+console.log("\nDark mode");
+const stuckLight = (html) => {
+  const css = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  const light = (v) => { const h = (v.match(/#([0-9a-f]{6}|[0-9a-f]{3})\b/i) || [])[1]; if (!h) return /\bwhite\b/.test(v); const f = h.length === 3 ? h.replace(/./g, "$&$&") : h; return [0, 2, 4].every((i) => parseInt(f.slice(i, i + 2), 16) > 200); };
+  const need = new Set(), have = new Set();
+  for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const bg = [...body.matchAll(/(?:^|;)\s*background(?:-color)?\s*:([^;]*)!important/g)].map((m) => m[1]); if (!bg.length) continue;
+    for (const one of sel.split(/,(?![^(]*\))/).map((x) => x.trim().replace(/^html\.lite\[data-theme="dark"\] /, ':root[data-theme="dark"] html.lite '))) {
+      if (/^:root\[data-theme="dark"\] /.test(one)) { if (!bg.some(light)) have.add(one.replace(/^:root\[data-theme="dark"\] /, "")); }
+      else if (!/data-theme|data-look/.test(one) && bg.some(light)) need.add(one);
+    }
+  }
+  return [...need].filter((x) => !have.has(x));
+};
+test("no box can stay light in dark mode", () => { const bad = stuckLight(app); return !bad.length || "no strong enough dark version for: " + bad.join(" | "); });
+test("the dark mode check itself catches a stuck light box", () => stuckLight('<style>td.x{background:#FCF4F4!important}:root[data-theme="dark"] td.x{background:#16213A}</style>').length === 1);
+
 console.log("\n" + passes + " passed, " + fails + " failed");
 if (fails) { console.log("\nNot going live: fix what failed above."); process.exit(1); }
 console.log("All rules hold. OK to go live.");

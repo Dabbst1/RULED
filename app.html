@@ -1109,7 +1109,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 .dupask.unm{background:#F1F5FD;border-color:var(--line);color:var(--muted)}
 /* ==== DARK MODE: automatic safety net ==== */
 :root[data-theme="dark"] td.calc{background:#16213A}
-:root[data-theme="dark"] td.pend{background:#16213A}
+:root[data-theme="dark"] td.pend{background:repeating-linear-gradient(135deg,rgba(255,138,154,.10) 0 6px,transparent 6px 12px) #2A1620!important;color:#FFB3BD}
 :root[data-theme="dark"] input.in:focus{background:#121B2E}
 :root[data-theme="dark"] .tab{background:#121B2E}
 :root[data-theme="dark"] .picker select{background:#121B2E}
@@ -1153,7 +1153,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 :root[data-theme="dark"] #wizard .wizlist,:root[data-theme="dark"] #pickList{background:#16213A}
 :root[data-theme="dark"] .bar{background:#16213A}
 :root[data-theme="dark"] .kind{background:#1B2A4F}
-:root[data-theme="dark"] tr.dragging td{background:#1C2B4A}
+:root[data-theme="dark"] tr.dragging td{background:#1C2B4A!important}
 :root[data-theme="dark"] td.lab .mv button:hover{background:#1B2A4F}
 :root[data-theme="dark"] .seg{background:#121B2E}
 :root[data-theme="dark"] .seg button{color:#C3D0EA}
@@ -1305,7 +1305,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 :root[data-theme="dark"] .dupask.unm{background:#16213A}
 @media (prefers-color-scheme:dark){
 :root:not([data-theme="light"]) td.calc{background:#16213A}
-:root:not([data-theme="light"]) td.pend{background:#16213A}
+:root:not([data-theme="light"]) td.pend{background:repeating-linear-gradient(135deg,rgba(255,138,154,.10) 0 6px,transparent 6px 12px) #2A1620!important;color:#FFB3BD}
 :root:not([data-theme="light"]) input.in:focus{background:#121B2E}
 :root:not([data-theme="light"]) .tab{background:#121B2E}
 :root:not([data-theme="light"]) .picker select{background:#121B2E}
@@ -1350,7 +1350,7 @@ tr.woff .budwarn{background:#EDE9FE;color:#6D28D9}
 :root:not([data-theme="light"]) #wizard .wizlist,:root:not([data-theme="light"]) #pickList{background:#16213A}
 :root:not([data-theme="light"]) .bar{background:#16213A}
 :root:not([data-theme="light"]) .kind{background:#1B2A4F}
-:root:not([data-theme="light"]) tr.dragging td{background:#1C2B4A}
+:root:not([data-theme="light"]) tr.dragging td{background:#1C2B4A!important}
 :root:not([data-theme="light"]) td.lab .mv button:hover{background:#1B2A4F}
 :root:not([data-theme="light"]) .seg{background:#121B2E}
 :root:not([data-theme="light"]) .seg button{color:#C3D0EA}
@@ -1939,6 +1939,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
 :root[data-theme="dark"] :is(#forecastView,#monForecast) .fcm.short{border-color:#7F2A2A}
 :root[data-theme="dark"] :is(#forecastView,#monForecast) .sm{background:#16213A;border-color:#2B3A5A;color:#93B4FF}
 :root[data-theme="dark"] :is(#forecastView,#monForecast) .chart .tip{background:#121B2E;border-color:#2B3A5A;color:var(--ink)}
+/* Dark mode: answers on "Can I afford this?" keep dark text on their light pill; light-blue buttons get dark text */
+:root[data-theme="dark"] .safe .safeans b.yes{color:#14532d!important}:root[data-theme="dark"] .safe .safeans b.tight{color:#78350f!important}:root[data-theme="dark"] .safe .safeans b.no{color:#7f1d1d!important}
+:root[data-theme="dark"] #calendarView .calday.today .dn,:root[data-theme="dark"] #calendarView .crow .acts button.pri,:root[data-theme="dark"] .subseg button.on,:root[data-theme="dark"] .wkpill.new{color:#0B1220!important}
 </style>
 <!-- rules gate check -->
 </head>
