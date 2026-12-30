@@ -7692,18 +7692,38 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var curKey = monthKeyOf(new Date());
     var P = spend.filter(function (e) { return e.src === "bank" && e.pend && !e.held && e.dir === "out" && (e.kind === "ex" || e.kind === "none") && e.key === curKey && byId[e.id] && byId[e.id].status === "pending"; });
     P.sort(function (a, b) { var x = byId[a.id].added || "", y = byId[b.id].added || ""; return x < y ? -1 : x > y ? 1 : 0; });
+    /* Dec 29, 2026 (Tolls $40 short, bank check off): the bank canceled four $10 E-Pass charges and charged them again. The
+       four re-charges were taken for re-authorizations of a DIFFERENT $10 E-Pass charge still pending, and all four were
+       merged into it, so $40 the bank still has left Actual. A new charge with the store and amount of one the bank
+       canceled (and sent later) is that charge's re-charge: real money, counted on its own line, never merged away.
+       Each canceled charge accounts for one re-charge. Re-charges merged before this fix come back into Actual by themselves. */
+    var nmOf = function (e) { return nk(cleanStore(e.raw || e.s)).slice(0, 6); };
+    var addedOf = function (id) { return Date.parse((byId[id] || {}).added || "") || 0; };
+    var laterThan = function (x, c) { return (x.d || "") > (c.d || "") || (!!addedOf(x.id) && !!addedOf(c.id) && addedOf(x.id) - addedOf(c.id) >= 30 * 60000); };
+    var canceledL = spend.filter(function (c) { return c.src === "bank" && c.kind === "skip" && c.why === "canceled by the bank" && c.dir === "out" && c.key === curKey && !(c.alt || []).some(function (id) { return byId[id] && byId[id].status !== "void"; }); });
+    var usedC = {}, recharge = {}, healed = false;
+    var claim = function (x) { var c = canceledL.filter(function (c) { return !usedC[c.id] && (c.acct || "") === (x.acct || "") && Math.abs(c.a - x.a) <= 0.004 && nmOf(c) === nmOf(x) && laterThan(x, c); })[0]; if (c) usedC[c.id] = 1; return !!c; };
+    var inList = {}; (list || []).forEach(function (t) { if (t && t.id) inList[t.id] = 1; });
+    var Q = P.map(function (e) { return { x: e }; });
+    P.forEach(function (h) {   // copies already merged into a line: only ones the bank is sending now, so they come straight back in
+      (h.alt || []).forEach(function (id) { var t = byId[id]; if (t && t.status === "pending" && inList[id] && typeof t.amount === "number" && !spend.some(function (e) { return e.id === id; })) Q.push({ host: h, x: { id: id, acct: t.account || "", a: Math.abs(t.amount), raw: t.description, s: t.description, d: iso(txDay(t)) } }); });
+    });
+    Q.sort(function (a, b) { return addedOf(a.x.id) - addedOf(b.x.id); }).forEach(function (q) {
+      if (!claim(q.x)) return; recharge[q.x.id] = 1;
+      if (q.host) { q.host.alt = q.host.alt.filter(function (id) { return id !== q.x.id; }); healed = true; }
+    });
     var gone = {}, merges = [];
     P.forEach(function (e, i) {
       if (gone[e.id]) return;
       var nm = nk(cleanStore(e.raw || e.s)).slice(0, 6), ta = byId[e.id];
       P.slice(i + 1).forEach(function (x) {
-        if (gone[x.id] || (x.acct || "") !== (e.acct || "") || Math.abs(x.a - e.a) > 0.004 || nk(cleanStore(x.raw || x.s)).slice(0, 6) !== nm) return;
+        if (gone[x.id] || recharge[x.id] || (x.acct || "") !== (e.acct || "") || Math.abs(x.a - e.a) > 0.004 || nk(cleanStore(x.raw || x.s)).slice(0, 6) !== nm) return;
         var tb = byId[x.id], later = (x.d || "") > (e.d || "") || Date.parse(tb.added || 0) - Date.parse(ta.added || 0) >= 30 * 60000;
         if (!later) return;   // same day, same sync: could be two real purchases, both count
         gone[x.id] = 1; merges.push({ host: e, dup: x });
       });
     });
-    if (!merges.length) return Promise.resolve();
+    if (!merges.length) return healed ? spendSave() : Promise.resolve();
     var mm = /(\d{4})-(\d{2})$/.exec(curKey);
     return rcMonthState(+mm[1], +mm[2] - 1).then(function (st) {
       var changed = false;

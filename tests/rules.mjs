@@ -120,7 +120,41 @@ test("Dec 19: the app keeps a merged re-charge when the first charge is canceled
   const src = fs.readFileSync(root + "app.html", "utf8");
   return (/liveAlt\(e\)\) \{ var la = liveAlt\(e\)/.test(src) && /act\.revive/.test(src) && /!revive\[e\.id\]/.test(src)) || "the re-charge (alt) handling in settlePending is missing";
 });
-expect("pending and posted copies both counted", (m) => { m.spend.push(line("t2p", 47.3, "2026-12-17", { fromPend: "t2" })); m.tx.push(tx("t2p", -4730, "posted", "2026-12-17")); }, "once");
+expect("Dec 29: re-charges of canceled tolls merged into a different pending toll (Tolls $40 short)", (m) => {
+  m.spend.push(line("ar1", 10, "2026-12-01", { kind: "skip", cat: "", why: "canceled by the bank", wasKind: "ex", wasCat: "Tolls", s: "Cfx - E-Pass A/R" }),
+    line("retail", 10, "2026-12-01", { pend: true, cat: "Tolls", s: "Cfx -E-Pass Retail", alt: ["ar1b"] }));
+  m.tx.push(tx("ar1", -1000, "void", "2026-12-01"), tx("retail", -1000, "pending", "2026-12-01"), tx("ar1b", -1000, "pending", "2026-12-03"));
+  m.recon.__hist.push({ m: "2026-12", t: "2026-12-18T03:00:00Z", off: -10 });
+}, "missing");
+await (async (name) => { try { const r = await (async () => {
+  const mkSpend = () => [
+    { id: "ar1", a: 10, d: "2026-12-27", s: "Cfx - E-Pass A/R", raw: "POS DEBIT CFX - E-PASS A/R ORLANDO FL", src: "bank", acct: "c", dir: "out", kind: "skip", cat: "", why: "canceled by the bank", wasKind: "ex", wasCat: "Tolls", key: "monthly-budget:2026-12" },
+    { id: "ar2", a: 10, d: "2026-12-27", s: "Cfx - E-Pass A/R", raw: "POS DEBIT CFX - E-PASS A/R ORLANDO FL", src: "bank", acct: "c", dir: "out", kind: "skip", cat: "", why: "canceled by the bank", wasKind: "ex", wasCat: "Tolls", key: "monthly-budget:2026-12" },
+    { id: "ret", a: 10, d: "2026-12-27", s: "Cfx -E-Pass Retail", raw: "POS DEBIT CFX -E-PASS RETAIL ORLANDO FL", src: "bank", acct: "c", dir: "out", kind: "ex", cat: "Tolls", pend: true, key: "monthly-budget:2026-12" }];
+  const T = (id, desc, date, added, status) => ({ id, account: "c", amount: -10, description: desc, date, status: status || "pending", added });
+  const bank = [T("ar1", "POS DEBIT CFX - E-PASS A/R ORLANDO FL", "2026-12-27T12:00:00Z", "2026-12-28T06:18:00Z", "void"), T("ar2", "POS DEBIT CFX - E-PASS A/R ORLANDO FL", "2026-12-27T12:00:00Z", "2026-12-28T06:18:00Z", "void"),
+    T("ret", "POS DEBIT CFX -E-PASS RETAIL ORLANDO FL", "2026-12-27T12:00:00Z", "2026-12-28T06:18:00Z"),
+    T("n1", "POS DEBIT CFX - E-PASS A/R ORLANDO FL", "2026-12-29T12:00:00Z", "2026-12-29T16:08:00Z"), T("n2", "POS DEBIT CFX - E-PASS A/R ORLANDO FL", "2026-12-29T12:00:00Z", "2026-12-29T16:08:00Z")];
+  const runMerge = async (spend) => {
+    const Tm = Date.parse("2026-12-29T18:00:00"); class D extends Date { constructor(...a) { if (a.length) super(...a); else super(Tm); } static now() { return Tm; } }
+    const c = vm.createContext({ Date: D, Promise, spend, bankData: { settled: bank.slice(0, 3), review: bank.slice(2) }, HOLD: /^\b$/, US_ST: /^(FL|SC)$/, pad: (n) => String(n).padStart(2, "0"),
+      rcMonthState: () => Promise.resolve({ key: "monthly-budget:2026-12", doc: {} }), entryApply: () => true, doSave: () => Promise.resolve(), spendSave: () => Promise.resolve(), refreshOpenMonth: () => {} });
+    vm.runInContext(["nk", "iso", "txDay", "achName", "cleanStore", "monthKeyOf", "reauthMerge"].map(grab).join("\n") + "\nthis.get = function () { return spend; };", c);
+    await c.reauthMerge(bank.slice(2)); return c.get();
+  };
+  // re-charges of canceled charges, already lines of their own: never merged into the other pending charge
+  const s1 = mkSpend().concat(["n1", "n2"].map((id) => ({ id, a: 10, d: "2026-12-29", s: "Cfx - E-Pass A/R", raw: "POS DEBIT CFX - E-PASS A/R ORLANDO FL", src: "bank", acct: "c", dir: "out", kind: "ex", cat: "Tolls", pend: true, key: "monthly-budget:2026-12" })));
+  const a = await runMerge(s1);
+  if (a.filter((e) => e.kind === "ex").length !== 3 || (a.find((e) => e.id === "ret").alt || []).length) return "re-charges were merged away: " + JSON.stringify(a.map((e) => e.id + ":" + (e.alt || [])));
+  // ones merged before the fix come off the other line, so the import adds them back
+  const s2 = mkSpend(); s2[2].alt = ["n1", "n2"]; const b = await runMerge(s2);
+  if ((b.find((e) => e.id === "ret").alt || []).length) return "merged re-charges weren't healed: " + JSON.stringify(b.find((e) => e.id === "ret"));
+  // a real re-authorization (no canceled charge behind it) is still counted once
+  const s3 = [mkSpend()[2], { id: "n1", a: 10, d: "2026-12-29", s: "Cfx -E-Pass Retail", raw: "POS DEBIT CFX -E-PASS RETAIL ORLANDO FL", src: "bank", acct: "c", dir: "out", kind: "ex", cat: "Tolls", pend: true, key: "monthly-budget:2026-12" }];
+  const c3 = await runMerge(s3);
+  return (c3.length === 1 && (c3[0].alt || []).join() === "n1") || "a re-authorization wasn't merged: " + JSON.stringify(c3);
+})(); if (r === true) ok(name); else bad(name, String(r)); } catch (e) { bad(name, e.stack); } })("Dec 29: the app never merges a canceled charge's re-charge into another pending charge, and heals ones it did");
+expect("pending and posted copies both counted",(m) => { m.spend.push(line("t2p", 47.3, "2026-12-17", { fromPend: "t2" })); m.tx.push(tx("t2p", -4730, "posted", "2026-12-17")); }, "once");
 expect("an amount off by cents", (m) => { m.spend[0].a = 25.0 + 0.4; }, "cents");
 expect("tithe counted automatically", (m) => { m.spend.push(line("k1", 50, "2026-12-13", { cat: "Tithe", auto: true, off: false })); m.tx.push(tx("k1", -5000, "posted", "2026-12-13")); }, "tithe");
 test("a hand-logged line stands for its bank transaction (not 'missing')", () => { const m = base(); m.spend.push(line("hand1", 33.68, "2026-12-08", { src: "hand" })); m.tx.push(tx("hb", -3368, "posted", "2026-12-07")); return !rulesOf(m).includes("missing") || "flagged a hand-logged charge as missing"; });
