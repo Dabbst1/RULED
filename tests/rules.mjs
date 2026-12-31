@@ -154,6 +154,27 @@ await (async (name) => { try { const r = await (async () => {
   const c3 = await runMerge(s3);
   return (c3.length === 1 && (c3[0].alt || []).join() === "n1") || "a re-authorization wasn't merged: " + JSON.stringify(c3);
 })(); if (r === true) ok(name); else bad(name, String(r)); } catch (e) { bad(name, e.stack); } })("Dec 29: the app never merges a canceled charge's re-charge into another pending charge, and heals ones it did");
+expect("Dec 31: canceled tolls' re-charges still merged into another toll, bank check off since", (m) => {
+  m.spend.push(line("ar9", 10, "2026-12-14", { kind: "skip", cat: "", why: "canceled by the bank", wasKind: "ex", wasCat: "Tolls", s: "Toll A/R" }),
+    line("ret9", 10, "2026-12-14", { pend: true, cat: "Tolls", s: "Toll Retail", alt: ["ar9b"] }));
+  m.tx.push(tx("ar9", -1000, "void", "2026-12-14"), tx("ret9", -1000, "pending", "2026-12-14"), tx("ar9b", -1000, "pending", "2026-12-16"));
+}, "missing");
+expect("Dec 31: bank check off by a charge that came in after the bank's balance, 6+ hours later", (m) => { m.recon.__hist.push({ m: "2026-12", t: "2026-12-18T06:00:00Z", off: 25.27 }); }, "check");
+await (async (name) => { try { const r = await (async () => {
+  // made-up copy: a re-charge merged into another pending toll in December; the app is opened on Jan 1
+  const spend = [
+    { id: "c1", a: 10, d: "2026-12-27", s: "Toll A/R", raw: "POS DEBIT TOLL A/R ORLANDO FL", src: "bank", acct: "c", dir: "out", kind: "skip", cat: "", why: "canceled by the bank", wasKind: "ex", wasCat: "Tolls", key: "monthly-budget:2026-12" },
+    { id: "h1", a: 10, d: "2026-12-27", s: "Toll Retail", raw: "POS DEBIT TOLL RETAIL ORLANDO FL", src: "bank", acct: "c", dir: "out", kind: "ex", cat: "Tolls", pend: true, key: "monthly-budget:2026-12", alt: ["r1"] }];
+  const T = (id, desc, date, added, status) => ({ id, account: "c", amount: -10, description: desc, date, status: status || "pending", added });
+  const bank = [T("c1", "POS DEBIT TOLL A/R ORLANDO FL", "2026-12-27T12:00:00Z", "2026-12-28T06:18:00Z", "void"), T("h1", "POS DEBIT TOLL RETAIL ORLANDO FL", "2026-12-27T12:00:00Z", "2026-12-28T06:18:00Z"),
+    T("r1", "POS DEBIT TOLL A/R ORLANDO FL", "2026-12-29T12:00:00Z", "2026-12-29T16:08:00Z")];
+  const Tm = new Date(2027, 0, 1, 9).getTime(); class D extends Date { constructor(...a) { if (a.length) super(...a); else super(Tm); } static now() { return Tm; } }
+  const c = vm.createContext({ Date: D, Promise, spend, bankData: { settled: bank.slice(0, 1), review: bank.slice(1) }, HOLD: /^\b$/, US_ST: /^(FL|SC)$/, pad: (n) => String(n).padStart(2, "0"),
+    rcMonthState: () => Promise.resolve({ key: "monthly-budget:2027-01", doc: {} }), entryApply: () => true, doSave: () => Promise.resolve(), spendSave: () => Promise.resolve(), refreshOpenMonth: () => {} });
+  vm.runInContext(["nk", "iso", "txDay", "achName", "cleanStore", "monthKeyOf", "reauthMerge"].map(grab).join("\n") + "\nthis.get = function () { return spend; };", c);
+  await c.reauthMerge(bank.slice(1));
+  return !(c.get().find((e) => e.id === "h1").alt || []).length || "last month's merged re-charge wasn't healed after the month changed";
+})(); if (r === true) ok(name); else bad(name, String(r)); } catch (e) { bad(name, e.stack); } })("Dec 31: a re-charge merged away last month still comes back after the month changes");
 expect("pending and posted copies both counted",(m) => { m.spend.push(line("t2p", 47.3, "2026-12-17", { fromPend: "t2" })); m.tx.push(tx("t2p", -4730, "posted", "2026-12-17")); }, "once");
 expect("an amount off by cents", (m) => { m.spend[0].a = 25.0 + 0.4; }, "cents");
 expect("tithe counted automatically", (m) => { m.spend.push(line("k1", 50, "2026-12-13", { cat: "Tithe", auto: true, off: false })); m.tx.push(tx("k1", -5000, "posted", "2026-12-13")); }, "tithe");

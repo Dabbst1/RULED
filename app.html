@@ -7700,12 +7700,16 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var nmOf = function (e) { return nk(cleanStore(e.raw || e.s)).slice(0, 6); };
     var addedOf = function (id) { return Date.parse((byId[id] || {}).added || "") || 0; };
     var laterThan = function (x, c) { return (x.d || "") > (c.d || "") || (!!addedOf(x.id) && !!addedOf(c.id) && addedOf(x.id) - addedOf(c.id) >= 30 * 60000); };
-    var canceledL = spend.filter(function (c) { return c.src === "bank" && c.kind === "skip" && c.why === "canceled by the bank" && c.dir === "out" && c.key === curKey && !(c.alt || []).some(function (id) { return byId[id] && byId[id].status !== "void"; }); });
+    /* Dec 31, 2026: the heal looks at last month too. It ran only on the current month, so a re-charge merged away in
+       December (Tolls $40 short) would never come back once January started, and December would close short. */
+    var nd = new Date(), prevKey = monthKeyOf(new Date(nd.getFullYear(), nd.getMonth() - 1, 1)), recent = function (k) { return k === curKey || k === prevKey; };
+    var PH = spend.filter(function (e) { return e.src === "bank" && e.pend && !e.held && e.dir === "out" && (e.kind === "ex" || e.kind === "none") && recent(e.key) && byId[e.id] && byId[e.id].status === "pending" && (e.alt || []).length; });
+    var canceledL = spend.filter(function (c) { return c.src === "bank" && c.kind === "skip" && c.why === "canceled by the bank" && c.dir === "out" && recent(c.key) && !(c.alt || []).some(function (id) { return byId[id] && byId[id].status !== "void"; }); });
     var usedC = {}, recharge = {}, healed = false;
     var claim = function (x) { var c = canceledL.filter(function (c) { return !usedC[c.id] && (c.acct || "") === (x.acct || "") && Math.abs(c.a - x.a) <= 0.004 && nmOf(c) === nmOf(x) && laterThan(x, c); })[0]; if (c) usedC[c.id] = 1; return !!c; };
     var inList = {}; (list || []).forEach(function (t) { if (t && t.id) inList[t.id] = 1; });
     var Q = P.map(function (e) { return { x: e }; });
-    P.forEach(function (h) {   // copies already merged into a line: only ones the bank is sending now, so they come straight back in
+    PH.forEach(function (h) {   // copies already merged into a line: only ones the bank is sending now, so they come straight back in
       (h.alt || []).forEach(function (id) { var t = byId[id]; if (t && t.status === "pending" && inList[id] && typeof t.amount === "number" && !spend.some(function (e) { return e.id === id; })) Q.push({ host: h, x: { id: id, acct: t.account || "", a: Math.abs(t.amount), raw: t.description, s: t.description, d: iso(txDay(t)) } }); });
     });
     Q.sort(function (a, b) { return addedOf(a.x.id) - addedOf(b.x.id); }).forEach(function (q) {
