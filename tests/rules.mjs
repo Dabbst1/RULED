@@ -38,12 +38,12 @@ test("sw.js version changes with the site", () => {
   return now !== before || "changed " + site.join(", ") + " but sw.js is still " + now + " (phones would keep the old copy)";
 });
 
-/* 2a. Calendar: phones show real names and amounts (not just dots), and a day opens from its own block */
+/* 2a. Calendar: phones show real amounts (not just dots), and a day opens from its own block */
 console.log("\nCalendar");
-test("phones show names and amounts, and a tapped day opens in place", () => {
+test("phones show exact amounts, and a tapped day opens in place with came in and went out", () => {
   const ap = fs.readFileSync(root + "app.html", "utf8");
   if (/#calendarView \.(cpill|cspend)[^{}]*\{display:none\}|class="cdots"/.test(ap)) return "the calendar hides its details on phones again";
-  return /<dialog id="calPop"/.test(ap) && /if \(k\) \{ calShow\(k, true\); return; \}/.test(ap) || "tapping a day no longer opens it in place";
+  return /<dialog id="calPop"/.test(ap) && /head\("Came in"/.test(ap) && /head\("Went out"/.test(ap) && /if \(k\) \{ calShow\(k, true\); return; \}/.test(ap) || "tapping a day no longer opens it in place";
 });
 
 /* 2b. Refer friends: free months go on the end of what's paid for, and are never added twice */

@@ -637,6 +637,7 @@ button,a,.tab,input,select,label,summary{touch-action:manipulation;-webkit-tap-h
 #calendarView .cpill.cb-paid{color:var(--cal-paid);background:var(--cal-paid-bg);border-color:var(--cal-paid);text-decoration:line-through}
 #calendarView .cpill.cb-late{color:var(--cal-late);background:var(--cal-late-bg);border-color:var(--cal-late)}
 #calendarView .cpill.cb-goal{color:var(--cal-goal);background:var(--cal-goal-bg);border-color:var(--cal-goal)}
+#calendarView .calday .cg{display:none}
 #calendarView .cmore{font:600 11px/1 inherit;color:var(--muted);padding-left:2px}
 #calendarView .cspend{display:flex;flex-direction:column;gap:2px;margin-top:auto;font:600 11px/1.25 inherit;color:var(--muted);min-width:0}
 #calendarView .cline{display:flex;justify-content:space-between;gap:4px;min-width:0}#calendarView .cline .cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}#calendarView .cline .ca{flex:none;color:var(--ink)}
@@ -654,6 +655,10 @@ button,a,.tab,input,select,label,summary{touch-action:manipulation;-webkit-tap-h
 @media (prefers-reduced-motion:reduce){#calPop.grow{animation:none}}
 #calPop h2{margin:0 40px 8px 0;font-size:19px;line-height:1.25}
 #calPop h2 small{display:block;font:600 13px/1.3 inherit;color:var(--muted);margin-top:3px}
+#calendarView #calPop .calsec{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:14px 0 0;padding:0 0 6px;border-bottom:2px solid var(--line);font-size:14px;line-height:1.3;color:var(--muted)}
+#calendarView #calPop .calsec b{font-size:15px;color:var(--ink);white-space:nowrap}
+#calendarView #calPop .calsec b.in{color:var(--cal-in)}
+#calendarView #calPop .calsec + .crow{border-top:0}
 #calPop .dlgx{position:sticky;display:block;top:0;right:auto;left:auto;margin:-6px -8px -30px auto;background:var(--cal-cell);z-index:1}
 #calPop .dlgx:hover{background:var(--cal-out)}
 #calendarView .crow{display:grid;grid-template-columns:12px 1fr auto auto;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line)}
@@ -681,16 +686,17 @@ button,a,.tab,input,select,label,summary{touch-action:manipulation;-webkit-tap-h
   #calendarView .calsum b{font-size:19px}
   #calendarView .calgrid{border-radius:12px}
   #calendarView .calhd{font-size:10.5px;padding:7px 0}
-  /* phones show the same names and amounts as a computer: name on top, exact amount under it */
+  /* phones: each block shows only its exact amounts (sized so the whole number always fits); tap the day for who and what */
   #calendarView .calgrid{margin-left:-10px;margin-right:-10px}
-  #calendarView .calday{min-height:74px;padding:3px 2px 5px;gap:3px;align-items:stretch}
+  #calendarView .calday{min-height:70px;padding:3px 2px 6px;gap:3px;align-items:stretch}
   #calendarView .calday .dn{font-size:12.5px;width:24px;height:24px;align-self:center}
-  #calendarView .cpill{font-size:10px;line-height:1.15;padding:2px 1px 2px 3px;border-left-width:2px;border-radius:4px;white-space:normal;text-overflow:clip}
-  #calendarView .cpill .cn,#calendarView .cline .cn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto}
-  #calendarView .cpill .ca,#calendarView .cline .ca{display:block;font-size:min(10px,2.5vw);letter-spacing:-.035em;white-space:nowrap}
-  #calendarView .cspend{font-size:10px;line-height:1.15;gap:4px;margin-top:0;padding:0 1px}
+  #calendarView .calday .cn{display:none}
+  #calendarView .calday .cg{display:inline;font-size:11px}
+  #calendarView .calday .ca{display:block;font-size:min(11.5px,calc((14.2vw - 8.5px)/(var(--n,7)*.53)));line-height:1.25;letter-spacing:-.035em;white-space:nowrap}
+  #calendarView .cpill{padding:2px 1px;border-left-width:2px;border-radius:5px;text-align:center;text-overflow:clip}
+  #calendarView .cspend{gap:2px;margin-top:0;text-align:center}
   #calendarView .cline{display:block}
-  #calendarView .cmore,#calendarView .cmore2{font-size:10px}
+  #calendarView .cmore,#calendarView .cmore2{font-size:10.5px;padding:0;text-align:center}
   #calendarView .crow{grid-template-columns:12px 1fr auto;row-gap:6px}
   #calendarView .crow .acts{grid-column:2/-1}
   #calPop{padding:14px 14px 16px}
@@ -4645,6 +4651,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function calDot(it) { return it.t === "goal" ? "cd-goal" : it.st === "paid" ? "cd-paid" : it.st === "late" ? "cd-late" : "cd-bill"; }
   function calPillCls(it) { return it.t === "goal" ? "cb-goal" : it.st === "paid" ? "cb-paid" : it.st === "late" ? "cb-late" : "cb-due"; }
+  function calAmt(t) { return '<span class="ca" style="--n:' + t.length + '">' + t + "</span>"; }   // --n: how long the number is, so phones can size it to fit
   function calShown(it) { return it.t === "goal" ? calFilt.goal : calFilt.bill; }
   function renderCal() {
     var v = $("calendarView"), now = todayD();
@@ -4652,7 +4659,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     var data = calItems(calY, calM), mo = data.month, first = new Date(calY, calM, 1), inMonth = function (d) { return d.getMonth() === calM && d.getFullYear() === calY; };
     if (!calSel || !inMonth(parseD(calSel))) calSel = inMonth(now) ? iso(now) : iso(first);
     var title = first.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-    var h = '<h1>Calendar</h1><p class="sub">Your bills, goals, spending and debt payoff dates, all in one place. Tap a day to see what&rsquo;s on it.</p>';
+    var h = '<h1>Calendar</h1><p class="sub">Your bills, goals, spending and debt payoff dates, all in one place. Tap a day to see what came in and what went out.</p>';
     h += '<div class="calbar"><h2 aria-live="polite">' + title + '</h2><button type="button" class="calnav" data-cal="prev" aria-label="Previous month">&lsaquo;</button><button type="button" class="calnav" data-cal="next" aria-label="Next month">&rsaquo;</button><button type="button" class="caltoday" data-cal="today">Today</button></div>';
     // month at a glance
     var left = mo.billCount - mo.billPaid;
@@ -4673,13 +4680,13 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       var cls = "calday" + (inMonth(d) ? "" : " out") + (+d === +now ? " today" : "");
       var lab = d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (items.length ? ", " + items.length + (items.length === 1 ? " item" : " items") : "") + (sp && sp.out ? ", " + money.format(sp.out) + " spent" : "");
       h += '<button type="button" role="gridcell" class="' + cls + '" data-day="' + k + '" aria-pressed="' + (k === calSel) + '" aria-haspopup="dialog" aria-label="' + esc(lab) + '"><span class="dn">' + d.getDate() + "</span>";
-      h += items.slice(0, 3).map(function (it) { return '<span class="cpill ' + calPillCls(it) + '">' + '<span class="cn">' + esc(it.name) + "</span>" + (it.t === "bill" && it.amt ? ' <span class="ca">' + money.format(it.amt).replace(".00", exactOn() ? ".00" : "") + "</span>" : "") + "</span>"; }).join("");
+      h += items.slice(0, 3).map(function (it) { return '<span class="cpill ' + calPillCls(it) + '">' + '<span class="cn">' + esc(it.name) + "</span>" + (it.t === "bill" && it.amt ? " " + calAmt(money.format(it.amt).replace(".00", exactOn() ? ".00" : "")) : '<span class="cg">' + (it.t === "goal" ? "Goal" : "Bill") + "</span>") + "</span>"; }).join("");
       if (items.length > 3) h += '<span class="cmore">+' + (items.length - 3) + " more</span>";
       if (sp && sp.list && sp.list.length) {   // every charge on its own line with its own amount, never one lumped total
         var shownL = sp.list.slice().sort(function (a, b) { return (b.a || 0) - (a.a || 0); });
         h += '<span class="cspend">' + shownL.slice(0, 4).map(function (e) {
           var inc = e.kind === "in";
-          return '<span class="cline' + (inc ? " ci" : "") + '"><span class="cn">' + esc(e.s || "Charge") + "</span><span class=\"ca\">" + (inc ? "+" : "") + money.format(+e.a || 0) + "</span></span>";
+          return '<span class="cline' + (inc ? " ci" : "") + '"><span class="cn">' + esc(e.s || "Charge") + "</span>" + calAmt((inc ? "+" : "") + money.format(+e.a || 0)) + "</span>";
         }).join("") + (shownL.length > 4 ? '<span class="cline cmore2">+' + (shownL.length - 4) + " more</span>" : "") + "</span>";
       }
       h += "</button>";
@@ -4730,14 +4737,19 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   }
   function calDetail(data, k) {
     var d = parseD(k), items = (data.days[k] || []).filter(calShown), sp = calFilt.spend ? data.spend[k] : null, h = "";
-    var tot = (sp ? sp.out : 0);
-    h += '<h2 id="calPopT">' + d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (tot ? "<small>" + money.format(tot) + " spent</small>" : "") + "</h2>";
+    h += '<h2 id="calPopT">' + d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + "</h2>";
     if (!items.length && !(sp && sp.list.length)) h += '<p class="calempty">Nothing on this day.</p>';
-    items.forEach(function (it) { h += it.t === "bill" ? calBillRow(it, false) : calGoalRow(it, false); });
-    if (sp) sp.list.slice().sort(function (a, b) { return (b.a || 0) - (a.a || 0); }).forEach(function (e) {
+    var big = function (a, b) { return (b.a || 0) - (a.a || 0); }, head = function (t, amt, cls) { return '<h3 class="calsec"><span>' + t + "</span>" + (amt ? "<b" + (cls ? ' class="' + cls + '"' : "") + ">" + amt + "</b>" : "") + "</h3>"; };
+    var row = function (e) {
       var isIn = e.kind === "in";
-      h += calRow(isIn ? "cd-in" : "cd-spend", esc(e.s || "Purchase"), (e.src === "receipt" ? "Receipt" : e.src === "manual" ? "Logged by you" : "Bank") + (e.kind === "none" ? " · needs a category" : e.cat ? " · " + esc(e.cat) : ""), (isIn ? "+" : "") + money.format(e.a || 0), '<button type="button" data-gotool="' + (e.src === "receipt" ? "receipts" : "bank") + '">' + (e.kind === "none" ? "Sort it" : "View") + "</button>", isIn ? "in" : "");
-    });
+      return calRow(isIn ? "cd-in" : "cd-spend", esc(e.s || "Purchase"), (e.src === "receipt" ? "Receipt" : e.src === "manual" ? "Logged by you" : "Bank") + (e.kind === "none" ? " · needs a category" : e.cat ? " · " + esc(e.cat) : ""), (isIn ? "+" : "") + money.format(e.a || 0), '<button type="button" data-gotool="' + (e.src === "receipt" ? "receipts" : "bank") + '">' + (e.kind === "none" ? "Sort it" : "View") + "</button>", isIn ? "in" : "");
+    };
+    var ins = sp ? sp.list.filter(function (e) { return e.kind === "in"; }).sort(big) : [], outs = sp ? sp.list.filter(function (e) { return e.kind !== "in"; }).sort(big) : [];
+    if (ins.length) h += head("Came in", "+" + money.format(sp.inc), "in") + ins.map(row).join("");
+    if (outs.length) h += head("Went out", money.format(sp.out)) + outs.map(row).join("");
+    var bl = items.filter(function (it) { return it.t === "bill"; }), gl = items.filter(function (it) { return it.t !== "bill"; });
+    if (bl.length) h += head(bl.length === 1 ? "Bill due" : "Bills due") + bl.map(function (it) { return calBillRow(it, false); }).join("");
+    if (gl.length) h += head("Goals") + gl.map(function (it) { return calGoalRow(it, false); }).join("");
     h += '<button type="button" class="caladd" data-caladd="' + k + '">+ Add a bill due this day</button>';
     return h;
   }
