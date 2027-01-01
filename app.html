@@ -632,6 +632,7 @@ button,a,.tab,input,select,label,summary{touch-action:manipulation;-webkit-tap-h
 #calendarView .calday .dn{font:600 13px/1 inherit;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:50%;margin-bottom:1px}
 #calendarView .calday.today .dn{background:var(--cal-today);color:#fff}
 #calendarView .cpill{display:block;font:600 11.5px/1.25 inherit;padding:3px 6px;border-radius:6px;border-left:3px solid;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:641px){#calendarView .cpill{display:flex;gap:5px}#calendarView .cpill .cn{overflow:hidden;text-overflow:ellipsis;min-width:0}#calendarView .cpill .ca{flex:none}}
 #calendarView .cpill.cb-due{color:var(--cal-bill);background:var(--cal-bill-bg);border-color:var(--cal-bill)}
 #calendarView .cpill.cb-paid{color:var(--cal-paid);background:var(--cal-paid-bg);border-color:var(--cal-paid);text-decoration:line-through}
 #calendarView .cpill.cb-late{color:var(--cal-late);background:var(--cal-late-bg);border-color:var(--cal-late)}
@@ -641,15 +642,20 @@ button,a,.tab,input,select,label,summary{touch-action:manipulation;-webkit-tap-h
 #calendarView .cline{display:flex;justify-content:space-between;gap:4px;min-width:0}#calendarView .cline .cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}#calendarView .cline .ca{flex:none;color:var(--ink)}
 #calendarView .cline.ci .ca{color:var(--cal-in)}
 #calendarView .cspend .ci{color:var(--cal-in)}
-#calendarView .cdots{display:none;gap:3px;flex-wrap:wrap}
-#calendarView .cdots i{width:7px;height:7px;border-radius:50%;display:block}
 .cd-bill{background:var(--cal-bill)}.cd-paid{background:var(--cal-paid)}.cd-late{background:var(--cal-late)}.cd-goal{background:var(--cal-goal)}.cd-spend{background:var(--muted)}.cd-debt{background:var(--cal-debt)}.cd-in{background:var(--cal-in)}
 #calendarView .calmonth{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}
 #calendarView .calmonth p{margin:0;padding:10px 14px;border-radius:12px;font-size:14px;background:var(--cal-debt-bg);color:var(--ink);border:1px solid var(--line)}
 #calendarView .calmonth p b{color:var(--cal-debt)}
-#calendarView .caldetail{margin-top:16px}
-#calendarView .caldetail h2{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
-#calendarView .caldetail h2 small{font:600 13px/1.2 inherit;color:var(--muted)}
+/* a day opens right from its own block, like Google and Apple Calendar */
+#calPop{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(400px,calc(100vw - 24px));max-height:min(70vh,560px);overflow-y:auto;overscroll-behavior:contain;padding:16px 18px 18px;border:1px solid var(--line);border-radius:18px;background:var(--cal-cell);color:var(--ink);box-shadow:0 24px 60px rgba(11,31,77,.3)}
+#calPop::backdrop{background:rgba(5,10,25,.28)}
+#calPop.grow{animation:calgrow .2s cubic-bezier(.2,.9,.3,1)}
+@keyframes calgrow{from{opacity:0;transform:scale(.25)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#calPop.grow{animation:none}}
+#calPop h2{margin:0 40px 8px 0;font-size:19px;line-height:1.25}
+#calPop h2 small{display:block;font:600 13px/1.3 inherit;color:var(--muted);margin-top:3px}
+#calPop .dlgx{position:sticky;display:block;top:0;right:auto;left:auto;margin:-6px -8px -30px auto;background:var(--cal-cell);z-index:1}
+#calPop .dlgx:hover{background:var(--cal-out)}
 #calendarView .crow{display:grid;grid-template-columns:12px 1fr auto auto;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line)}
 #calendarView .crow:first-of-type{border-top:0}
 #calendarView .crow > i{width:10px;height:10px;border-radius:50%}
@@ -675,12 +681,24 @@ button,a,.tab,input,select,label,summary{touch-action:manipulation;-webkit-tap-h
   #calendarView .calsum b{font-size:19px}
   #calendarView .calgrid{border-radius:12px}
   #calendarView .calhd{font-size:10.5px;padding:7px 0}
-  #calendarView .calday{min-height:58px;padding:4px 3px 4px;align-items:center;gap:4px}
-  #calendarView .calday .dn{font-size:12.5px;width:24px;height:24px}
-  #calendarView .cpill,#calendarView .cmore,#calendarView .cspend{display:none}
-  #calendarView .cdots{display:flex;justify-content:center}
+  /* phones show the same names and amounts as a computer: name on top, exact amount under it */
+  #calendarView .calgrid{margin-left:-10px;margin-right:-10px}
+  #calendarView .calday{min-height:74px;padding:3px 2px 5px;gap:3px;align-items:stretch}
+  #calendarView .calday .dn{font-size:12.5px;width:24px;height:24px;align-self:center}
+  #calendarView .cpill{font-size:10px;line-height:1.15;padding:2px 1px 2px 3px;border-left-width:2px;border-radius:4px;white-space:normal;text-overflow:clip}
+  #calendarView .cpill .cn,#calendarView .cline .cn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto}
+  #calendarView .cpill .ca,#calendarView .cline .ca{display:block;font-size:min(10px,2.5vw);letter-spacing:-.035em;white-space:nowrap}
+  #calendarView .cspend{font-size:10px;line-height:1.15;gap:4px;margin-top:0;padding:0 1px}
+  #calendarView .cline{display:block}
+  #calendarView .cmore,#calendarView .cmore2{font-size:10px}
   #calendarView .crow{grid-template-columns:12px 1fr auto;row-gap:6px}
   #calendarView .crow .acts{grid-column:2/-1}
+  #calPop{padding:14px 14px 16px}
+  #calendarView #calPop .crow .acts button{padding:8px 9px}
+}
+@media (min-width:360px) and (max-width:640px){
+  #calendarView #calPop .crow{grid-template-columns:10px 1fr auto auto;gap:8px}
+  #calendarView #calPop .crow .acts{grid-column:auto}
 }
 
 /* ==== GROW tools ==== */
@@ -4074,7 +4092,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     if (tool && tool.id === "feedback" && !isBeta()) tool = TOOLS.filter(function (t) { return t.id === "home"; })[0] || TOOLS[0];   // Feedback is for beta testers only
     if (tool && !pageOn(tool.id)) { tool = TOOLS.filter(function (t) { return t.id === "home"; })[0] || TOOLS[0]; makeTabs(); }   // a page you turned off in Make it yours
     if (tool && tool.id === "forecast" && !fcOn()) { tool = TOOLS.filter(function (t) { return t.id === "home"; })[0] || TOOLS[0]; makeTabs(); }   // Business forecast: Testing budget only
-    var mine = ++loadSeq; flushSave();
+    var mine = ++loadSeq; flushSave(); calClose();
     show("app"); setTitle();
     scrollTab();
     var tp = tool.type;
@@ -4654,12 +4672,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       items.sort(function (a, b) { return (a.t === "goal") - (b.t === "goal") || b.amt - a.amt; });
       var cls = "calday" + (inMonth(d) ? "" : " out") + (+d === +now ? " today" : "");
       var lab = d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (items.length ? ", " + items.length + (items.length === 1 ? " item" : " items") : "") + (sp && sp.out ? ", " + money.format(sp.out) + " spent" : "");
-      h += '<button type="button" role="gridcell" class="' + cls + '" data-day="' + k + '" aria-pressed="' + (k === calSel) + '" aria-label="' + esc(lab) + '"><span class="dn">' + d.getDate() + "</span>";
-      h += items.slice(0, 3).map(function (it) { return '<span class="cpill ' + calPillCls(it) + '">' + esc(it.name) + (it.t === "bill" && it.amt ? " " + money.format(it.amt).replace(".00", exactOn() ? ".00" : "") : "") + "</span>"; }).join("");
+      h += '<button type="button" role="gridcell" class="' + cls + '" data-day="' + k + '" aria-pressed="' + (k === calSel) + '" aria-haspopup="dialog" aria-label="' + esc(lab) + '"><span class="dn">' + d.getDate() + "</span>";
+      h += items.slice(0, 3).map(function (it) { return '<span class="cpill ' + calPillCls(it) + '">' + '<span class="cn">' + esc(it.name) + "</span>" + (it.t === "bill" && it.amt ? ' <span class="ca">' + money.format(it.amt).replace(".00", exactOn() ? ".00" : "") + "</span>" : "") + "</span>"; }).join("");
       if (items.length > 3) h += '<span class="cmore">+' + (items.length - 3) + " more</span>";
-      var dots = items.slice(0, 4).map(function (it) { return '<i class="' + calDot(it) + '"></i>'; });
-      if (sp && sp.out) dots.push('<i class="cd-spend"></i>'); if (sp && sp.inc) dots.push('<i class="cd-in"></i>');
-      if (dots.length) h += '<span class="cdots" aria-hidden="true">' + dots.slice(0, 5).join("") + "</span>";
       if (sp && sp.list && sp.list.length) {   // every charge on its own line with its own amount, never one lumped total
         var shownL = sp.list.slice().sort(function (a, b) { return (b.a || 0) - (a.a || 0); });
         h += '<span class="cspend">' + shownL.slice(0, 4).map(function (e) {
@@ -4671,9 +4686,26 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }
     h += "</div>";
     h += '<div class="callegend" aria-hidden="true"><span><i class="cd-bill"></i>Bill due</span><span><i class="cd-paid"></i>Paid</span><span><i class="cd-late"></i>Overdue</span><span><i class="cd-goal"></i>Goal date</span><span><i class="cd-spend"></i>Spending</span><span><i class="cd-in"></i>Income</span></div>';
-    h += '<div class="panel caldetail" id="calDetail">' + calDetail(data, calSel) + "</div>";
     h += '<div class="panel calagenda"><h2>' + title.split(" ")[0] + " at a glance</h2>" + calAgenda(data) + "</div>";
+    h += '<dialog id="calPop" aria-labelledby="calPopT"></dialog>';
     v.innerHTML = h;
+    if (calOpen) calShow(calOpen, false);   // something in the open day changed (like marking a bill paid): keep it open
+  }
+  // open a day's details from its own block on the calendar
+  var calOpen = null;
+  function calClose() { calOpen = null; var p = $("calPop"); if (p && p.open) { if (p.close) p.close(); else p.removeAttribute("open"); } }
+  function calShow(k, grow) {
+    var p = $("calPop"), c = $("calendarView").querySelector('.calday[data-day="' + k + '"]'); if (!p || !c) { calOpen = null; return; }
+    calOpen = calSel = k;
+    Array.prototype.forEach.call($("calendarView").querySelectorAll(".calday"), function (b) { b.setAttribute("aria-pressed", String(b === c)); });
+    p.innerHTML = '<button type="button" class="dlgx" data-calx aria-label="Close">&times;</button>' + calDetail(calItems(calY, calM), k);
+    p.classList.toggle("grow", grow);
+    if (!p.open) { if (p.showModal) p.showModal(); else p.setAttribute("open", ""); }
+    var r = c.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, w = p.offsetWidth, ht = p.offsetHeight, top0 = W <= 700 ? 60 : 12;
+    var x = Math.max(12, Math.min(W - w - 12, r.left + r.width / 2 - w / 2)), y = Math.max(top0, Math.min(H - ht - (W <= 700 ? 40 : 12), r.top));
+    p.style.left = x + "px"; p.style.top = y + "px";
+    p.style.transformOrigin = (r.left + r.width / 2 - x) + "px " + Math.max(0, Math.min(ht, r.top + r.height / 2 - y)) + "px";
+    p.onclose = function () { if (this === $("calPop")) calOpen = null; };
   }
   function calRow(dot, title, sub, amt, acts, amtCls) {
     return '<div class="crow"><i class="' + dot + '"></i><span><b>' + title + "</b>" + (sub ? "<small>" + sub + "</small>" : "") + '</span><span class="amt' + (amtCls ? " " + amtCls : "") + '">' + (amt || "") + '</span><span class="acts">' + (acts || "") + "</span></div>";
@@ -4699,7 +4731,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
   function calDetail(data, k) {
     var d = parseD(k), items = (data.days[k] || []).filter(calShown), sp = calFilt.spend ? data.spend[k] : null, h = "";
     var tot = (sp ? sp.out : 0);
-    h += "<h2>" + d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (tot ? "<small>" + money.format(tot) + " spent</small>" : "") + "</h2>";
+    h += '<h2 id="calPopT">' + d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (tot ? "<small>" + money.format(tot) + " spent</small>" : "") + "</h2>";
     if (!items.length && !(sp && sp.list.length)) h += '<p class="calempty">Nothing on this day.</p>';
     items.forEach(function (it) { h += it.t === "bill" ? calBillRow(it, false) : calGoalRow(it, false); });
     if (sp) sp.list.slice().sort(function (a, b) { return (b.a || 0) - (a.a || 0); }).forEach(function (e) {
@@ -4724,20 +4756,17 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     }).join("");
   }
   $("calendarView").addEventListener("click", function (e) {
+    if (e.target.id === "calPop") { var pr = e.target.getBoundingClientRect(); if (e.clientX < pr.left || e.clientX > pr.right || e.clientY < pr.top || e.clientY > pr.bottom) calClose(); return; }   // tapped outside the open day
     var t = e.target.closest && e.target.closest("button"); if (!t) return;
+    if (t.hasAttribute("data-calx")) { calClose(); return; }
+    if (t.hasAttribute("data-gotool") || t.hasAttribute("data-caladd")) calClose();   // leaving for another page
     var a = t.getAttribute("data-cal"), k = t.getAttribute("data-day"), f = t.getAttribute("data-calf"), id;
     if (a) {
       if (a === "today") { var n = todayD(); calY = n.getFullYear(); calM = n.getMonth(); calSel = iso(n); }
       else { var dm = new Date(calY, calM + (a === "next" ? 1 : -1), 1); calY = dm.getFullYear(); calM = dm.getMonth(); calSel = null; }
       renderCal(); return;
     }
-    if (k) {
-      var d = parseD(k);
-      if (d.getMonth() !== calM || d.getFullYear() !== calY) { calY = d.getFullYear(); calM = d.getMonth(); calSel = k; renderCal(); }
-      else { calSel = k; Array.prototype.forEach.call($("calendarView").querySelectorAll(".calday"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-day") === k)); }); $("calDetail").innerHTML = calDetail(calItems(calY, calM), k); }
-      if (window.innerWidth <= 640) $("calDetail").scrollIntoView({ behavior: "smooth", block: "start" });
-      return;
-    }
+    if (k) { calShow(k, true); return; }
     if (f) { calFilt[f] = !calFilt[f]; try { localStorage.setItem("monerem-calfilt", JSON.stringify(calFilt)); } catch (x) {} renderCal(); return; }
     if ((id = t.getAttribute("data-calpaid"))) {
       var on = t.getAttribute("data-on");
