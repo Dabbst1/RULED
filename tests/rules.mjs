@@ -370,6 +370,34 @@ const stuckLight = (html) => {
 test("no box can stay light in dark mode", () => { const bad = stuckLight(app); return !bad.length || "no strong enough dark version for: " + bad.join(" | "); });
 test("the dark mode check itself catches a stuck light box", () => stuckLight('<style>td.x{background:#FCF4F4!important}:root[data-theme="dark"] td.x{background:#16213A}</style>').length === 1);
 
+/* 8. Bank check over a month change (Jan 1, 2027): the real check code, run on made-up numbers */
+console.log("\nBank check across a month change");
+{
+  const A = (o) => Object.assign({ src: "bank", kind: "ex", dir: "out", acct: "a1", raw: "STORE", s: "Store", cat: "Shopping" }, o);
+  const run = async (o) => {
+    const T = Date.parse("2027-01-01T18:00:00Z"); class D extends Date { constructor(...a) { if (a.length) super(...a); else super(T); } static now() { return T; } }
+    const p2 = (n) => String(n).padStart(2, "0"), R0 = { doc: { "a:E1": o.jan }, st: {}, Lm: { rows: [] }, cats: [{ name: "Shopping", row: 1, addrs: ["E1"] }] };
+    const c = vm.createContext({ Date: D, Promise, console, MONTHS: "January February March April May June July August September October November December".split(" "), pad: p2, iso: (d) => d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()),
+      money: new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }), nk: (x) => String(x || "").toLowerCase(), esc: (x) => x, dayLbl: (x) => x, testWs: () => false, BANK_AS_IS: true, TWIN_WHY: "twin", WAIT_WHY: "wait", bankStatusOf: null, bankStatusFor: null,
+      reconStart: {}, reconHist: [], reconOk: true, reconLastYm: "", heldBusy: false, spendLoaded: true, staleAsk: 0, spend: o.spend, reconFlags: { fresh: {}, thru: {}, out: {}, lock: o.lock === undefined ? {} : { "2027-01": o.lock }, lockOk: o.lock === undefined ? {} : { "2027-01": 1 } },
+      bankData: { accounts: [{ id: "a1", status: "active", category: "cash", balance_at: "2027-01-01T17:34:03Z", balance: { kind: "cash", current: o.current, available: o.available } }], settled: o.spend.map((e) => ({ id: e.id, account: "a1", amount: -e.a, status: e.pend ? "pending" : "posted", added: e.added || "2026-12-31T00:00:00Z" })), review: [] },
+      rcMonthState: () => Promise.resolve(R0), autoRows: () => [], calcMonthly: () => Promise.resolve({ D35: 0 }), actualAdjust: (v) => v, activeEntries: () => ({ income: [] }), monthActuals: () => ({ net: -o.jan }), carryFor: () => Promise.resolve({ amt: o.carry }),
+      savAcctIds: () => ({}), isSavAcct: () => false, suggFor: () => null, doSave: () => Promise.resolve(), refreshOpenMonth: () => {}, spendSave: () => Promise.resolve(), bankCall: () => new Promise(() => {}), loadSaved: () => Promise.resolve(null), setTimeout: () => 0 });
+    vm.runInContext(["parseD", "monthKeyOf", "bankKey", "keyShift", "keyMonth", "goneByBank", "bankPend", "isCashChk", "r2c", "afterBal", "afterBalItem", "waitTxt", "heldName", "heldRestore", "spendFind", "feedLeftOut", "balStale", "balStaleWait", "reconSave", "reconLog", "reconWhy", "reconCalc0", "lockStart", "reconCalc", "niGap", "realGap"].map(grab).join("\n"), c);
+    const R = await c.reconCalc(), g = await c.niGap(R); return { R, g, real: c.realGap(R, g), lock: c.reconFlags.lock["2027-01"], why: c.reconWhy(R) };
+  };
+  const decPend = A({ id: "d1", d: "2026-12-31", key: "monthly-budget:2026-12", a: 15.25, pend: true }), jan = A({ id: "j1", d: "2027-01-01", key: "monthly-budget:2027-01", a: 30, pend: true, added: "2027-01-01T17:34:10Z" });
+  const say = (r) => JSON.stringify({ start: r.R.start, rest: r.R.rest, gap: r.g.gap, real: r.real, lock: r.lock });
+  const at = async (name, fn) => { try { const r = await fn(); if (r === true) ok(name); else bad(name, String(r)); } catch (e) { bad(name, e.stack); } };
+  const base1 = { spend: [decPend, jan], jan: 30, carry: 484.75, current: 500, available: 454.75 };
+  await at("a charge from last month still pending is known, not 'not accounted for'", async () => { const r = await run(base1); return r.R.start === 484.75 && r.R.rest === 0 && r.real === 0 || say(r); });
+  await at("a 1st-of-month figure locked too high by it puts itself right", async () => { const r = await run({ ...base1, lock: 500 }); return r.lock === 484.75 && r.R.rest === 0 && r.real === 0 || say(r); });
+  await at("it stays right after that charge posts", async () => { const r = await run({ ...base1, spend: [{ ...decPend, pend: false }, jan], current: 484.75, lock: 484.75 }); return r.R.rest === 0 && r.real === 0 && r.lock === 484.75 || say(r); });
+  await at("a real difference is still caught, and never locked in", async () => { const r = await run({ ...base1, available: 444.75, lock: 484.75 }); return Math.abs(r.real) >= 0.005 && Math.abs(r.R.rest) >= 0.005 && r.lock === 484.75 || say(r); });
+  await at("a hold nobody named never changes a locked figure", async () => { const r = await run({ ...base1, spend: [jan], lock: 484.75 }); return r.lock === 484.75 && r.real === 0 || say(r); });
+  await at("when the amount matches a counted charge, the check names it", async () => { const r = await run({ ...base1, available: 439.5, lock: 484.75 }); return Math.abs(r.R.rest) === 15.25 && /Store/.test(r.why[0].txt) || say(r) + JSON.stringify(r.why); });
+}
+
 console.log("\n" + passes + " passed, " + fails + " failed");
 if (fails) { console.log("\nNot going live: fix what failed above."); process.exit(1); }
 console.log("All rules hold. OK to go live.");

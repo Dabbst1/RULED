@@ -8302,6 +8302,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         if (same(cands[a].eff + cands[b].eff, D)) { out.push({ txt: cands[a].txt + " And " + cands[b].txt.charAt(0).toLowerCase() + cands[b].txt.slice(1) + " Together that’s the " + money.format(Math.abs(D)) + ".", e: cands[a].e, picks: cands[a].picks }); if (cands[b].e) out.push({ txt: "", e: cands[b].e, picks: cands[b].picks }); }
     }
     if (chg) { if (out.length && out[0].txt) out[0].txt = chgTxt + " " + out[0].txt; else out.unshift({ txt: chgTxt + " That change is the " + money.format(Math.abs(D)) + ". If it was a mistake, set " + esc(chg.k) + " back to " + money.format(chg.a) + "." }); }
+    if (!out.length) {   // already counted, but it's the same amount to the cent: say which one it is instead of "nothing matches"
+      var wk5 = iso(new Date(Date.now() - 35 * 864e5));
+      var tw = (spend || []).filter(function (e) { return e.src === "bank" && (e.kind === "ex" || e.kind === "in") && !goneByBank(e) && e.d >= wk5 && same(e.a, Math.abs(D)); }).sort(function (a, b) { return (bankPend(b) ? 1 : 0) - (bankPend(a) ? 1 : 0) || (a.d < b.d ? 1 : -1); })[0];
+      if (tw) out.push({ txt: "<b>" + money.format(tw.a) + " " + esc(tw.s) + "</b> (" + dayLbl(tw.d) + (bankPend(tw) ? ", still pending" : "") + ") is exactly this amount. It’s already counted in " + esc(tw.cat) + (keyMonth(tw.key) ? " (" + keyMonth(tw.key) + ")" : "") + ", so don’t add it again. Look at this one first in your bank’s app." });
+    }
     if (!out.length) out.push({ txt: "No single transaction or change matches " + money.format(Math.abs(D)) + ". Compare the deposits and withdrawals below with your bank app: the one that differs is the missing or extra transaction." });
     return out;
   }
@@ -8453,11 +8458,23 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       }).catch(function () {});
     })();
   }
+  /* Lock what the bank had on the 1st once Net Income matches the bank to the cent: only from the bank's own fresh balance,
+     never a worked-out one, and never while part of that balance is a hold nobody has named. Returns true if it changed. */
+  function lockStart(R, g) {
+    if (Math.abs(g.gap) >= 0.005 || !R.autoStart || R.fresh || (R.sinceL || []).length || (R.holdLeft || 0) >= 0.005) return false;
+    var L = reconFlags.lock = reconFlags.lock || {}, K = reconFlags.lockOk = reconFlags.lockOk || {};
+    if (L[R.ym] === R.bankStart && K[R.ym]) return false;
+    L[R.ym] = R.bankStart; K[R.ym] = 1; reconSave(); return true;
+  }
   function reconCalc() {   // only when the check is OFF and the bank's balance is older than the newest transactions: wait for a fresh balance (no extra balance checks otherwise)
     return reconCalc0().then(function (R) {
       if (!R) return R;
       // a charge the bank still holds after its feed called it canceled goes back into Actual first, then everything is worked out again
       return heldRestore(R).then(function (ok) { return ok ? reconCalc0() : R; });
+    }).then(function (R) {
+      // a 1st-of-month figure locked wrong (it's the only thing off: Net Income matches the bank exactly) is put right, then worked out again
+      if (!R || R.start === null || Math.abs(R.rest) < 0.005 || R.start === R.bankStart) return R;
+      return niGap(R).then(function (g) { return lockStart(R, g) ? reconCalc0() : R; }).catch(function () { return R; });
     }).then(function (R) {
       if (!R) return R; R.stale = null;
       if (!balStale() || R.start === null) return R;
@@ -8687,6 +8704,11 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       bankRows.forEach(function (e) { var isIn = e.kind === "in" || (e.dir === "in" && e.kind !== "ex"); if (e.src === "bank" && !(e.kind === "skip" && goneByBank(e)) && pendAtBal(e) && !isIn && !credit[e.acct]) pendOut += e.a; });
       // counted in another month on purpose (next month's rent paid early, a late bill): the bank and the budget each see it in a different month
       var cashOf = function (e) { return e.src === "bank" && (cashIds[e.acct] || (!e.acct && !Object.keys(credit).length)); };
+      /* Jan 1, 2027: a charge made on the last day of a month and still pending on the 1st counts in the month that ended, but
+         the bank is holding it NOW. Left out here, it looked like an unnamed hold and raised the 1st-of-month figure by its
+         amount. Last month's pending charges are holds Monerem knows. */
+      var lastKey = keyShift(key, -1);
+      spend.forEach(function (e) { if (cashOf(e) && bankKey(e) === lastKey && !(e.kind === "skip" && goneByBank(e)) && pendAtBal(e) && !(e.kind === "in" || (e.dir === "in" && e.kind !== "ex"))) pendOut += e.a; });
       var aheadL = bankRows.filter(function (e) { return e.mv && e.key !== key && cashOf(e) && (e.kind === "in" || e.kind === "ex"); });
       var otherL = rows.filter(function (e) { return e.mv && bankKey(e) !== key && cashOf(e) && (e.kind === "in" || e.kind === "ex"); });
       var mvSum = function (L) { return L.reduce(function (t, e) { return t + (e.kind === "in" ? e.a : -e.a); }, 0); };
@@ -8803,6 +8825,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
       /* David, Dec 18, 2026: "Monerem shouldn't assume anything other than what is." A hold the bank never named is a guess,
          so this line is never shown. Only holds the bank itself names (a canceled charge it still holds, matched to the cent)
          are listed, by name. Anything else left over shows as exactly what it is: not explained yet. */
+      var holdLeft = heldUnknown;   // a hold nobody named: the 1st-of-month figure can't be trusted (or locked) while there is one
       if (heldIdx >= 0 && !heldName(heldUnknown, ym)) { items.splice(heldIdx, 1); heldUnknown = 0; }
       var explained = items.reduce(function (t, x) { return t + x[1]; }, 0), rest = Math.round((avail - net - explained) * 100) / 100, gap = Math.round((avail - net) * 100) / 100;
       var roomOf = {};
@@ -8810,7 +8833,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
         var pl = c.addrs.reduce(function (t, a) { return t + (typeof st.doc[a] === "number" ? st.doc[a] : 0); }, 0), ac = c.addrs.reduce(function (t, a) { return t + (typeof st.doc["a:" + a] === "number" ? st.doc["a:" + a] : 0); }, 0);
         roomOf[c.name] = Math.round((pl - ac) * 100) / 100;
       });
-      var Rr = { balAt: cash.map(function (a) { return a.balance_at; }).filter(Boolean).sort()[0] || null, afterV: afterBalItem(cash, ym)[1], waitL: sinceL.filter(function (x) { return x.w; }), sinceL: sinceL, sinceSum: sinceSum, bankSays: bankSays, roomOf: roomOf, cats: st.cats, incs: ents.income.filter(function (e) { return hid.indexOf(e.row) < 0; }), bankStart: bankStart, autoStart: autoStart, fresh: fresh, tot: tot, acts: acts, carried: carried, avail: avail, cur: cur, held: held, heldUnknown: heldUnknown, pendOut: pendOut, net: net, start: start, items: items, rest: rest, gap: gap, typedList: typedList, tAsk: tAsk, rows: rows, mon: mon, ym: ym, multi: cash.length > 1 };
+      var Rr = { balAt: cash.map(function (a) { return a.balance_at; }).filter(Boolean).sort()[0] || null, afterV: afterBalItem(cash, ym)[1], waitL: sinceL.filter(function (x) { return x.w; }), sinceL: sinceL, sinceSum: sinceSum, bankSays: bankSays, roomOf: roomOf, cats: st.cats, incs: ents.income.filter(function (e) { return hid.indexOf(e.row) < 0; }), bankStart: bankStart, autoStart: autoStart, fresh: fresh, tot: tot, acts: acts, carried: carried, avail: avail, cur: cur, held: held, heldUnknown: heldUnknown, holdLeft: holdLeft, pendOut: pendOut, net: net, start: start, items: items, rest: rest, gap: gap, typedList: typedList, tAsk: tAsk, rows: rows, mon: mon, ym: ym, multi: cash.length > 1 };
       reconLog(Rr); return Rr;
     });
   }
@@ -8997,7 +9020,7 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
     niGap(R).then(function (g) {
       if (!$("niBox")) return;
       if (Math.abs(g.gap) >= 0.005) backupCheck();   // off from the bank: get the bank's newest balance once before anyone hunts for it
-      if (Math.abs(g.gap) < 0.005 && R.autoStart && !R.fresh && !(R.sinceL || []).length) { reconFlags.lock = reconFlags.lock || {}; reconFlags.lockOk = reconFlags.lockOk || {}; if (reconFlags.lock[R.ym] !== R.bankStart || !reconFlags.lockOk[R.ym]) { reconFlags.lock[R.ym] = R.bankStart; reconFlags.lockOk[R.ym] = 1; reconSave(); } }   // only from the bank's own fresh balance, never a worked-out one
+      lockStart(R, g);
       if (Math.abs(g.gap) < 0.005) { paintKeep($("niBox"), '<div class="nichk ok"><b>&#10003; Your Net Income matches your bank exactly.</b><span>Monthly table: ' + money.format(g.ni) + " · Your bank, available: " + money.format(R.avail) + "</span></div>", []); return; }
       var L = [];   // [label, effect on Net Income vs. the bank, detail html]
       var dc = r2c(g.carry - R.start);
@@ -9046,7 +9069,9 @@ html.lite[data-theme="dark"] main#app .panel .linkbtn,html.lite[data-theme="dark
      and expenses) is the number you see. Each balance the bank sends is checked against it quietly, counting only the
      transactions that balance can include (anything that came in after it is left out of the comparison). Only a real
      difference, with a balance that's up to date, opens the full check with the bank's number and where the difference is. */
-  function realGap(R, g) { return r2c(g.gap + (R.afterV || 0)); }
+  /* Transactions that reached Monerem after the bank's balance may or may not be in it already. If Net Income equals the bank
+     as is, they are, and nothing is off (Jan 1, 2027: a charge that arrived seconds after a balance that already had it). */
+  function realGap(R, g) { return Math.abs(g.gap) < 0.005 ? 0 : r2c(g.gap + (R.afterV || 0)); }
   function reconQuiet(R, g) {
     var t = R.balAt ? new Date(R.balAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
     var ok = Math.abs(realGap(R, g)) < 0.005;
